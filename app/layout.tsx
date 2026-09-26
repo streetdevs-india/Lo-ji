@@ -1,6 +1,6 @@
-import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { DM_Sans, Manrope } from 'next/font/google'
+import { ClientAnalytics } from '@/components/redeem/client-analytics'
 import './globals.css'
 
 const display = Manrope({
@@ -46,7 +46,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen bg-background font-sans text-foreground">
         {children}
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        {process.env.NODE_ENV === 'production' ? <ClientAnalytics /> : null}
       </body>
     </html>
   )

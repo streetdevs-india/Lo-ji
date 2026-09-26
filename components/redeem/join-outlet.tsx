@@ -1,0 +1,927 @@
+'use client'
+
+import { FormEvent, useEffect, useState, type ReactNode } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  Check,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  MapPin,
+  Phone,
+  QrCode,
+  Smartphone,
+  Store,
+  Upload,
+  User,
+  Users,
+} from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { CustomerNav, SiteFooter } from '@/components/redeem/chrome'
+import { api } from '@/lib/redeem'
+
+const STEPS = [
+  { id: 1, label: 'Account', icon: Smartphone },
+  { id: 2, label: 'Business', icon: Store },
+  { id: 3, label: 'Location', icon: MapPin },
+  { id: 4, label: 'Details', icon: User },
+] as const
+
+const BENEFITS = [
+  {
+    icon: Users,
+    tone: 'red' as const,
+    stat: '3×',
+    title: 'More footfall',
+    desc: 'Lo-ji members discover your outlet and visit to redeem deals.',
+  },
+  {
+    icon: QrCode,
+    tone: 'dark' as const,
+    stat: '<10s',
+    title: 'Easy verification',
+    desc: 'Scan QR or enter code — OTP-secured redemptions in seconds.',
+  },
+  {
+    icon: BarChart3,
+    tone: 'red' as const,
+    stat: '24/7',
+    title: 'Track performance',
+    desc: "See today's redemptions and history from your outlet login.",
+  },
+] as const
+
+type FormState = {
+  ownerName: string
+  mobile: string
+  email: string
+  password: string
+  confirmPassword: string
+  businessName: string
+  city: string
+  state: string
+  pincode: string
+  address: string
+  discount: string
+  openDays: string
+  openTime: string
+  closeTime: string
+  timeNote: string
+  description: string
+}
+
+const INITIAL: FormState = {
+  ownerName: '',
+  mobile: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+  businessName: '',
+  city: '',
+  state: '',
+  pincode: '',
+  address: '',
+  discount: '20',
+  openDays: 'Mon–Sun',
+  openTime: '10:00 AM',
+  closeTime: '10:00 PM',
+  timeNote: '',
+  description: '',
+}
+
+export function JoinOutletFormPage() {
+  const [step, setStep] = useState(1)
+  const [authed, setAuthed] = useState(false)
+  const [otpSent, setOtpSent] = useState(false)
+  const [otp, setOtp] = useState('')
+  const [debugOtp, setDebugOtp] = useState<string | null>(null)
+  const [checkingSession, setCheckingSession] = useState(true)
+  const [loading, setLoading] = useState(false)
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState('')
+  const [form, setForm] = useState<FormState>(INITIAL)
+  const [showPass, setShowPass] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const res = await api<{
+          fullName?: string | null
+          mobile?: string
+          email?: string | null
+        }>('/auth/me')
+        if (cancelled || !res.data) return
+        setAuthed(true)
+        setForm((f) => ({
+          ...f,
+          ownerName: res.data?.fullName?.trim() || f.ownerName,
+          mobile: (res.data?.mobile || f.mobile).replace(/\D/g, '').slice(-10),
+          email: res.data?.email || f.email,
+        }))
+        setStep(2)
+      } catch {
+        /* need signup */
+      } finally {
+        if (!cancelled) setCheckingSession(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  function update(key: keyof FormState, value: string) {
+    setForm((f) => ({ ...f, [key]: value }))
+    setError('')
+  }
+
+  function digitsMobile() {
+    return form.mobile.replace(/\D/g, '').slice(-10)
+  }
+
+  async function sendOtp() {
+    setError('')
+    if (form.ownerName.trim().length < 2) {
+      setError('Enter your full name.')
+      return
+    }
+    if (digitsMobile().length < 10) {
+      setError('Enter a valid 10-digit mobile number.')
+      return
+    }
+    setLoading(true)
+    try {
+      const res = await api<{ debugOtp?: string }>('/auth/request-otp', {
+        method: 'POST',
+        body: JSON.stringify({
+          mobile: digitsMobile(),
+          purpose: 'SIGNUP',
+          fullName: form.ownerName.trim(),
+        }),
+      })
+      setDebugOtp(res.data?.debugOtp ?? null)
+      setOtpSent(true)
+      setOtp('')
+    } catch (err) {
+      try {
+        const res = await api<{ debugOtp?: string }>('/auth/request-otp', {
+          method: 'POST',
+          body: JSON.stringify({
+            mobile: digitsMobile(),
+            purpose: 'LOGIN',
+          }),
+        })
+        setDebugOtp(res.data?.debugOtp ?? null)
+        setOtpSent(true)
+        setOtp('')
+      } catch {
+        setError(err instanceof Error ? err.message : 'Could not send OTP')
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function verifyOtp() {
+    setError('')
+    if (otp.replace(/\D/g, '').length !== 6) {
+      setError('Enter the 6-digit OTP.')
+      return
+    }
+    setLoading(true)
+    try {
+      const payload = {
+        mobile: digitsMobile(),
+        otp: otp.replace(/\D/g, ''),
+        fullName: form.ownerName.trim(),
+      }
+      try {
+        await api('/auth/verify-otp', {
+          method: 'POST',
+          body: JSON.stringify({ ...payload, purpose: 'SIGNUP' }),
+        })
+      } catch {
+        await api('/auth/verify-otp', {
+          method: 'POST',
+          body: JSON.stringify({ ...payload, purpose: 'LOGIN' }),
+        })
+      }
+      setAuthed(true)
+      setStep(2)
+      setOtpSent(false)
+      setOtp('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'OTP verification failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function next() {
+    setError('')
+    if (step === 2) {
+      if (!form.businessName.trim()) {
+        setError('Business name is required.')
+        return
+      }
+      if (!form.ownerName.trim()) {
+        setError('Owner name is required.')
+        return
+      }
+      if (!form.email.trim() || !form.email.includes('@')) {
+        setError('A valid login email is required.')
+        return
+      }
+      if (form.password.length < 8) {
+        setError('Password must be at least 8 characters.')
+        return
+      }
+      if (form.password !== form.confirmPassword) {
+        setError('Passwords do not match.')
+        return
+      }
+    }
+    if (step === 3) {
+      if (!form.city.trim() || !form.address.trim()) {
+        setError('City and full address are required.')
+        return
+      }
+      if (!form.discount.trim()) {
+        setError('Discount % is required.')
+        return
+      }
+      if (!form.openDays.trim() || !form.openTime.trim() || !form.closeTime.trim()) {
+        setError('Opening days and times are required.')
+        return
+      }
+    }
+    setStep((s) => Math.min(4, s + 1))
+  }
+
+  function back() {
+    setError('')
+    if (step === 2 && authed) {
+      return
+    }
+    setStep((s) => Math.max(authed ? 2 : 1, s - 1))
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (step !== 4) return
+    setError('')
+    if (!authed) {
+      setError('Please verify your mobile first.')
+      setStep(1)
+      return
+    }
+    setLoading(true)
+    try {
+      await api('/outlets/applications', {
+        method: 'POST',
+        body: JSON.stringify({
+          businessName: form.businessName.trim(),
+          ownerName: form.ownerName.trim(),
+          mobile: digitsMobile(),
+          email: form.email.trim(),
+          password: form.password,
+          city: form.city.trim(),
+          state: form.state.trim() || null,
+          pincode: form.pincode.trim() || null,
+          address: form.address.trim(),
+          description: form.description.trim() || null,
+          discount: form.discount.trim(),
+          openingInfo: {
+            days: form.openDays.trim(),
+            open: form.openTime.trim(),
+            close: form.closeTime.trim(),
+            note: form.timeNote.trim() || undefined,
+          },
+        }),
+      })
+      setDone(true)
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not submit application. Please try again.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const stepTitles: Record<number, { title: string; sub: string }> = {
+    1: {
+      title: 'Create account',
+      sub: 'Sign up and verify mobile with OTP before business details.',
+    },
+    2: {
+      title: 'Business basics',
+      sub: 'Account verified — now add your store details.',
+    },
+    3: {
+      title: 'Location & timings',
+      sub: 'Address, open hours, and your member discount.',
+    },
+    4: {
+      title: 'About & photos',
+      sub: 'Help us review your outlet faster.',
+    },
+  }
+
+  return (
+    <>
+      <CustomerNav />
+      <main className="relative min-h-screen bg-[#f5f6f8] pt-14 text-slate-950">
+        <div className="relative mx-auto grid max-w-6xl gap-10 px-5 py-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start lg:gap-14 lg:py-14">
+          {/* LEFT — value prop */}
+          <aside className="lg:sticky lg:top-24">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--redeem-red)]">
+              Partner onboarding
+            </p>
+            <h1 className="mt-3 font-display text-[1.85rem] font-bold leading-[1.2] tracking-tight text-slate-900 sm:text-[2.15rem]">
+              Grow your store with{' '}
+              <span className="text-[var(--redeem-red)]">Lo-ji members</span>
+            </h1>
+            <p className="mt-3 max-w-md text-sm leading-7 text-slate-500">
+              Verify your mobile, add business details, and go live after a quick
+              review. You get an outlet dashboard once approved.
+            </p>
+
+            <ul className="mt-8 space-y-0 divide-y divide-slate-200 border-y border-slate-200">
+              {BENEFITS.map((b) => (
+                <li key={b.title} className="flex gap-3.5 py-4">
+                  <span
+                    className={`grid size-10 shrink-0 place-items-center rounded-lg ${
+                      b.tone === 'dark'
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-[rgba(255,48,56,0.1)] text-[var(--redeem-red)]'
+                    }`}
+                  >
+                    <b.icon className="size-4" strokeWidth={2} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-950">
+                      <span className="text-[var(--redeem-red)]">{b.stat}</span>{' '}
+                      {b.title}
+                    </p>
+                    <p className="mt-0.5 text-sm leading-6 text-slate-500">
+                      {b.desc}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <p className="mt-6 text-xs text-slate-400">
+              Already approved?{' '}
+              <a
+                href="/outlet"
+                className="font-semibold text-[var(--redeem-red)] hover:underline"
+              >
+                Outlet login →
+              </a>
+            </p>
+          </aside>
+
+          {/* RIGHT — form */}
+          <div className="min-w-0">
+            {checkingSession ? (
+              <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-5 py-8 text-sm text-slate-500">
+                <Loader2 className="size-4 animate-spin text-[var(--redeem-red)]" />
+                Checking account…
+              </div>
+            ) : done ? (
+              <motion.div
+                initial={false}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-xl border border-emerald-200 bg-white p-7 shadow-[0_8px_30px_rgba(15,23,42,.06)]"
+              >
+                <span className="grid size-10 place-items-center rounded-lg bg-emerald-600 text-white">
+                  <Check className="size-5" strokeWidth={2.5} />
+                </span>
+                <h2 className="mt-4 font-display text-xl font-bold text-slate-950">
+                  Application submitted
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  Our team will review your outlet. Once approved, login at{' '}
+                  <strong className="font-semibold text-slate-900">/outlet</strong>{' '}
+                  with your email and password.
+                </p>
+                <a
+                  href="/outlet"
+                  className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg bg-[var(--redeem-red)] px-5 text-sm font-semibold text-white transition hover:bg-[#e3212a]"
+                >
+                  Go to outlet login <ArrowRight className="size-4" />
+                </a>
+              </motion.div>
+            ) : (
+              <>
+                {/* Stepper */}
+                <div className="mb-6">
+                  <div className="flex items-center justify-between gap-2">
+                    {STEPS.map((s) => {
+                      const active = step === s.id
+                      const doneStep = step > s.id || (s.id === 1 && authed)
+                      return (
+                        <div key={s.id} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+                          <span
+                            className={`grid size-8 place-items-center rounded-md text-xs font-semibold ${
+                              active
+                                ? 'bg-[var(--redeem-red)] text-white'
+                                : doneStep
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'border border-slate-200 bg-white text-slate-400'
+                            }`}
+                          >
+                            {doneStep && !active ? (
+                              <Check className="size-3.5" strokeWidth={2.5} />
+                            ) : (
+                              s.id
+                            )}
+                          </span>
+                          <p
+                            className={`truncate text-[11px] font-medium ${
+                              active
+                                ? 'text-slate-900'
+                                : doneStep
+                                  ? 'text-emerald-700'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            {s.label}
+                          </p>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="mt-3 h-1 overflow-hidden rounded-sm bg-slate-200">
+                    <div
+                      className="h-full rounded-sm bg-[var(--redeem-red)] transition-all duration-300"
+                      style={{ width: `${((step - 1) / (STEPS.length - 1)) * 100}%` }}
+                    />
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={onSubmit}
+                  className="overflow-hidden rounded-xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,.06)] sm:p-7"
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={step}
+                      initial={false}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -8 }}
+                      transition={{ duration: 0.18 }}
+                      className="space-y-5"
+                    >
+                      <div className="border-b border-slate-100 pb-4">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--redeem-red)]">
+                          Step {step} of {STEPS.length}
+                        </p>
+                        <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-slate-950">
+                          {stepTitles[step]?.title}
+                        </h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                          {stepTitles[step]?.sub}
+                        </p>
+                      </div>
+
+                      {step === 1 && (
+                        <>
+                          {!otpSent ? (
+                            <div className="grid gap-4">
+                              <IconField
+                                label="Full name"
+                                icon={<User className="size-4" />}
+                                value={form.ownerName}
+                                onChange={(v) => update('ownerName', v)}
+                                required
+                                placeholder="Owner full name"
+                              />
+                              <label className="block">
+                                <span className="text-[12px] font-medium text-slate-600">
+                                  Mobile number
+                                </span>
+                                <div className="mt-1.5 flex overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-[var(--redeem-red)] focus-within:ring-2 focus-within:ring-[var(--redeem-red)]/15">
+                                  <span className="grid place-items-center px-3 text-slate-400">
+                                    <Phone className="size-4" />
+                                  </span>
+                                  <span className="grid place-items-center border-r border-slate-100 pr-2 text-sm font-medium text-slate-500">
+                                    +91
+                                  </span>
+                                  <input
+                                    value={form.mobile}
+                                    onChange={(e) =>
+                                      update(
+                                        'mobile',
+                                        e.target.value.replace(/\D/g, '').slice(0, 10),
+                                      )
+                                    }
+                                    inputMode="numeric"
+                                    placeholder="9876543210"
+                                    className="h-11 flex-1 bg-transparent px-2.5 text-sm text-slate-950 outline-none placeholder:text-slate-400"
+                                  />
+                                </div>
+                              </label>
+                              <PrimaryBtn
+                                loading={loading}
+                                onClick={sendOtp}
+                                label="Send OTP"
+                              />
+                            </div>
+                          ) : (
+                            <div className="space-y-4">
+                              <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                                OTP sent to{' '}
+                                <span className="font-bold text-slate-950">
+                                  +91 {digitsMobile()}
+                                </span>
+                              </p>
+                              <IconField
+                                label="6-digit OTP"
+                                icon={<Lock className="size-4" />}
+                                value={otp}
+                                onChange={(v) =>
+                                  setOtp(v.replace(/\D/g, '').slice(0, 6))
+                                }
+                                placeholder="••••••"
+                              />
+                              {debugOtp ? (
+                                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                                  Dev OTP:{' '}
+                                  <span className="font-mono font-bold">
+                                    {debugOtp}
+                                  </span>
+                                </p>
+                              ) : null}
+                              <PrimaryBtn
+                                loading={loading}
+                                onClick={verifyOtp}
+                                label="Verify OTP & continue"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOtpSent(false)
+                                  setOtp('')
+                                  setDebugOtp(null)
+                                  setError('')
+                                }}
+                                className="w-full text-center text-xs font-bold text-slate-500"
+                              >
+                                Change number
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {step === 2 && (
+                        <>
+                          <div className="flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-sm text-emerald-800">
+                            <Check className="size-4 shrink-0 text-emerald-600" strokeWidth={2.5} />
+                            <span>
+                              Verified · {form.ownerName || 'Owner'} · +91{' '}
+                              {digitsMobile()}
+                            </span>
+                          </div>
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <IconField
+                              label="Business name"
+                              icon={<Store className="size-4" />}
+                              value={form.businessName}
+                              onChange={(v) => update('businessName', v)}
+                              required
+                              placeholder="e.g. Zest Kitchen"
+                            />
+                            <IconField
+                              label="Owner name"
+                              icon={<User className="size-4" />}
+                              value={form.ownerName}
+                              onChange={(v) => update('ownerName', v)}
+                              required
+                              placeholder="Full name"
+                            />
+                            <IconField
+                              label="Mobile"
+                              icon={<Phone className="size-4" />}
+                              value={digitsMobile()}
+                              onChange={() => {}}
+                              required
+                              readOnly
+                              placeholder="Verified"
+                            />
+                            <IconField
+                              label="Login email"
+                              icon={<Mail className="size-4" />}
+                              value={form.email}
+                              onChange={(v) => update('email', v)}
+                              type="email"
+                              required
+                              placeholder="you@store.com"
+                            />
+                            <IconField
+                              label="Login password"
+                              icon={<Lock className="size-4" />}
+                              value={form.password}
+                              onChange={(v) => update('password', v)}
+                              type={showPass ? 'text' : 'password'}
+                              required
+                              placeholder="Min 8 characters"
+                              suffix={
+                                <button
+                                  type="button"
+                                  onClick={() => setShowPass((v) => !v)}
+                                  className="text-slate-400 hover:text-slate-600"
+                                  aria-label="Toggle password"
+                                >
+                                  {showPass ? (
+                                    <EyeOff className="size-4" />
+                                  ) : (
+                                    <Eye className="size-4" />
+                                  )}
+                                </button>
+                              }
+                            />
+                            <IconField
+                              label="Confirm password"
+                              icon={<Lock className="size-4" />}
+                              value={form.confirmPassword}
+                              onChange={(v) => update('confirmPassword', v)}
+                              type={showConfirm ? 'text' : 'password'}
+                              required
+                              placeholder="Re-enter password"
+                              suffix={
+                                <button
+                                  type="button"
+                                  onClick={() => setShowConfirm((v) => !v)}
+                                  className="text-slate-400 hover:text-slate-600"
+                                  aria-label="Toggle confirm password"
+                                >
+                                  {showConfirm ? (
+                                    <EyeOff className="size-4" />
+                                  ) : (
+                                    <Eye className="size-4" />
+                                  )}
+                                </button>
+                              }
+                            />
+                          </div>
+                        </>
+                      )}
+
+                      {step === 3 && (
+                        <>
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <IconField
+                              label="City"
+                              icon={<MapPin className="size-4" />}
+                              value={form.city}
+                              onChange={(v) => update('city', v)}
+                              required
+                              placeholder="e.g. Bengaluru"
+                            />
+                            <IconField
+                              label="State"
+                              icon={<MapPin className="size-4" />}
+                              value={form.state}
+                              onChange={(v) => update('state', v)}
+                              placeholder="e.g. Karnataka"
+                            />
+                            <IconField
+                              label="Pincode"
+                              icon={<MapPin className="size-4" />}
+                              value={form.pincode}
+                              onChange={(v) => update('pincode', v)}
+                              placeholder="560001"
+                            />
+                            <IconField
+                              label="Discount you will offer (%)"
+                              icon={<Store className="size-4" />}
+                              value={form.discount}
+                              onChange={(v) => update('discount', v)}
+                              required
+                              placeholder="20"
+                            />
+                          </div>
+                          <IconField
+                            label="Full address"
+                            icon={<MapPin className="size-4" />}
+                            value={form.address}
+                            onChange={(v) => update('address', v)}
+                            required
+                            placeholder="Street, area, landmark"
+                          />
+                          <div className="grid gap-4 sm:grid-cols-3">
+                            <IconField
+                              label="Open days"
+                              icon={<Store className="size-4" />}
+                              value={form.openDays}
+                              onChange={(v) => update('openDays', v)}
+                              required
+                              placeholder="Mon–Sun"
+                            />
+                            <IconField
+                              label="Opens at"
+                              icon={<Store className="size-4" />}
+                              value={form.openTime}
+                              onChange={(v) => update('openTime', v)}
+                              required
+                              placeholder="10:00 AM"
+                            />
+                            <IconField
+                              label="Closes at"
+                              icon={<Store className="size-4" />}
+                              value={form.closeTime}
+                              onChange={(v) => update('closeTime', v)}
+                              required
+                              placeholder="10:00 PM"
+                            />
+                          </div>
+                          <IconField
+                            label="Timing note (optional)"
+                            icon={<Store className="size-4" />}
+                            value={form.timeNote}
+                            onChange={(v) => update('timeNote', v)}
+                            placeholder="e.g. Last redemption 30 mins before close"
+                          />
+                        </>
+                      )}
+
+                      {step === 4 && (
+                        <>
+                          <label className="block">
+                            <span className="text-[12px] font-medium text-slate-600">
+                              About your outlet
+                            </span>
+                            <textarea
+                              value={form.description}
+                              onChange={(e) =>
+                                update('description', e.target.value)
+                              }
+                              rows={4}
+                              className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)] focus:ring-2 focus:ring-[var(--redeem-red)]/15"
+                              placeholder="Cuisine, categories, specialty…"
+                            />
+                          </label>
+                          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/80 px-4 py-5 text-center">
+                            <Upload className="mx-auto size-5 text-slate-400" />
+                            <p className="mt-2 text-sm font-semibold text-slate-800">
+                              Outlet photos / logo
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              Optional — attach images for faster review.
+                            </p>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              className="mt-3 text-xs text-slate-600"
+                            />
+                          </div>
+                          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-slate-600">
+                            <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+                              Application summary
+                            </p>
+                            <p className="mt-1.5 font-medium text-slate-900">
+                              {form.businessName || '—'} · {form.city || '—'} ·{' '}
+                              {form.discount || '—'}% off
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {form.ownerName} · +91 {digitsMobile()}
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+
+                  {error ? (
+                    <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
+                      {error}
+                    </p>
+                  ) : null}
+
+                  {step > 1 ? (
+                    <div className="mt-7 flex items-center gap-3">
+                      {step > 2 ? (
+                        <button
+                          type="button"
+                          onClick={back}
+                          className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                        >
+                          <ArrowLeft className="size-4" />
+                          Back
+                        </button>
+                      ) : null}
+                      {step < 4 ? (
+                        <button
+                          type="button"
+                          onClick={next}
+                          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e3212a]"
+                        >
+                          Next step
+                          <ArrowRight className="size-4" />
+                        </button>
+                      ) : (
+                        <button
+                          type="submit"
+                          disabled={loading}
+                          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e3212a] disabled:opacity-60"
+                        >
+                          {loading ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : null}
+                          Submit application
+                          {!loading && <ArrowRight className="size-4" />}
+                        </button>
+                      )}
+                    </div>
+                  ) : null}
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      </main>
+      <SiteFooter />
+    </>
+  )
+}
+
+function PrimaryBtn({
+  loading,
+  onClick,
+  label,
+}: {
+  loading: boolean
+  onClick: () => void
+  label: string
+}) {
+  return (
+    <button
+      type="button"
+      disabled={loading}
+      onClick={onClick}
+      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e3212a] disabled:opacity-60"
+    >
+      {loading ? <Loader2 className="size-4 animate-spin" /> : null}
+      {label}
+      {!loading && <ArrowRight className="size-4" />}
+    </button>
+  )
+}
+
+function IconField({
+  label,
+  icon,
+  value,
+  onChange,
+  required,
+  type = 'text',
+  placeholder,
+  readOnly,
+  suffix,
+}: {
+  label: string
+  icon: ReactNode
+  value: string
+  onChange: (v: string) => void
+  required?: boolean
+  type?: string
+  placeholder?: string
+  readOnly?: boolean
+  suffix?: ReactNode
+}) {
+  return (
+    <label className="block">
+      <span className="text-[12px] font-medium text-slate-600">{label}</span>
+      <div
+        className={`mt-1.5 flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white transition focus-within:border-[var(--redeem-red)] focus-within:ring-2 focus-within:ring-[var(--redeem-red)]/15 ${
+          readOnly ? 'bg-slate-50' : ''
+        }`}
+      >
+        <span className="grid place-items-center pl-3 text-slate-400">{icon}</span>
+        <input
+          type={type}
+          required={required}
+          value={value}
+          placeholder={placeholder}
+          readOnly={readOnly}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-11 flex-1 bg-transparent px-2.5 text-sm text-slate-950 outline-none placeholder:text-slate-400 disabled:text-slate-500"
+        />
+        {suffix ? <span className="pr-3">{suffix}</span> : null}
+      </div>
+    </label>
+  )
+}

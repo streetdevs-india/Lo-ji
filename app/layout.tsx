@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next'
 import { DM_Sans, Manrope } from 'next/font/google'
-import { ClientAnalytics } from '@/components/redeem/client-analytics'
 import './globals.css'
 
 const display = Manrope({
@@ -17,17 +16,15 @@ const body = DM_Sans({
   display: 'swap',
 })
 
+/** Entire app is client-routed — never static-prerender pages (fixes Render useContext crash) */
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = {
   title: 'Lo-ji — Discover better deals. Save more every day.',
   description:
     'Exclusive coupons, special offers and rewards from brands and local outlets.',
-  generator: 'v0.app',
   icons: {
-    icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/brand/lo-ji-logo.png', type: 'image/png' },
-    ],
-    apple: '/apple-icon.png',
+    icon: '/icon.svg',
   },
 }
 
@@ -41,12 +38,10 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`light ${display.variable} ${body.variable} antialiased`}
-      style={{ colorScheme: 'light' }}
+      className={`${display.variable} ${body.variable} antialiased`}
     >
       <body className="min-h-screen bg-background font-sans text-foreground">
         {children}
-        {process.env.NODE_ENV === 'production' ? <ClientAnalytics /> : null}
       </body>
     </html>
   )

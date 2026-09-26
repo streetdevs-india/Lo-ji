@@ -26,7 +26,10 @@ function int(key: string, fallback: number): number {
 export const env = {
   nodeEnv: optional('NODE_ENV', 'development'),
   isProd: optional('NODE_ENV', 'development') === 'production',
-  databaseUrl: required('DATABASE_URL'),
+  /** Lazy — avoid crashing module import during Next build collect */
+  get databaseUrl() {
+    return required('DATABASE_URL')
+  },
   jwtSecret: required('JWT_SECRET', 'dev-only-change-me-redeem-jwt-secret-32chars'),
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '7d'),
   frontendUrl: optional('FRONTEND_URL', 'http://localhost:3000'),
@@ -72,6 +75,6 @@ export const env = {
     maxRequestsPerWindow: int('OTP_MAX_REQUESTS_PER_WINDOW', 3),
     requestWindowSeconds: int('OTP_REQUEST_WINDOW_SECONDS', 900),
   },
-} as const;
+}
 
 export type Env = typeof env;

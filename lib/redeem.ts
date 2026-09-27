@@ -1,6 +1,6 @@
 export const BRAND = {
-  red: '#ff3038',
-  redSoft: '#ff4d53',
+  red: '#ff2d6f',
+  redSoft: '#ff4d8a',
   ink: '#080b0d',
   inkSoft: '#101417',
   whatsapp: '919599741960',

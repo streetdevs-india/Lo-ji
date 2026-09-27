@@ -14,7 +14,6 @@ import { AlreadyClaimedModal } from '@/components/redeem/already-claimed-modal'
 import { ClaimCouponPage } from '@/components/redeem/claim-page'
 import { CustomerNav, Logo, SiteFooter } from '@/components/redeem/chrome'
 import { HeroClassic } from '@/components/redeem/hero'
-import { BrandMarquee } from '@/components/redeem/marquee'
 import { HowItWorksSteps } from '@/components/redeem/how-it-works'
 import { MembershipPage } from '@/components/redeem/membership-page'
 import { JoinOutletFormPage } from '@/components/redeem/join-outlet'
@@ -24,15 +23,15 @@ import {
   CustomerPageShell,
   SurfaceCard,
 } from '@/components/redeem/customer-shell'
-import { JoinOutletSection, MembershipSection } from '@/components/redeem/sections'
+import { SurprisePage } from '@/components/redeem/surprise-page'
+import { JoinOutletSection, MembershipSection, OutletJoiningWorksSection } from '@/components/redeem/sections'
 import {
   CategoriesSection,
-  FaqSection,
-  FeaturedDealsSection,
   HomeOutletsSection,
-  TrustSection,
+  OffersNearYouSection,
+  BoringDaySection,
+  TrendingOffersSection,
   VoicesSection,
-  WhyLojiSection,
 } from '@/components/redeem/home-extras'
 import { api } from '@/lib/redeem'
 
@@ -133,17 +132,16 @@ function CustomerHome() {
           onSignup={() => openAuth('signup')}
         />
 
-        <BrandMarquee />
-        <CategoriesSection />
-        <WhyLojiSection />
         <HowItWorksSteps />
-        <FeaturedDealsSection />
-        <HomeOutletsSection />
-        <TrustSection />
+        <CategoriesSection />
+        <OffersNearYouSection />
+        <TrendingOffersSection />
         <MembershipSection />
-        <VoicesSection />
         <JoinOutletSection />
-        <FaqSection />
+        <OutletJoiningWorksSection />
+        <HomeOutletsSection />
+        <VoicesSection />
+        <BoringDaySection />
       </main>
       <SiteFooter />
 
@@ -277,7 +275,7 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
           <div className="flex items-center gap-4">
             <Search className="size-5 text-slate-400" />
             <Bell className="size-5 text-slate-400" />
-            <div className="grid size-9 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">
+            <div className="grid size-9 place-items-center rounded-full bg-[var(--redeem-red)] text-xs font-bold text-white">
               {isAdmin ? 'SA' : 'OA'}
             </div>
           </div>
@@ -379,6 +377,7 @@ export default function HomeClient() {
       </Suspense>
     )
   }
+  if (path === '/surprise') return <SurprisePage />
   if (path === '/') return <CustomerHome />
   return <CustomerSubpage path={path} />
 }

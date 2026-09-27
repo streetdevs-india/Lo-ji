@@ -18,6 +18,11 @@ import {
   Ticket,
 } from 'lucide-react'
 import { api, BRAND } from '@/lib/redeem'
+import {
+  CITY_CHANGED_EVENT,
+  getStoredCity,
+  setStoredCity,
+} from '@/lib/city'
 import { GsapReveal, revealOnScroll } from '@/components/redeem/motion'
 import { AnimatePresence, motion } from 'motion/react'
 import gsap from 'gsap'
@@ -41,17 +46,6 @@ type Outlet = {
   } | null
   category?: { name: string; slug?: string } | null
 }
-
-type Category = { id: string; name: string; slug: string }
-
-const FALLBACK_CATEGORIES: Category[] = [
-  { id: '1', name: 'Food & Dining', slug: 'food-dining' },
-  { id: '2', name: 'Fashion', slug: 'fashion' },
-  { id: '3', name: 'Beauty', slug: 'beauty' },
-  { id: '4', name: 'Shopping', slug: 'shopping' },
-  { id: '5', name: 'Travel', slug: 'travel' },
-  { id: '6', name: 'Electronics', slug: 'electronics' },
-]
 
 /** Category → lifestyle cover when outlet has no coverImage yet */
 const COVER_BY_CATEGORY: Record<string, string> = {
@@ -129,38 +123,33 @@ function outletCover(o: Outlet) {
   return DEFAULT_COVER
 }
 
-/** Categories — photo tiles with one-by-one reveal */
+import { SURPRISE_CATEGORIES } from '@/components/redeem/surprise-page'
+
+/** Categories — "What's Your Surprise Today?" photo grid */
 export function CategoriesSection() {
   const root = useRef<HTMLElement>(null)
-  const [cats, setCats] = useState<Category[]>(FALLBACK_CATEGORIES)
-
-  useEffect(() => {
-    let cancelled = false
-    api<Category[]>('/categories')
-      .then((res) => {
-        if (!cancelled && res.data?.length) setCats(res.data)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   useGSAP(
     () => {
       const mm = gsap.matchMedia()
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         revealOnScroll(root.current, '.cat-head-item', {
-          y: 28,
-          stagger: 0.08,
-          duration: 0.55,
+          y: 22,
+          stagger: 0.06,
+          duration: 0.5,
         })
         revealOnScroll(root.current, '.cat-card', {
-          y: 44,
-          stagger: 0.1,
+          y: 36,
+          stagger: 0.08,
+          duration: 0.55,
+          delay: 0.08,
+        })
+        gsap.to('.cat-view-all .cat-arrow', {
+          x: 4,
           duration: 0.7,
-          scale: 0.92,
-          delay: 0.12,
+          ease: 'power1.inOut',
+          yoyo: true,
+          repeat: -1,
         })
       })
       mm.add('(prefers-reduced-motion: reduce)', () => {
@@ -168,86 +157,219 @@ export function CategoriesSection() {
           clearProps: 'all',
           opacity: 1,
           y: 0,
-          scale: 1,
         })
       })
       return () => mm.revert()
     },
-    { scope: root, dependencies: [cats.length], revertOnUpdate: true },
+    { scope: root },
   )
 
   return (
     <section
       ref={root}
-      className="relative overflow-hidden bg-[#f3f4f6] px-5 py-16 sm:py-20"
+      id="categories"
+      className="relative overflow-hidden bg-[#0b0e14] px-3 py-12 text-white sm:px-5 sm:py-16"
     >
-      <div className="relative mx-auto max-w-7xl">
-        <div className="cat-head flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="space-y-3">
-            <p className="cat-head-item text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--redeem-red)]">
-              Categories
-            </p>
-            <h2 className="cat-head-item font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
-              What will you save on today?
-            </h2>
-            <p className="cat-head-item max-w-lg text-sm leading-7 text-slate-500 sm:text-base">
-              Food, fashion, beauty, shopping and more — curated verified offers
-              from partner outlets near you. Pick a category and start saving.
-            </p>
-          </div>
+      <div className="relative mx-auto w-full max-w-xl md:max-w-5xl lg:max-w-6xl">
+        <div className="cat-head flex items-end justify-between gap-3">
+          <h2 className="cat-head-item font-display text-[1.35rem] font-bold leading-tight tracking-tight sm:text-[1.6rem]">
+            What&apos;s Your Surprise Today?{' '}
+            <span aria-hidden>🎁</span>
+          </h2>
           <a
-            href="/#outlets"
-            className="cat-head-item hidden text-sm font-bold text-[var(--redeem-red)] hover:underline sm:block"
+            href="/surprise"
+            className="cat-view-all cat-head-item group inline-flex shrink-0 items-center gap-1.5 pb-0.5 text-[12px] font-semibold text-white/80 transition hover:text-white sm:text-sm"
           >
-            Browse outlets →
+            View All
+            <span className="cat-arrow inline-flex transition group-hover:translate-x-0.5">
+              →
+            </span>
           </a>
         </div>
 
-        <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
-          {cats.slice(0, 6).map((c) => {
-            const img =
-              COVER_BY_CATEGORY[c.slug] ||
-              COVER_BY_CATEGORY[
-                c.slug.includes('food')
-                  ? 'food'
-                  : c.slug.includes('fashion')
-                    ? 'fashion'
-                    : c.slug.includes('beauty')
-                      ? 'beauty'
-                      : c.slug.includes('shop')
-                        ? 'shopping'
-                        : c.slug.includes('travel')
-                          ? 'travel'
-                          : c.slug.includes('electron')
-                            ? 'electronics'
-                            : 'food'
-              ] ||
-              DEFAULT_COVER
-            return (
-              <a
-                key={c.id}
-                href="/membership"
-                className="cat-card group relative aspect-[4/5] overflow-hidden rounded-2xl bg-slate-200 shadow-[0_8px_24px_rgba(15,23,42,.06)] transition duration-300 hover:-translate-y-1.5 hover:shadow-[0_18px_40px_rgba(15,23,42,.12)]"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={img}
-                  alt=""
-                  className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105"
-                  loading="lazy"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3.5">
-                  <span className="font-display text-sm font-bold leading-tight text-white sm:text-[15px]">
-                    {c.name}
-                  </span>
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-slate-950 transition duration-300 group-hover:bg-[var(--redeem-red)] group-hover:text-white">
-                    <ArrowRight className="size-3.5" />
-                  </span>
-                </div>
-              </a>
-            )
-          })}
+        <div className="mt-5 grid grid-cols-2 gap-1.5 sm:mt-6 sm:gap-2 lg:grid-cols-3 lg:gap-3">
+          {SURPRISE_CATEGORIES.map((c) => (
+            <a
+              key={c.slug}
+              href={`/surprise#${c.slug}`}
+              className="cat-card group relative aspect-[5/4] overflow-hidden rounded-[0.95rem] border border-white/10 bg-[#151820] shadow-[0_10px_24px_rgba(0,0,0,.35)] sm:aspect-[16/11] sm:rounded-[1.15rem]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`${c.img}?v=2`}
+                alt=""
+                className="absolute inset-0 size-full object-cover transition duration-700 ease-out group-hover:scale-110"
+                loading="lazy"
+              />
+              <div
+                aria-hidden
+                className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
+              />
+              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 sm:p-3.5">
+                <span className="min-w-0 font-display text-[13px] font-bold leading-tight text-white drop-shadow sm:text-[15px]">
+                  {c.name}
+                </span>
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white text-slate-950 shadow-md transition duration-300 group-hover:scale-110 group-hover:bg-[#ff2d6f] group-hover:text-white sm:size-9">
+                  <ArrowRight className="size-3.5 sm:size-4" strokeWidth={2.5} />
+                </span>
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** Offers Near You — sharp HTML banner, palace fully visible */
+export function OffersNearYouSection() {
+  return (
+    <section className="bg-[#0b0e14] px-3 pb-8 pt-1 sm:px-5 sm:pb-10">
+      <a
+        href="/#outlets"
+        className="group relative mx-auto flex min-h-[9.5rem] w-full max-w-xl overflow-hidden rounded-[1.15rem] border border-white/12 shadow-[0_16px_40px_rgba(0,0,0,.4)] transition hover:brightness-[1.04] active:scale-[0.995] sm:min-h-[11.5rem] sm:rounded-[1.35rem] md:max-w-5xl lg:max-w-6xl"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/media/offers-near-you.jpg"
+          alt=""
+          className="absolute inset-0 size-full object-cover object-[72%_40%] transition duration-700 group-hover:scale-[1.03]"
+        />
+        {/* Light left wash — more palace width visible */}
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-[linear-gradient(100deg,rgba(10,8,16,.72)_0%,rgba(14,8,18,.32)_32%,rgba(14,8,18,.08)_52%,transparent_72%)]"
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-[radial-gradient(ellipse_at_12%_55%,rgba(255,45,111,.18),transparent_48%)]"
+        />
+
+        <div className="relative z-10 flex w-[46%] flex-col justify-center gap-2 px-4 py-5 sm:w-[42%] sm:gap-2.5 sm:px-6 sm:py-6">
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <span className="relative shrink-0">
+              <MapPin
+                className="size-6 text-[#ff2d6f] drop-shadow-[0_2px_10px_rgba(255,45,111,.65)] sm:size-7"
+                fill="currentColor"
+                strokeWidth={0}
+              />
+              <span
+                aria-hidden
+                className="absolute left-1/2 top-[34%] size-1.5 -translate-x-1/2 rounded-full bg-white sm:size-[7px]"
+              />
+            </span>
+            <h2 className="font-display text-[1.05rem] font-bold leading-none tracking-tight text-white sm:text-[1.35rem]">
+              Offers Near You
+            </h2>
+          </div>
+          <p className="max-w-[13.5rem] text-[11px] leading-snug text-white/85 sm:max-w-[16rem] sm:text-[13px]">
+            Find amazing offers at top places in your city.
+          </p>
+          <span className="mt-1 inline-flex h-9 w-fit min-w-[8.75rem] items-center justify-center gap-2 rounded-lg bg-[#ff2d6f] px-4 text-[11px] font-extrabold uppercase tracking-wide text-white shadow-[0_6px_18px_rgba(255,45,111,.45)] transition group-hover:bg-[#ff4580] sm:h-10 sm:min-w-[10rem] sm:rounded-xl sm:px-5 sm:text-[12px]">
+            Explore Now
+            <ArrowRight className="size-3.5 shrink-0 text-white" strokeWidth={2.75} />
+          </span>
+        </div>
+      </a>
+    </section>
+  )
+}
+
+/** Trending Offers — 3 horizontal cards */
+const TRENDING_OFFERS = [
+  {
+    title: 'Free Coffee\nwith Cookies',
+    img: '/media/trending/coffee.png',
+    href: '/#outlets',
+  },
+  {
+    title: '5 Mocktails\non the House',
+    img: '/media/trending/mocktail.png',
+    href: '/#outlets',
+  },
+  {
+    title: 'Flat 25%\nFood Discount',
+    img: '/media/trending/food.png',
+    href: '/#outlets',
+  },
+] as const
+
+export function TrendingOffersSection() {
+  const root = useRef<HTMLElement>(null)
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        revealOnScroll(root.current, '.tr-head', {
+          y: 18,
+          duration: 0.45,
+        })
+        revealOnScroll(root.current, '.tr-card', {
+          y: 28,
+          stagger: 0.08,
+          duration: 0.5,
+          delay: 0.06,
+        })
+        gsap.to('.tr-view .tr-arrow', {
+          x: 4,
+          duration: 0.7,
+          ease: 'power1.inOut',
+          yoyo: true,
+          repeat: -1,
+        })
+      })
+      mm.add('(prefers-reduced-motion: reduce)', () => {
+        gsap.set('.tr-head, .tr-card', { clearProps: 'all', opacity: 1, y: 0 })
+      })
+      return () => mm.revert()
+    },
+    { scope: root },
+  )
+
+  return (
+    <section
+      ref={root}
+      id="trending-offers"
+      className="bg-[#0b0e14] px-3 pb-12 pt-2 text-white sm:px-5 sm:pb-16"
+    >
+      <div className="mx-auto w-full max-w-xl md:max-w-5xl lg:max-w-6xl">
+        <div className="tr-head flex items-end justify-between gap-3">
+          <h2 className="font-display text-[1.2rem] font-bold tracking-tight sm:text-[1.35rem]">
+            Trending Offers
+          </h2>
+          <a
+            href="/surprise"
+            className="tr-view group inline-flex items-center gap-1 text-[12px] font-semibold text-white/80 transition hover:text-white sm:text-sm"
+          >
+            View All
+            <span className="tr-arrow inline-block">→</span>
+          </a>
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-1.5 sm:mt-5 sm:gap-2">
+          {TRENDING_OFFERS.map((o) => (
+            <a
+              key={o.title}
+              href={o.href}
+              className="tr-card group relative aspect-[4/5] overflow-hidden rounded-[0.85rem] border border-white/10 bg-[#151820] sm:rounded-[1rem]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={o.img}
+                alt=""
+                className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105"
+                loading="lazy"
+              />
+              <div
+                aria-hidden
+                className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"
+              />
+              <p className="absolute inset-x-0 bottom-0 whitespace-pre-line p-2 font-display text-[10px] font-bold leading-snug text-white drop-shadow sm:p-2.5 sm:text-[12px]">
+                {o.title}
+              </p>
+            </a>
+          ))}
         </div>
       </div>
     </section>
@@ -258,12 +380,22 @@ export function CategoriesSection() {
 export function HomeOutletsSection() {
   const root = useRef<HTMLElement>(null)
   const [allOutlets, setAllOutlets] = useState<Outlet[]>(FALLBACK_OUTLETS)
-  const [fromApi, setFromApi] = useState(false)
   const [city, setCity] = useState<string>('All')
   const [locStatus, setLocStatus] = useState<'idle' | 'detecting' | 'ok' | 'denied'>(
     'idle',
   )
   const [detectedLabel, setDetectedLabel] = useState('')
+
+  useEffect(() => {
+    const stored = getStoredCity()
+    if (stored) setCity(stored)
+    const onCity = (e: Event) => {
+      const next = (e as CustomEvent<{ city: string }>).detail?.city
+      if (next) setCity(next)
+    }
+    window.addEventListener(CITY_CHANGED_EVENT, onCity)
+    return () => window.removeEventListener(CITY_CHANGED_EVENT, onCity)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -272,7 +404,6 @@ export function HomeOutletsSection() {
         if (cancelled) return
         if (res.data?.items?.length) {
           setAllOutlets(res.data.items)
-          setFromApi(true)
         }
       })
       .catch(() => {})
@@ -292,6 +423,11 @@ export function HomeOutletsSection() {
   useEffect(() => {
     if (!navigator.geolocation) {
       setLocStatus('denied')
+      return
+    }
+    // Skip auto-detect if user already picked a city in nav
+    if (getStoredCity() && getStoredCity() !== 'Jaipur') {
+      setLocStatus('ok')
       return
     }
     setLocStatus('detecting')
@@ -325,7 +461,10 @@ export function HomeOutletsSection() {
                 guessed.toLowerCase().includes(c.toLowerCase()) ||
                 c.toLowerCase().includes(guessed.toLowerCase()),
             )
-            if (match) setCity(match)
+            if (match) {
+              setCity(match)
+              setStoredCity(match)
+            }
           }
           setLocStatus('ok')
         } catch {
@@ -348,8 +487,16 @@ export function HomeOutletsSection() {
         detectedLabel.toLowerCase().includes(c.toLowerCase()) ||
         c.toLowerCase().includes(detectedLabel.toLowerCase()),
     )
-    if (match) setCity(match)
+    if (match) {
+      setCity(match)
+      setStoredCity(match)
+    }
   }, [cities, detectedLabel])
+
+  function selectCity(next: string) {
+    setCity(next)
+    if (next !== 'All') setStoredCity(next)
+  }
 
   const filtered =
     city === 'All'
@@ -358,7 +505,11 @@ export function HomeOutletsSection() {
           (o) => o.city?.toLowerCase() === city.toLowerCase(),
         )
 
-  const visible = filtered.slice(0, 6)
+  // If nav city has no partners yet, show all so the section isn't empty
+  const displayList =
+    filtered.length > 0 || city === 'All' ? filtered : allOutlets
+
+  const visible = displayList.slice(0, 6)
 
   useGSAP(
     () => {
@@ -426,28 +577,20 @@ export function HomeOutletsSection() {
     <section
       id="outlets"
       ref={root}
-      className="border-b border-slate-200 bg-[#f6f7f9] px-5 py-12 sm:py-14"
+      className="relative overflow-hidden bg-[#0b0e14] px-3 py-10 text-white sm:px-5 sm:py-14"
     >
-      <div className="mx-auto max-w-7xl">
-        <div className="out-head flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-3">
-            <p className="out-head-item text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--redeem-red)]">
-              Near you
-            </p>
-            <h2 className="out-head-item font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl lg:text-[2.75rem]">
-              Outlets by location
+      <div className="relative mx-auto w-full max-w-xl md:max-w-5xl lg:max-w-6xl">
+        <div className="out-head flex items-end justify-between gap-3">
+          <div>
+            <h2 className="out-head-item font-display text-[1.25rem] font-bold tracking-tight sm:text-[1.5rem]">
+              Partner Outlets
             </h2>
-            <p className="out-head-item max-w-xl text-sm leading-7 text-slate-500 sm:text-base">
+            <p className="out-head-item mt-1 text-[13px] text-white/60 sm:text-sm">
               {locStatus === 'detecting'
                 ? 'Detecting your city…'
                 : locStatus === 'ok' && detectedLabel
-                  ? `Location detected: ${detectedLabel}. Pick a city to filter partner outlets.`
-                  : 'Choose your city to see partner outlets nearby.'}
-              {fromApi ? (
-                <span className="mt-1 block text-xs font-medium text-emerald-600">
-                  Live from database
-                </span>
-              ) : null}
+                  ? `Near ${detectedLabel} — pick a city to filter`
+                  : 'Redeem offers at places near you'}
             </p>
           </div>
           <button
@@ -473,7 +616,10 @@ export function HomeOutletsSection() {
                         (c.toLowerCase() === guessed.toLowerCase() ||
                           guessed.toLowerCase().includes(c.toLowerCase())),
                     )
-                    if (match) setCity(match)
+                    if (match) {
+                      setCity(match)
+                      setStoredCity(match)
+                    }
                     setLocStatus('ok')
                   } catch {
                     setLocStatus('denied')
@@ -482,21 +628,21 @@ export function HomeOutletsSection() {
                 () => setLocStatus('denied'),
               )
             }}
-            className="out-head-item inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+            className="out-head-item inline-flex shrink-0 items-center gap-1.5 pb-0.5 text-[12px] font-semibold text-white/80 transition hover:text-white sm:text-sm"
           >
-            <MapPin className="size-3.5 text-[var(--redeem-red)]" />
-            Use my location
+            <MapPin className="size-3.5 text-[#ff2d6f]" />
+            Near me
           </button>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-2">
+        <div className="mt-4 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
-            onClick={() => setCity('All')}
-            className={`out-chip rounded-full px-4 py-2 text-xs font-bold transition ${
+            onClick={() => selectCity('All')}
+            className={`out-chip shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition sm:text-xs ${
               city === 'All'
-                ? 'bg-[var(--redeem-red)] text-white'
-                : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                ? 'bg-[#ff2d6f] text-white shadow-[0_6px_16px_rgba(255,45,111,.35)]'
+                : 'border border-white/12 bg-white/5 text-white/75 hover:border-white/25 hover:bg-white/10'
             }`}
           >
             All cities
@@ -505,11 +651,11 @@ export function HomeOutletsSection() {
             <button
               key={c}
               type="button"
-              onClick={() => setCity(c)}
-              className={`out-chip rounded-full px-4 py-2 text-xs font-bold transition ${
+              onClick={() => selectCity(c)}
+              className={`out-chip shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition sm:text-xs ${
                 city === c
-                  ? 'bg-[var(--redeem-red)] text-white'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                  ? 'bg-[#ff2d6f] text-white shadow-[0_6px_16px_rgba(255,45,111,.35)]'
+                  : 'border border-white/12 bg-white/5 text-white/75 hover:border-white/25 hover:bg-white/10'
               }`}
             >
               {c}
@@ -518,32 +664,36 @@ export function HomeOutletsSection() {
         </div>
 
         {visible.length === 0 ? (
-          <p className="mt-12 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-            No outlets in {city} yet. Try another city or join as an outlet.
+          <p className="mt-8 rounded-[1.15rem] border border-dashed border-white/15 bg-[#151a24] px-6 py-10 text-center text-sm text-white/55">
+            No outlets in {city} yet. Try another city or{' '}
+            <a href="/join-outlet" className="font-semibold text-[#ff2d6f]">
+              join as an outlet
+            </a>
+            .
           </p>
         ) : (
-          <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3 lg:gap-7">
+          <div className="mt-5 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-3 md:grid-cols-3 md:gap-3">
             {visible.map((o) => (
               <motion.article
                 key={o.id}
-                className="out-card group overflow-hidden rounded-[22px] border border-slate-200 bg-white shadow-[0_10px_32px_rgba(15,23,42,.05)]"
-                whileHover={{ y: -6 }}
+                className="out-card group overflow-hidden rounded-[1rem] border border-white/8 bg-[#151a24] sm:rounded-[1.15rem]"
+                whileHover={{ y: -3 }}
                 transition={{ type: 'spring', stiffness: 380, damping: 28 }}
               >
-                <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
+                <div className="relative aspect-[16/9] overflow-hidden bg-[#0f131a]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={outletCover(o)}
                     alt={o.businessName}
-                    className="size-full object-cover transition duration-500 group-hover:scale-[1.06]"
+                    className="size-full object-cover transition duration-500 group-hover:scale-[1.05]"
                     loading="lazy"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/5 to-transparent" />
-                  <span className="absolute left-3 top-3 rounded-full bg-[var(--redeem-red)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#151a24] via-black/20 to-transparent" />
+                  <span className="absolute left-2 top-2 rounded-full bg-[#ff2d6f] px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white sm:left-2.5 sm:top-2.5 sm:text-[9px]">
                     {o.category?.name || 'Outlet'}
                   </span>
                   {o.city ? (
-                    <span className="absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm">
+                    <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white backdrop-blur-sm sm:right-2.5 sm:top-2.5 sm:text-[9px]">
                       {o.city}
                     </span>
                   ) : null}
@@ -552,23 +702,23 @@ export function HomeOutletsSection() {
                     <img
                       src={o.logo}
                       alt=""
-                      className="absolute bottom-3 left-3 size-10 rounded-xl border-2 border-white object-cover shadow-md"
+                      className="absolute bottom-2 left-2 size-7 rounded-md border-2 border-white/80 object-cover shadow-md sm:bottom-2.5 sm:left-2.5 sm:size-8 sm:rounded-lg"
                     />
                   ) : null}
                 </div>
-                <div className="p-5 sm:p-6">
-                  <h3 className="font-display text-xl font-bold tracking-tight text-slate-950">
+                <div className="p-2.5 sm:p-3">
+                  <h3 className="font-display text-[13px] font-bold tracking-tight text-white sm:text-[14px]">
                     {o.businessName}
                   </h3>
-                  <p className="mt-3 flex items-start gap-2 text-sm leading-6 text-slate-600">
-                    <MapPin className="mt-0.5 size-4 shrink-0 text-[var(--redeem-red)]" />
-                    <span>
+                  <p className="mt-1.5 flex items-start gap-1 text-[11px] leading-4 text-white/60 sm:text-[12px]">
+                    <MapPin className="mt-0.5 size-3 shrink-0 text-[#ff2d6f]" />
+                    <span className="line-clamp-2">
                       {[o.address, o.city, o.state].filter(Boolean).join(', ')}
                     </span>
                   </p>
-                  <p className="mt-2 flex items-start gap-2 text-sm leading-6 text-slate-600">
-                    <Clock3 className="mt-0.5 size-4 shrink-0 text-[var(--redeem-red)]" />
-                    <span>{hours(o)}</span>
+                  <p className="mt-1 flex items-start gap-1 text-[11px] leading-4 text-white/60 sm:text-[12px]">
+                    <Clock3 className="mt-0.5 size-3 shrink-0 text-[#ff2d6f]" />
+                    <span className="line-clamp-1">{hours(o)}</span>
                   </p>
                 </div>
               </motion.article>
@@ -576,12 +726,12 @@ export function HomeOutletsSection() {
           </div>
         )}
 
-        <div className="mt-8 flex justify-center">
+        <div className="mt-6 flex justify-center sm:mt-7">
           <a
             href="/membership"
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.25)] transition hover:bg-[#e3212a]"
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-[#ff2d6f] px-5 text-[12px] font-bold text-white shadow-[0_8px_22px_rgba(255,45,111,.4)] transition hover:bg-[#ff4580] sm:h-11 sm:px-6 sm:text-sm"
           >
-            See membership outlets <ArrowRight className="size-4" />
+            See membership outlets <ArrowRight className="size-3.5 sm:size-4" />
           </a>
         </div>
       </div>
@@ -615,7 +765,7 @@ export function WhyLojiSection() {
   ]
 
   return (
-    <section className="border-y border-slate-200 bg-white px-5 py-12 sm:py-14">
+    <section className="border-y border-slate-200 bg-white px-3 py-12 sm:px-5 sm:py-14">
       <div className="mx-auto max-w-7xl">
         <GsapReveal className="mx-auto max-w-2xl text-center" stagger={0.08} y={32}>
           <p className="reveal-item text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--redeem-red)]">
@@ -642,7 +792,7 @@ export function WhyLojiSection() {
               whileHover={{ y: -6, backgroundColor: '#ffffff' }}
               transition={{ type: 'spring', stiffness: 380, damping: 26 }}
             >
-              <span className="grid size-10 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
+              <span className="grid size-10 place-items-center rounded-xl bg-[#fff0f5] text-[var(--redeem-red)]">
                 <item.icon className="size-5" />
               </span>
               <h3 className="mt-4 font-display text-base font-bold text-slate-950">
@@ -668,7 +818,7 @@ export function FeaturedDealsSection() {
       href: '/claim',
       cta: 'Claim free',
       icon: Ticket,
-      accent: 'from-[rgba(255,48,56,0.08)] to-white',
+      accent: 'from-[rgba(255,45,111,0.08)] to-white',
     },
     {
       tag: 'Membership',
@@ -677,7 +827,7 @@ export function FeaturedDealsSection() {
       href: '/membership',
       cta: 'View plans',
       icon: Sparkles,
-      accent: 'from-[rgba(255,48,56,0.06)] to-white',
+      accent: 'from-[rgba(255,45,111,0.06)] to-white',
     },
     {
       tag: 'Outlets',
@@ -723,7 +873,7 @@ export function FeaturedDealsSection() {
   return (
     <section
       ref={root}
-      className="relative overflow-hidden border-y border-slate-200 bg-[#f3f4f6] px-5 py-12 sm:py-14"
+      className="relative overflow-hidden border-y border-slate-200 bg-[#f3f4f6] px-3 py-12 sm:px-5 sm:py-14"
     >
       <div
         aria-hidden
@@ -761,7 +911,7 @@ export function FeaturedDealsSection() {
                 <span className="inline-flex rounded-full bg-[var(--redeem-red)]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
                   {d.tag}
                 </span>
-                <span className="grid size-10 place-items-center rounded-xl bg-[var(--redeem-red)] text-white shadow-[0_8px_20px_rgba(255,48,56,.28)] transition group-hover:scale-110">
+                <span className="grid size-10 place-items-center rounded-xl bg-[var(--redeem-red)] text-white shadow-[0_8px_20px_rgba(255,45,111,.28)] transition group-hover:scale-110">
                   <d.icon className="size-5" />
                 </span>
               </div>
@@ -808,7 +958,7 @@ export function TrustSection() {
     },
   ]
   return (
-    <section className="border-y border-slate-200 bg-[#fafafb] px-5 py-8 sm:py-9">
+    <section className="border-y border-slate-200 bg-[#fafafb] px-3 py-8 sm:px-5 sm:py-9">
       <GsapReveal
         className="mx-auto grid max-w-7xl gap-4 sm:grid-cols-3 sm:gap-5"
         stagger={0.1}
@@ -820,7 +970,7 @@ export function TrustSection() {
             whileHover={{ y: -5, scale: 1.01 }}
             transition={{ type: 'spring', stiffness: 380, damping: 26 }}
           >
-            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#fff0f5] text-[var(--redeem-red)]">
               <Icon className="size-5" />
             </span>
             <div className="min-w-0">
@@ -837,67 +987,254 @@ export function TrustSection() {
   )
 }
 
-const VOICES = [
+const TESTIMONIALS = [
   {
-    name: 'Priya S.',
-    place: 'Bengaluru',
-    text: 'Cafe deal claimed in under a minute — QR at the counter, done.',
+    name: 'Riya S.',
+    place: 'Jaipur',
+    text: 'Free coffee offer use kiya. Process bahut simple tha. Loved it!',
+    avatar:
+      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
-    name: 'Arjun M.',
+    name: 'Karan M.',
+    place: 'Delhi',
+    text: 'Great offers and easy redemption. Ab har weekend plan ready!',
+    avatar:
+      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+  {
+    name: 'Ananya P.',
     place: 'Mumbai',
-    text: 'Lo-ji Plus paid for itself on one boutique visit.',
+    text: 'Salon pe member discount mila. Staff ne QR scan kiya — super smooth.',
+    avatar:
+      'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
-    name: 'Neha K.',
-    place: 'Noida',
-    text: 'Timings and address right there before I leave home.',
+    name: 'Rohit K.',
+    place: 'Bengaluru',
+    text: 'Mocktail offer claim kiya friends ke saath. Lo-ji weekend vibe on point.',
+    avatar:
+      'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&h=120&q=80',
   },
-]
+  {
+    name: 'Neha T.',
+    place: 'Noida',
+    text: 'Pehli baar free coupon try kiya — signup OTP se ho gaya, redeem easy.',
+    avatar:
+      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+  {
+    name: 'Aman S.',
+    place: 'Pune',
+    text: 'Hotel stay pe extra member discount. Worth every rupee of membership.',
+    avatar:
+      'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+  {
+    name: 'Priya V.',
+    place: 'Jaipur',
+    text: 'Har din weekend feel — cafe, food, salon sab offers ek app mein.',
+    avatar:
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+  {
+    name: 'Dev R.',
+    place: 'Hyderabad',
+    text: 'Outlet list clear hai, timings dikhte hain. Trust build ho gaya.',
+    avatar:
+      'https://images.unsplash.com/photo-1519345182560-3f2917c472ef?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+  {
+    name: 'Sneha M.',
+    place: 'Chennai',
+    text: 'Friends ko recommend kiya. Sabko Lo-ji pe offers mil rahe hain.',
+    avatar:
+      'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+  {
+    name: 'Vikram J.',
+    place: 'Ahmedabad',
+    text: 'QR redeem 10 second mein. Counter pe wait nahi karna pada.',
+    avatar:
+      'https://images.unsplash.com/photo-1463453091185-61582044d556?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+  {
+    name: 'Isha N.',
+    place: 'Kolkata',
+    text: 'Food discount flat 25% — bill dekh ke smile aa gayi honestly.',
+    avatar:
+      'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+  {
+    name: 'Kabir L.',
+    place: 'Indore',
+    text: 'Membership se exclusive deals unlock hue. Monthly value clear hai.',
+    avatar:
+      'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=120&h=120&q=80',
+  },
+] as const
 
-/** Compact light testimonials */
+/** Dark testimonials — Real People. Real Experiences. */
 export function VoicesSection() {
+  const root = useRef<HTMLElement>(null)
+  const [showAll, setShowAll] = useState(false)
+  const visible = showAll ? TESTIMONIALS : TESTIMONIALS.slice(0, 2)
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        revealOnScroll(root.current, '.voice-head', {
+          y: 20,
+          duration: 0.45,
+          start: 'top 86%',
+        })
+        revealOnScroll(root.current, '.voice-card', {
+          y: 32,
+          stagger: 0.08,
+          duration: 0.5,
+          delay: 0.05,
+          start: 'top 86%',
+        })
+        gsap.to('.voice-view .voice-arrow', {
+          x: 4,
+          duration: 0.7,
+          ease: 'power1.inOut',
+          yoyo: true,
+          repeat: -1,
+        })
+      })
+      mm.add('(prefers-reduced-motion: reduce)', () => {
+        gsap.set('.voice-head, .voice-card', {
+          clearProps: 'all',
+          opacity: 1,
+          y: 0,
+        })
+      })
+      return () => mm.revert()
+    },
+    { scope: root, dependencies: [showAll], revertOnUpdate: true },
+  )
+
   return (
-    <section className="border-b border-slate-200 bg-white px-5 py-8 sm:py-10">
-      <div className="mx-auto max-w-7xl">
-        <GsapReveal className="max-w-xl" stagger={0.08} y={28}>
-          <p className="reveal-item text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--redeem-red)]">
-            Members
-          </p>
-          <h2 className="reveal-item mt-2 font-display text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
-            Real savings from real visits
-          </h2>
-          <p className="reveal-item mt-2 text-sm text-slate-500">
-            Members use Lo-ji at cafes, salons and stores — claim online, redeem
-            at the counter, and keep coming back for more deals.
-          </p>
-        </GsapReveal>
-        <GsapReveal className="mt-5 grid gap-3 md:grid-cols-3" stagger={0.1} y={36}>
-          {VOICES.map((v) => (
-            <motion.blockquote
-              key={v.name}
-              className="reveal-item rounded-xl border border-slate-200 bg-[#fafafb] px-4 py-4"
-              whileHover={{ y: -2, backgroundColor: '#ffffff' }}
-              transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            >
-              <div className="flex gap-0.5 text-[var(--redeem-red)]">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} className="size-3 fill-current" />
-                ))}
-              </div>
-              <p className="mt-2.5 text-sm leading-5 text-slate-600">{v.text}</p>
-              <footer className="mt-3 flex items-center gap-2">
-                <span className="grid size-7 place-items-center rounded-full bg-[var(--redeem-red)]/10 text-[11px] font-bold text-[var(--redeem-red)]">
-                  {v.name.charAt(0)}
-                </span>
-                <span className="text-xs font-bold text-slate-950">
-                  {v.name}
-                  <span className="font-normal text-slate-400"> · {v.place}</span>
-                </span>
-              </footer>
-            </motion.blockquote>
-          ))}
-        </GsapReveal>
+    <section
+      id="testimonials"
+      ref={root}
+      className="relative overflow-hidden bg-[#0b0e14] px-3 py-10 text-white sm:px-5 sm:py-14"
+    >
+      <div className="relative mx-auto w-full max-w-xl md:max-w-5xl lg:max-w-6xl">
+        <div className="voice-head flex items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-[1.25rem] font-bold tracking-tight sm:text-[1.5rem]">
+              Real People. Real Experiences.
+            </h2>
+            <p className="mt-1 text-[13px] text-white/60 sm:text-sm">
+              Our happy Lo-ji users
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            className="voice-view group inline-flex shrink-0 items-center gap-1 pb-0.5 text-[12px] font-semibold text-white/80 transition hover:text-white sm:text-sm"
+          >
+            {showAll ? 'Show Less' : 'View All'}
+            <span className="voice-arrow inline-block">→</span>
+          </button>
+        </div>
+
+        <div
+          className={`mt-5 grid gap-2.5 sm:mt-6 sm:gap-3 ${
+            showAll ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
+          }`}
+        >
+          <AnimatePresence initial={false}>
+            {visible.map((v) => (
+              <motion.blockquote
+                key={v.name}
+                layout
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.28 }}
+                className="voice-card rounded-[1.15rem] border border-white/8 bg-[#151a24] p-4 sm:rounded-[1.25rem] sm:p-5"
+              >
+                <div className="flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={v.avatar}
+                    alt=""
+                    className="size-11 rounded-full object-cover ring-2 ring-white/10 sm:size-12"
+                    loading="lazy"
+                  />
+                  <div className="flex gap-0.5 text-[#ffd54a]">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star
+                        key={i}
+                        className="size-3.5 fill-current sm:size-4"
+                      />
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-3 text-[13px] leading-relaxed text-white/90 sm:text-[14px]">
+                  {v.text}
+                </p>
+                <footer className="mt-3">
+                  <p className="text-[13px] font-semibold text-white">
+                    - {v.name}
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-white/50">{v.place}</p>
+                </footer>
+              </motion.blockquote>
+            ))}
+          </AnimatePresence>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** Boring Day? — brand vibe banner (same mockup text) */
+export function BoringDaySection() {
+  const root = useRef<HTMLElement>(null)
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        revealOnScroll(root.current, '.boring-banner', {
+          y: 28,
+          duration: 0.6,
+          scale: 0.98,
+          start: 'top 88%',
+        })
+      })
+      mm.add('(prefers-reduced-motion: reduce)', () => {
+        gsap.set('.boring-banner', {
+          clearProps: 'all',
+          opacity: 1,
+          y: 0,
+          scale: 1,
+        })
+      })
+      return () => mm.revert()
+    },
+    { scope: root },
+  )
+
+  return (
+    <section
+      id="boring-day"
+      ref={root}
+      className="relative bg-[#0b0e14] px-3 pb-10 pt-2 sm:px-5 sm:pb-14"
+    >
+      <div className="boring-banner relative mx-auto w-full max-w-xl overflow-hidden rounded-[1.25rem] sm:rounded-[1.5rem] md:max-w-5xl lg:max-w-6xl">
+        {/* Designed banner already has: Boring Day? / Not Anymore. / LOGI / Har Din Weekend / Same People More Places */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/media/boring-day-banner.png"
+          alt="Boring Day? Not Anymore. Lo-ji — Har Din Weekend. Same People More Places"
+          className="block h-auto w-full"
+        />
       </div>
     </section>
   )
@@ -940,7 +1277,7 @@ export function FaqSection() {
   return (
     <section
       id="faq"
-      className="border-t border-slate-200 bg-[#f7f8fa] px-5 py-12 sm:py-16"
+      className="border-t border-slate-200 bg-[#f7f8fa] px-3 py-12 sm:px-5 sm:py-16"
     >
       <div className="mx-auto max-w-3xl">
         <GsapReveal className="text-center" stagger={0.08} y={30}>
@@ -966,7 +1303,7 @@ export function FaqSection() {
                 key={item.q}
                 className={`reveal-item overflow-hidden rounded-2xl border bg-white transition-shadow ${
                   isOpen
-                    ? 'border-[var(--redeem-red)]/35 shadow-[0_12px_32px_rgba(255,48,56,.1)]'
+                    ? 'border-[var(--redeem-red)]/35 shadow-[0_12px_32px_rgba(255,45,111,.1)]'
                     : 'border-slate-200 shadow-[0_2px_10px_rgba(15,23,42,.03)] hover:border-slate-300'
                 }`}
                 layout
@@ -993,7 +1330,7 @@ export function FaqSection() {
                     className={`grid size-8 shrink-0 place-items-center rounded-full transition ${
                       isOpen
                         ? 'bg-[var(--redeem-red)] text-white'
-                        : 'bg-red-50 text-[var(--redeem-red)]'
+                        : 'bg-[#fff0f5] text-[var(--redeem-red)]'
                     }`}
                   >
                     {isOpen ? (
@@ -1027,7 +1364,7 @@ export function FaqSection() {
         <GsapReveal className="mt-8" y={28}>
           <div className="reveal-item flex flex-col items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-[0_4px_16px_rgba(15,23,42,.04)] sm:flex-row sm:px-6">
             <div className="flex items-center gap-3 text-center sm:text-left">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#fff0f5] text-[var(--redeem-red)]">
                 <MessageCircle className="size-5" />
               </span>
               <div>
@@ -1043,7 +1380,7 @@ export function FaqSection() {
               href={waHref}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(255,48,56,.22)] transition hover:bg-[#e3212a]"
+              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(255,45,111,.22)] transition hover:bg-[#e91e63]"
             >
               Chat now
               <ArrowRight className="size-3.5" />

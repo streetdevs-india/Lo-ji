@@ -332,7 +332,7 @@ export function ProfilePage({
             </div>
           </SurfaceCard>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-3 sm:space-y-4">
             {flash ? (
               <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
                 {flash}
@@ -366,22 +366,22 @@ export function ProfilePage({
             ) : null}
 
             <SurfaceCard>
-              <div className="flex items-center gap-4">
-                <span className="grid size-14 place-items-center rounded-2xl bg-[var(--redeem-red)] text-lg font-bold text-white shadow-[0_10px_28px_rgba(255,48,56,.35)]">
+              <div className="flex items-center gap-3 sm:gap-4">
+                <span className="grid size-11 place-items-center rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_8px_20px_rgba(255,48,56,.3)] sm:size-12 sm:rounded-2xl sm:text-base">
                   {initials(profile.fullName, profile.mobile)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400 sm:text-[11px] sm:tracking-[0.2em]">
                     Signed in as
                   </p>
-                  <p className="mt-1 font-display text-2xl font-extrabold tracking-tight text-slate-950">
+                  <p className="mt-0.5 font-display text-lg font-extrabold tracking-tight text-slate-950 sm:mt-1 sm:text-xl">
                     {profile.fullName || 'Customer'}
                   </p>
-                  <p className="mt-0.5 text-sm text-slate-500">+91 {profile.mobile}</p>
+                  <p className="mt-0.5 text-[13px] text-slate-500 sm:text-sm">+91 {profile.mobile}</p>
                 </div>
               </div>
 
-              <div className="mt-7 grid gap-3 sm:grid-cols-3">
+              <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-5 sm:gap-3">
                 <Stat
                   label="Claims"
                   value={String(activity?.totalClaims ?? coupons.length)}
@@ -399,10 +399,10 @@ export function ProfilePage({
 
             {focus !== 'coupons' && (
               <SurfaceCard>
-                <h2 className="font-display text-xl font-extrabold text-slate-950">
+                <h2 className="font-display text-base font-extrabold text-slate-950 sm:text-lg">
                   Edit details
                 </h2>
-                <form onSubmit={saveProfile} className="mt-5 space-y-4" noValidate>
+                <form onSubmit={saveProfile} className="mt-4 space-y-3 sm:mt-5 sm:space-y-4" noValidate>
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                       Full name
@@ -466,7 +466,7 @@ export function ProfilePage({
               activity?.membership &&
               memberOutlets.length > 0 && (
                 <SurfaceCard>
-                  <h2 className="font-display text-xl font-extrabold text-slate-950">
+                  <h2 className="font-display text-base font-extrabold text-slate-950 sm:text-lg">
                     Outlets you can claim at
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
@@ -589,7 +589,7 @@ export function ProfilePage({
               activity?.membership &&
               memberOutlets.length === 0 && (
                 <SurfaceCard>
-                  <h2 className="font-display text-xl font-extrabold text-slate-950">
+                  <h2 className="font-display text-base font-extrabold text-slate-950 sm:text-lg">
                     Your membership
                   </h2>
                   <p className="mt-2 text-sm text-slate-500">
@@ -607,8 +607,8 @@ export function ProfilePage({
 
             <SurfaceCard>
               <div className="flex items-center justify-between gap-3">
-                <h2 className="inline-flex items-center gap-2 font-display text-xl font-extrabold text-slate-950">
-                  <Ticket className="size-5 text-[var(--redeem-red)]" />
+                <h2 className="inline-flex items-center gap-2 font-display text-base font-extrabold text-slate-950 sm:text-lg">
+                  <Ticket className="size-4 text-[var(--redeem-red)] sm:size-5" />
                   My coupons
                 </h2>
                 <a
@@ -695,11 +695,11 @@ export function ProfilePage({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-2xl border border-slate-100 bg-[#fafafb] px-4 py-3.5">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+    <div className="rounded-xl border border-slate-100 bg-[#fafafb] px-2.5 py-2.5 sm:rounded-2xl sm:px-3.5 sm:py-3">
+      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400 sm:text-[10px]">
         {label}
       </p>
-      <p className="mt-1 font-display text-lg font-extrabold text-slate-950">
+      <p className="mt-0.5 truncate font-display text-sm font-extrabold text-slate-950 sm:mt-1 sm:text-base">
         {value}
       </p>
     </div>

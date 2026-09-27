@@ -506,12 +506,12 @@ export function MembershipPage() {
           setAuthOpen(true)
         }}
       />
-      <main className="relative min-h-screen overflow-hidden bg-[#f6f7f9] pt-20 pb-28">
+      <main className="relative min-h-screen overflow-hidden bg-[#f6f7f9] pt-16 pb-24 sm:pt-20 sm:pb-28">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_at_top,rgba(255,48,56,.07),transparent_55%)]"
         />
-        <div className="relative mx-auto max-w-7xl px-5">
+        <div className="relative mx-auto max-w-xl px-3 md:max-w-5xl md:px-5 lg:max-w-6xl">
           {(error || success) && (
             <p
               className={`mb-6 rounded-xl px-4 py-3 text-sm ${
@@ -567,45 +567,45 @@ export function MembershipPage() {
               </div>
 
               {/* Product grid: sticky purchase rail + outlets */}
-              <div className="relative mt-9 grid gap-7 lg:grid-cols-[minmax(300px,400px)_1fr] lg:items-start lg:gap-10">
+              <div className="relative mt-6 grid gap-5 lg:mt-8 lg:grid-cols-[minmax(280px,360px)_1fr] lg:items-start lg:gap-8">
                 <aside className="lg:sticky lg:top-24">
-                  <div className="mem-plan-card relative overflow-hidden rounded-[1.75rem] border border-slate-200/90 bg-white p-6 shadow-[0_18px_48px_rgba(15,23,42,.07)] sm:p-8">
+                  <div className="mem-plan-card relative overflow-hidden rounded-[1.25rem] border border-slate-200/90 bg-white p-4 shadow-[0_14px_36px_rgba(15,23,42,.06)] sm:rounded-[1.5rem] sm:p-6">
                     <div
                       aria-hidden
                       className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.14),transparent_68%)]"
                     />
-                    <span className="relative inline-flex rounded-full bg-red-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
+                    <span className="relative inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--redeem-red)] sm:px-3 sm:py-1 sm:text-[10px]">
                       {activeMeta.tag}
                     </span>
-                    <h1 className="relative mt-4 font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-[2.15rem]">
+                    <h1 className="relative mt-3 font-display text-[1.35rem] font-extrabold tracking-tight text-slate-950 sm:mt-4 sm:text-2xl">
                       {activeMeta.name}
                     </h1>
-                    <p className="relative mt-2.5 text-sm leading-6 text-slate-500">
+                    <p className="relative mt-2 text-[13px] leading-5 text-slate-500 sm:text-sm sm:leading-6">
                       {activeMeta.detailBlurb}
                     </p>
 
-                    <div className="relative mt-7 flex flex-wrap items-end gap-3">
+                    <div className="relative mt-5 flex flex-wrap items-end gap-2 sm:mt-6 sm:gap-3">
                       <p className="flex items-end gap-1.5">
-                        <span className="font-display text-5xl font-extrabold tracking-tight text-slate-950 sm:text-[3.25rem]">
+                        <span className="font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
                           {formatPrice(activePlan.price)}
                         </span>
-                        <span className="pb-2 text-sm font-medium text-slate-400">
+                        <span className="pb-1 text-xs font-medium text-slate-400 sm:pb-1.5 sm:text-sm">
                           {activeMeta.period}
                         </span>
                       </p>
-                      <span className="mb-2 rounded-full bg-[var(--redeem-red)] px-2.5 py-1 text-[11px] font-bold text-white">
+                      <span className="mb-1 rounded-full bg-[var(--redeem-red)] px-2 py-0.5 text-[10px] font-bold text-white sm:mb-1.5 sm:px-2.5 sm:py-1 sm:text-[11px]">
                         {activeMeta.discount}
                       </span>
                     </div>
 
-                    <ul className="relative mt-7 space-y-3 border-t border-slate-100 pt-6">
+                    <ul className="relative mt-5 space-y-2.5 border-t border-slate-100 pt-4 sm:mt-6 sm:space-y-3 sm:pt-5">
                       {activeMeta.points.map((p) => (
                         <li
                           key={p}
-                          className="flex items-start gap-3 text-sm leading-6 text-slate-600"
+                          className="flex items-start gap-2.5 text-[13px] leading-5 text-slate-600 sm:gap-3 sm:text-sm sm:leading-6"
                         >
-                          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-red-50">
-                            <Check className="size-3 text-[var(--redeem-red)]" strokeWidth={3} />
+                          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-red-50 sm:size-5">
+                            <Check className="size-2.5 text-[var(--redeem-red)] sm:size-3" strokeWidth={3} />
                           </span>
                           {p}
                         </li>
@@ -616,7 +616,7 @@ export function MembershipPage() {
                       type="button"
                       disabled={buyingId === activePlan.id || loading}
                       onClick={() => startPurchase(activePlan.id)}
-                      className="relative mt-8 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.3)] transition hover:bg-[#e3212a] hover:shadow-[0_14px_32px_rgba(255,48,56,.36)] disabled:opacity-60"
+                      className="relative mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.3)] transition hover:bg-[#e3212a] hover:shadow-[0_14px_32px_rgba(255,48,56,.36)] disabled:opacity-60 sm:mt-7 sm:h-12 sm:text-sm"
                     >
                       {buyingId === activePlan.id ? (
                         <Loader2 className="size-4 animate-spin" />
@@ -696,7 +696,7 @@ export function MembershipPage() {
 
               {/* Mobile sticky buy bar */}
               <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
-                <div className="mx-auto flex max-w-7xl items-center gap-3">
+                <div className="mx-auto flex max-w-xl items-center gap-3 md:max-w-5xl lg:max-w-6xl">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-slate-950">
                       {activeMeta.name}
@@ -723,17 +723,17 @@ export function MembershipPage() {
             </div>
           ) : (
             <>
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
                 <div>
-                  <p className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--redeem-red)]">
-                    <span className="h-px w-7 bg-[var(--redeem-red)]" />
+                  <p className="flex items-center gap-2.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)] sm:text-[11px] sm:tracking-[0.24em]">
+                    <span className="h-px w-5 bg-[var(--redeem-red)] sm:w-7" />
                     Membership
                   </p>
-                  <h1 className="mt-3 max-w-xl font-display text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+                  <h1 className="mt-2 max-w-2xl font-display text-[1.5rem] font-extrabold tracking-tight text-slate-950 sm:mt-3 sm:text-3xl lg:text-4xl">
                     Unlock more with{' '}
                     <span className="text-[var(--redeem-red)]">Lo-ji Plus</span>
                   </h1>
-                  <p className="mt-3 max-w-md text-base leading-7 text-slate-500">
+                  <p className="mt-2 max-w-md text-[13px] leading-relaxed text-slate-500 sm:mt-2.5 sm:text-sm sm:leading-6">
                     Monthly and yearly unlock different outlet sets. Pick a plan
                     to see full details.
                   </p>
@@ -743,7 +743,7 @@ export function MembershipPage() {
                     <a
                       key={p.key}
                       href={`/membership?plan=${p.key}`}
-                      className="rounded-lg px-4 py-2 text-sm font-bold text-slate-600 transition hover:text-slate-950"
+                      className="rounded-lg px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:text-slate-950 sm:px-4 sm:py-2 sm:text-sm"
                     >
                       {p.key === 'monthly' ? 'Monthly' : 'Yearly'}
                     </a>
@@ -751,12 +751,12 @@ export function MembershipPage() {
                 </div>
               </div>
 
-              <div className="mt-10 grid gap-5 lg:grid-cols-2">
+              <div className="mt-6 grid gap-3 sm:mt-8 sm:gap-4 sm:grid-cols-2">
                 {loading
                   ? [0, 1].map((i) => (
                       <div
                         key={i}
-                        className="h-72 animate-pulse rounded-3xl border border-slate-200 bg-white"
+                        className="h-56 animate-pulse rounded-[1.25rem] border border-slate-200 bg-white sm:h-64"
                       />
                     ))
                   : MEMBERSHIP_PLANS.map((meta) => {
@@ -766,43 +766,43 @@ export function MembershipPage() {
                       return (
                         <article
                           key={meta.key}
-                          className="group flex flex-col rounded-[1.75rem] border border-slate-200/90 bg-white p-6 shadow-[0_14px_40px_rgba(15,23,42,.05)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_22px_52px_rgba(15,23,42,.09)] sm:p-7"
+                          className="group flex flex-col rounded-[1.25rem] border border-slate-200/90 bg-white p-4 shadow-[0_10px_28px_rgba(15,23,42,.05)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(15,23,42,.08)] sm:rounded-[1.5rem] sm:p-5"
                         >
                           <div className="flex items-start justify-between gap-3">
-                            <span className="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
+                            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--redeem-red)] sm:px-2.5 sm:py-1 sm:text-[10px]">
                               {meta.tag}
                             </span>
-                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:px-2.5 sm:py-1 sm:text-[10px]">
                               {(plan.outlets?.length ?? meta.outletKeys.length)}{' '}
                               outlets
                             </span>
                           </div>
-                          <h2 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-slate-950">
+                          <h2 className="mt-3 font-display text-lg font-extrabold tracking-tight text-slate-950 sm:mt-4 sm:text-xl">
                             {meta.name}
                           </h2>
-                          <p className="mt-2 text-sm leading-6 text-slate-500">
+                          <p className="mt-1.5 text-[13px] leading-5 text-slate-500 sm:mt-2 sm:text-sm sm:leading-6">
                             {meta.detailBlurb}
                           </p>
-                          <p className="mt-5 flex items-end gap-1">
-                            <span className="font-display text-4xl font-extrabold tracking-tight text-slate-950">
+                          <p className="mt-4 flex items-end gap-1 sm:mt-5">
+                            <span className="font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
                               {formatPrice(plan.price)}
                             </span>
-                            <span className="pb-1 text-sm text-slate-400">
+                            <span className="pb-0.5 text-xs text-slate-400 sm:pb-1 sm:text-sm">
                               {meta.period}
                             </span>
                           </p>
-                          <ul className="mt-5 flex-1 space-y-2">
+                          <ul className="mt-4 flex-1 space-y-1.5 sm:mt-5 sm:space-y-2">
                             {meta.points.slice(0, 3).map((p) => (
                               <li
                                 key={p}
-                                className="flex items-start gap-2.5 text-sm text-slate-600"
+                                className="flex items-start gap-2 text-[13px] text-slate-600 sm:gap-2.5 sm:text-sm"
                               >
-                                <Check className="mt-0.5 size-4 shrink-0 text-[var(--redeem-red)]" />
+                                <Check className="mt-0.5 size-3.5 shrink-0 text-[var(--redeem-red)] sm:size-4" />
                                 {p}
                               </li>
                             ))}
                           </ul>
-                          <p className="mt-4 text-xs leading-5 text-slate-400">
+                          <p className="mt-3 text-[11px] leading-4 text-slate-400 sm:mt-4 sm:text-xs sm:leading-5">
                             Unlocks{' '}
                             {plan.outlets && plan.outlets.length > 0
                               ? plan.outlets.map((o) => o.businessName).join(' · ')
@@ -812,10 +812,10 @@ export function MembershipPage() {
                           </p>
                           <a
                             href={`/membership?plan=${meta.key}`}
-                            className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white transition hover:bg-[#e3212a]"
+                            className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white transition hover:bg-[#e3212a] sm:mt-5 sm:h-11 sm:text-sm"
                           >
                             View {meta.key} details
-                            <ArrowRight className="size-4" />
+                            <ArrowRight className="size-3.5 sm:size-4" />
                           </a>
                         </article>
                       )

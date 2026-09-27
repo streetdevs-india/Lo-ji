@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { DM_Sans, Manrope } from 'next/font/google'
+import { DM_Sans, Manrope, Pacifico } from 'next/font/google'
 import './globals.css'
 
 const display = Manrope({
@@ -16,6 +16,13 @@ const body = DM_Sans({
   display: 'swap',
 })
 
+const script = Pacifico({
+  subsets: ['latin'],
+  variable: '--font-script-family',
+  weight: '400',
+  display: 'swap',
+})
+
 /** Entire app is client-routed — never static-prerender pages (fixes Render useContext crash) */
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +31,8 @@ export const metadata: Metadata = {
   description:
     'Exclusive coupons, special offers and rewards from brands and local outlets.',
   icons: {
-    icon: '/icon.svg',
+    icon: [{ url: '/icon.png', type: 'image/png' }],
+    apple: [{ url: '/apple-icon.png', type: 'image/png' }],
   },
 }
 
@@ -38,7 +46,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${display.variable} ${body.variable} antialiased`}
+      className={`${display.variable} ${body.variable} ${script.variable} antialiased`}
     >
       <body className="min-h-screen bg-background font-sans text-foreground">
         {children}

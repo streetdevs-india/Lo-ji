@@ -4,33 +4,36 @@ import { useRef } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
-import { QrCode, Store, UserPlus } from 'lucide-react'
+import { PartyPopper, QrCode, Search } from 'lucide-react'
 import { revealOnScroll } from '@/components/redeem/motion'
 
 gsap.registerPlugin(useGSAP, ScrollTrigger)
 
 const STEPS = [
   {
-    n: 'STEP 1',
-    title: 'Sign up',
-    desc: 'Create your free account with mobile OTP.',
-    icon: UserPlus,
+    n: 1,
+    title: 'Discover',
+    desc: 'Apne city ke best offers dekho',
+    icon: Search,
+    glow: 'bg-[#7c3aed] shadow-[0_0_28px_rgba(124,58,237,.75)]',
   },
   {
-    n: 'STEP 2',
-    title: 'Explore',
-    desc: 'Browse verified brand & local outlet offers.',
-    icon: Store,
-  },
-  {
-    n: 'STEP 3',
-    title: 'Save',
-    desc: 'Show QR at the outlet counter and enjoy.',
+    n: 2,
+    title: 'Scan',
+    desc: 'QR scan karo offer redeem karo',
     icon: QrCode,
+    glow: 'bg-[#2563eb] shadow-[0_0_28px_rgba(37,99,235,.75)]',
+  },
+  {
+    n: 3,
+    title: 'Enjoy',
+    desc: 'Offer ka maza lo aur share karo',
+    icon: PartyPopper,
+    glow: 'bg-[#4f46e5] shadow-[0_0_28px_rgba(79,70,229,.75)]',
   },
 ] as const
 
-/** How it works — glow icons, dashed arcs, one-by-one scroll reveal */
+/** How it works — 3 step cards, number inside each card */
 export function HowItWorksSteps() {
   const root = useRef<HTMLElement>(null)
 
@@ -39,72 +42,25 @@ export function HowItWorksSteps() {
       const mm = gsap.matchMedia()
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         revealOnScroll(root.current, '.hiw-head > *', {
+          y: 20,
+          stagger: 0.06,
+          duration: 0.45,
+          start: 'top 82%',
+        })
+        revealOnScroll(root.current, '.hiw-step', {
           y: 28,
-          stagger: 0.08,
-          duration: 0.55,
-          start: 'top 78%',
-        })
-
-        gsap.set('.hiw-arc', { strokeDashoffset: 140 })
-
-        const tl = gsap.timeline({
-          scrollTrigger: {
-            trigger: root.current,
-            start: 'top 70%',
-            once: true,
-          },
-          defaults: { ease: 'power3.out' },
-          onComplete: () => {
-            gsap.set('.hiw-icon, .hiw-card', {
-              clearProps: 'transform,opacity,scale',
-              opacity: 1,
-            })
-          },
-        })
-
-        STEPS.forEach((_, i) => {
-          const at = i === 0 ? 0.1 : '+=0.2'
-          tl.fromTo(
-            `.hiw-icon-${i}`,
-            { scale: 0.35, opacity: 0 },
-            {
-              scale: 1,
-              opacity: 1,
-              duration: 0.55,
-              ease: 'back.out(1.85)',
-            },
-            at,
-          )
-          tl.fromTo(
-            `.hiw-card-${i}`,
-            { y: 44, opacity: 0 },
-            { y: 0, opacity: 1, duration: 0.6 },
-            '-=0.32',
-          )
-          if (i < STEPS.length - 1) {
-            tl.to(
-              `.hiw-arc-${i}`,
-              {
-                strokeDashoffset: 0,
-                duration: 0.5,
-                ease: 'power2.inOut',
-              },
-              '-=0.2',
-            )
-          }
+          stagger: 0.1,
+          duration: 0.5,
+          start: 'top 80%',
         })
       })
-
       mm.add('(prefers-reduced-motion: reduce)', () => {
-        gsap.set('.hiw-head > *, .hiw-icon, .hiw-card', {
+        gsap.set('.hiw-head > *, .hiw-step', {
           clearProps: 'all',
           opacity: 1,
           y: 0,
-          scale: 1,
         })
-        gsap.set('.hiw-arc', { strokeDashoffset: 0 })
       })
-
       return () => mm.revert()
     },
     { scope: root },
@@ -114,162 +70,50 @@ export function HowItWorksSteps() {
     <section
       id="how-it-works"
       ref={root}
-      className="relative overflow-hidden bg-[#0b0e14] px-5 pb-16 pt-12 text-white sm:pb-20 sm:pt-14"
+      className="relative overflow-hidden bg-[#0b0e14] px-3 pb-14 pt-10 text-white sm:px-5 sm:pb-16 sm:pt-12"
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-24 top-0 size-72 rounded-full bg-[var(--redeem-red)]/20 blur-[100px]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-24 size-[420px] -translate-x-1/2 rounded-full bg-[var(--redeem-red)]/10 blur-[120px]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-20 bottom-10 size-80 rounded-full bg-[var(--redeem-red)]/15 blur-[100px]"
-      />
-
-      <div
-        aria-hidden
-        className="pointer-events-none absolute bottom-10 left-8 hidden h-28 w-32 opacity-25 sm:block"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle, rgba(148,163,184,.7) 1.2px, transparent 1.5px)',
-          backgroundSize: '11px 11px',
-        }}
-      />
-
-      <div className="relative mx-auto max-w-5xl">
-        <div className="hiw-head text-center">
-          <p className="flex items-center justify-center gap-3 text-[11px] font-bold uppercase tracking-[0.28em] text-[var(--redeem-red)]">
-            <span className="h-px w-9 bg-[var(--redeem-red)]" />
-            How it works
-            <span className="h-px w-9 bg-[var(--redeem-red)]" />
-          </p>
-          <h2 className="mt-3 font-display text-[1.85rem] font-extrabold leading-[1.15] tracking-tight sm:text-4xl">
-            Get deals in{' '}
-            <span className="text-[var(--redeem-red)]">3 simple steps</span>
+      <div className="relative mx-auto w-full max-w-xl md:max-w-5xl lg:max-w-6xl">
+        <div className="hiw-head text-left">
+          <h2 className="font-display text-[1.45rem] font-bold tracking-tight sm:text-[1.65rem]">
+            How It Works?
           </h2>
-          <p className="mx-auto mt-2.5 max-w-md text-sm leading-6 text-slate-400">
-            From signup to savings — under a minute.
+          <p className="mt-1 text-[13px] font-medium text-white/70 sm:text-sm">
+            Bas 3 simple steps
           </p>
         </div>
 
-        <div className="relative mt-16">
-          <svg
-            aria-hidden
-            className="pointer-events-none absolute left-[8%] right-[8%] top-0 z-0 hidden h-[72px] md:block"
-            viewBox="0 0 900 72"
-            fill="none"
-            preserveAspectRatio="none"
-          >
-            <path
-              className="hiw-arc hiw-arc-0"
-              d="M 150 36 C 220 36, 250 8, 300 8 C 350 8, 380 36, 450 36"
-              stroke="var(--redeem-red)"
-              strokeWidth="2"
-              strokeDasharray="140"
-              strokeDashoffset="140"
-              strokeLinecap="round"
-              opacity="0.9"
-            />
-            <path
-              d="M 438 28 L 450 36 L 438 44"
-              stroke="var(--redeem-red)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-              opacity="0.9"
-            />
-            <path
-              className="hiw-arc hiw-arc-1"
-              d="M 450 36 C 520 36, 550 8, 600 8 C 650 8, 680 36, 750 36"
-              stroke="var(--redeem-red)"
-              strokeWidth="2"
-              strokeDasharray="140"
-              strokeDashoffset="140"
-              strokeLinecap="round"
-              opacity="0.9"
-            />
-            <path
-              d="M 738 28 L 750 36 L 738 44"
-              stroke="var(--redeem-red)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-              opacity="0.9"
-            />
-          </svg>
+        <ol className="mt-7 grid grid-cols-3 gap-2 sm:mt-9 sm:gap-3 md:gap-4">
+          {STEPS.map((step) => {
+            const Icon = step.icon
+            return (
+              <li
+                key={step.n}
+                className="hiw-step flex flex-col items-center rounded-[1rem] bg-[#151a24] px-1.5 py-4 text-center sm:rounded-[1.25rem] sm:px-3 sm:py-6"
+              >
+                <span
+                  className={`grid size-10 place-items-center rounded-full sm:size-12 ${step.glow}`}
+                >
+                  <Icon
+                    className="size-4 text-white sm:size-5"
+                    strokeWidth={2.15}
+                  />
+                </span>
 
-          <ol className="relative z-10 grid gap-12 md:grid-cols-3 md:gap-5">
-            {STEPS.map((step, i) => {
-              const Icon = step.icon
-              return (
-                <li key={step.n} className={`hiw-card hiw-card-${i} relative pt-7`}>
-                  <div className={`hiw-icon hiw-icon-${i} absolute left-1/2 top-0 z-20 -translate-x-1/2`}>
-                    <span
-                      aria-hidden
-                      className="absolute inset-[-10px] rounded-full bg-[var(--redeem-red)]/45 blur-xl"
-                    />
-                    <span className="relative grid size-[58px] place-items-center rounded-full bg-[var(--redeem-red)] text-white shadow-[0_0_32px_rgba(255,48,56,.65)]">
-                      <Icon className="size-6" strokeWidth={2.25} />
-                    </span>
-                  </div>
+                <span className="mt-2.5 grid size-5 place-items-center rounded-full bg-[#3b82f6] text-[10px] font-extrabold text-white sm:mt-3 sm:size-6 sm:text-[11px]">
+                  {step.n}
+                </span>
 
-                  <div
-                    className="relative overflow-hidden rounded-[22px] px-5 pb-7 pt-12 text-center"
-                    style={{
-                      background:
-                        'linear-gradient(160deg, rgba(255,48,56,.14) 0%, rgba(20,24,32,.95) 28%, rgba(15,18,26,.98) 100%)',
-                      boxShadow:
-                        '0 0 0 1px rgba(255,48,56,.22), 0 18px 40px rgba(0,0,0,.4)',
-                    }}
-                  >
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute inset-0 rounded-[22px]"
-                      style={{
-                        background:
-                          'linear-gradient(135deg, rgba(255,48,56,.55) 0%, transparent 28%)',
-                        mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-                        WebkitMask:
-                          'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-                        WebkitMaskComposite: 'xor',
-                        maskComposite: 'exclude',
-                        padding: '1.5px',
-                      }}
-                    />
-
-                    <span className="inline-flex rounded-full bg-[var(--redeem-red)] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-                      {step.n}
-                    </span>
-                    <h3 className="mt-3.5 font-display text-[1.35rem] font-extrabold tracking-tight text-white">
-                      {step.title}
-                    </h3>
-                    <p className="mx-auto mt-2 max-w-[220px] text-sm leading-6 text-slate-400">
-                      {step.desc}
-                    </p>
-                  </div>
-
-                  {i < STEPS.length - 1 ? (
-                    <div
-                      aria-hidden
-                      className="mx-auto mt-4 h-10 w-px border-l-2 border-dashed border-[var(--redeem-red)]/80 md:hidden"
-                    />
-                  ) : null}
-                </li>
-              )
-            })}
-          </ol>
-        </div>
+                <h3 className="mt-2 font-display text-[12px] font-bold tracking-tight text-white sm:mt-2.5 sm:text-[15px]">
+                  {step.title}
+                </h3>
+                <p className="mt-1 max-w-[7rem] text-[9px] leading-snug text-white/65 sm:max-w-[9rem] sm:text-[12px] sm:leading-4">
+                  {step.desc}
+                </p>
+              </li>
+            )
+          })}
+        </ol>
       </div>
-
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-b from-transparent to-white"
-      />
     </section>
   )
 }

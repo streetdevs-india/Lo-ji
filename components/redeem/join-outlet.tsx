@@ -449,40 +449,54 @@ export function JoinOutletFormPage() {
   return (
     <>
       <CustomerNav />
-      <main className="relative min-h-screen bg-[#f5f6f8] pt-14 text-slate-950">
-        <div className="relative mx-auto grid max-w-6xl gap-10 px-5 py-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start lg:gap-14 lg:py-14">
+      <main className="relative min-h-screen overflow-hidden bg-[#0b0e14] pt-14 text-white">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_0%,rgba(255,45,111,.18),transparent_45%),radial-gradient(ellipse_at_90%_20%,rgba(168,85,247,.14),transparent_40%)]"
+        />
+        <div className="relative mx-auto grid max-w-xl gap-6 px-3 py-6 md:max-w-5xl md:gap-8 md:px-5 md:py-10 lg:max-w-6xl lg:grid-cols-[0.85fr_1.15fr] lg:items-start lg:gap-10 lg:py-12">
           {/* LEFT — value prop */}
           <aside className="lg:sticky lg:top-24">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--redeem-red)]">
+            <div className="overflow-hidden rounded-2xl border border-white/10">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/media/own-business.jpg"
+                alt=""
+                className="aspect-[16/10] w-full object-cover object-[70%_center]"
+              />
+            </div>
+            <p className="mt-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#ff2d6f] sm:mt-6 sm:text-[11px] sm:tracking-[0.18em]">
               Partner onboarding
             </p>
-            <h1 className="mt-3 font-display text-[1.85rem] font-bold leading-[1.2] tracking-tight text-slate-900 sm:text-[2.15rem]">
-              Grow your store with{' '}
-              <span className="text-[var(--redeem-red)]">Lo-ji members</span>
+            <h1 className="mt-2 font-display text-[1.45rem] font-bold leading-[1.2] tracking-tight text-white sm:mt-3 sm:text-[1.85rem]">
+              Own a Business?
             </h1>
-            <p className="mt-3 max-w-md text-sm leading-7 text-slate-500">
-              Verify your mobile, add business details, and go live after a quick
-              review. You get an outlet dashboard once approved.
+            <p className="mt-1.5 text-[14px] font-semibold text-white/90 sm:mt-2 sm:text-base">
+              Turn your outlet into a Lo-ji experience.
+            </p>
+            <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-white/60 sm:mt-2 sm:text-sm sm:leading-6">
+              Get discovered by new customers and grow your business with Lo-ji.
+              Verify mobile, add store details, and go live after a quick review.
             </p>
 
-            <ul className="mt-8 space-y-0 divide-y divide-slate-200 border-y border-slate-200">
+            <ul className="mt-5 space-y-0 divide-y divide-white/10 border-y border-white/10 sm:mt-7">
               {BENEFITS.map((b) => (
-                <li key={b.title} className="flex gap-3.5 py-4">
+                <li key={b.title} className="flex gap-3 py-3 sm:gap-3.5 sm:py-4">
                   <span
-                    className={`grid size-10 shrink-0 place-items-center rounded-lg ${
+                    className={`grid size-9 shrink-0 place-items-center rounded-lg sm:size-10 ${
                       b.tone === 'dark'
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-[rgba(255,48,56,0.1)] text-[var(--redeem-red)]'
+                        ? 'bg-white/10 text-white'
+                        : 'bg-[rgba(255,45,111,0.15)] text-[#ff2d6f]'
                     }`}
                   >
-                    <b.icon className="size-4" strokeWidth={2} />
+                    <b.icon className="size-3.5 sm:size-4" strokeWidth={2} />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-950">
-                      <span className="text-[var(--redeem-red)]">{b.stat}</span>{' '}
+                    <p className="text-[13px] font-semibold text-white sm:text-sm">
+                      <span className="text-[#ff2d6f]">{b.stat}</span>{' '}
                       {b.title}
                     </p>
-                    <p className="mt-0.5 text-sm leading-6 text-slate-500">
+                    <p className="mt-0.5 text-[12px] leading-5 text-white/55 sm:text-sm sm:leading-6">
                       {b.desc}
                     </p>
                   </div>
@@ -490,22 +504,22 @@ export function JoinOutletFormPage() {
               ))}
             </ul>
 
-            <p className="mt-6 text-xs text-slate-400">
+            <p className="mt-6 text-xs text-white/45">
               Already approved?{' '}
               <a
                 href="/outlet"
-                className="font-semibold text-[var(--redeem-red)] hover:underline"
+                className="font-semibold text-[#ff2d6f] hover:underline"
               >
                 Outlet login →
               </a>
             </p>
           </aside>
 
-          {/* RIGHT — form (page scrolls; card itself has no scrollbar) */}
+          {/* RIGHT — form */}
           <div className="min-w-0 self-start">
             {checkingSession ? (
-              <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-5 py-8 text-sm text-slate-500">
-                <Loader2 className="size-4 animate-spin text-[var(--redeem-red)]" />
+              <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-8 text-sm text-white/60">
+                <Loader2 className="size-4 animate-spin text-[#ff2d6f]" />
                 Checking account…
               </div>
             ) : (
@@ -521,10 +535,10 @@ export function JoinOutletFormPage() {
                           <span
                             className={`grid size-8 place-items-center rounded-md text-xs font-semibold ${
                               active
-                                ? 'bg-[var(--redeem-red)] text-white'
+                                ? 'bg-[#ff2d6f] text-white'
                                 : doneStep
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'border border-slate-200 bg-white text-slate-400'
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'border border-white/15 bg-white/5 text-white/40'
                             }`}
                           >
                             {doneStep && !active ? (
@@ -536,10 +550,10 @@ export function JoinOutletFormPage() {
                           <p
                             className={`truncate text-[11px] font-medium ${
                               active
-                                ? 'text-slate-900'
+                                ? 'text-white'
                                 : doneStep
-                                  ? 'text-emerald-700'
-                                  : 'text-slate-400'
+                                  ? 'text-emerald-400'
+                                  : 'text-white/40'
                             }`}
                           >
                             {s.label}
@@ -548,9 +562,9 @@ export function JoinOutletFormPage() {
                       )
                     })}
                   </div>
-                  <div className="mt-3 h-1 overflow-hidden rounded-sm bg-slate-200">
+                  <div className="mt-3 h-1 overflow-hidden rounded-sm bg-white/10">
                     <div
-                      className="h-full rounded-sm bg-[var(--redeem-red)] transition-all duration-300"
+                      className="h-full rounded-sm bg-[#ff2d6f] transition-all duration-300"
                       style={{ width: `${((step - 1) / (STEPS.length - 1)) * 100}%` }}
                     />
                   </div>
@@ -558,7 +572,7 @@ export function JoinOutletFormPage() {
 
                 <form
                   onSubmit={onSubmit}
-                  className="no-scrollbar overflow-visible rounded-xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,.06)] sm:p-7"
+                  className="no-scrollbar overflow-visible rounded-xl border border-white/12 bg-[#141820] p-5 shadow-[0_16px_40px_rgba(0,0,0,.35)] sm:p-7"
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div
@@ -569,14 +583,14 @@ export function JoinOutletFormPage() {
                       transition={{ duration: 0.18 }}
                       className="space-y-5"
                     >
-                      <div className="border-b border-slate-100 pb-4">
+                      <div className="border-b border-white/10 pb-4">
                         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--redeem-red)]">
                           Step {step} of {STEPS.length}
                         </p>
-                        <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-slate-950">
+                        <h2 className="mt-1 font-display text-xl font-bold tracking-tight text-white">
                           {stepTitles[step]?.title}
                         </h2>
-                        <p className="mt-1 text-sm text-slate-500">
+                        <p className="mt-1 text-sm text-white/55">
                           {stepTitles[step]?.sub}
                         </p>
                       </div>
@@ -595,20 +609,20 @@ export function JoinOutletFormPage() {
                                 error={fieldErrors.ownerName}
                               />
                               <label className="block">
-                                <span className="text-[12px] font-medium text-slate-600">
+                                <span className="text-[12px] font-medium text-white/65">
                                   Mobile number
                                 </span>
                                 <div
-                                  className={`mt-1.5 flex overflow-hidden rounded-lg border bg-white focus-within:border-[var(--redeem-red)] focus-within:ring-2 focus-within:ring-[var(--redeem-red)]/15 ${
+                                  className={`mt-1.5 flex overflow-hidden rounded-lg border bg-white/5 focus-within:border-[#ff2d6f] focus-within:ring-2 focus-within:ring-[#ff2d6f]/20 ${
                                     fieldErrors.mobile
                                       ? 'border-red-400'
-                                      : 'border-slate-200'
+                                      : 'border-white/15'
                                   }`}
                                 >
-                                  <span className="grid place-items-center px-3 text-slate-400">
+                                  <span className="grid place-items-center px-3 text-white/40">
                                     <Phone className="size-4" />
                                   </span>
-                                  <span className="grid place-items-center border-r border-slate-100 pr-2 text-sm font-medium text-slate-500">
+                                  <span className="grid place-items-center border-r border-white/10 pr-2 text-sm font-medium text-white/50">
                                     +91
                                   </span>
                                   <input
@@ -621,7 +635,7 @@ export function JoinOutletFormPage() {
                                     }
                                     inputMode="numeric"
                                     placeholder="9876543210"
-                                    className="h-11 flex-1 bg-transparent px-2.5 text-sm text-slate-950 outline-none placeholder:text-slate-400"
+                                    className="h-11 flex-1 bg-transparent px-2.5 text-sm text-white outline-none placeholder:text-white/35"
                                   />
                                 </div>
                                 <FieldHint message={fieldErrors.mobile} />
@@ -634,9 +648,9 @@ export function JoinOutletFormPage() {
                             </div>
                           ) : (
                             <div className="space-y-4">
-                              <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                              <p className="rounded-xl bg-white/5 px-4 py-3 text-sm text-white/65">
                                 OTP sent to{' '}
-                                <span className="font-bold text-slate-950">
+                                <span className="font-bold text-white">
                                   +91 {digitsMobile()}
                                 </span>
                               </p>
@@ -652,7 +666,7 @@ export function JoinOutletFormPage() {
                                 error={fieldErrors.otp}
                               />
                               {debugOtp ? (
-                                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                                <p className="rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
                                   Test OTP (SMS not configured):{' '}
                                   <span className="font-mono font-bold tracking-widest">
                                     {debugOtp}
@@ -672,7 +686,7 @@ export function JoinOutletFormPage() {
                                   setDebugOtp(null)
                                   setError('')
                                 }}
-                                className="w-full text-center text-xs font-bold text-slate-500"
+                                className="w-full text-center text-xs font-bold text-white/50"
                               >
                                 Change number
                               </button>
@@ -683,7 +697,7 @@ export function JoinOutletFormPage() {
 
                       {step === 2 && (
                         <>
-                          <div className="flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-sm text-emerald-800">
+                          <div className="flex items-center gap-2.5 rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-2.5 text-sm text-emerald-300">
                             <Check className="size-4 shrink-0 text-emerald-600" strokeWidth={2.5} />
                             <span>
                               Verified · {form.ownerName || 'Owner'} · +91{' '}
@@ -741,7 +755,7 @@ export function JoinOutletFormPage() {
                                 <button
                                   type="button"
                                   onClick={() => setShowPass((v) => !v)}
-                                  className="text-slate-400 hover:text-slate-600"
+                                  className="text-white/40 hover:text-white/70"
                                   aria-label="Toggle password"
                                 >
                                   {showPass ? (
@@ -765,7 +779,7 @@ export function JoinOutletFormPage() {
                                 <button
                                   type="button"
                                   onClick={() => setShowConfirm((v) => !v)}
-                                  className="text-slate-400 hover:text-slate-600"
+                                  className="text-white/40 hover:text-white/70"
                                   aria-label="Toggle confirm password"
                                 >
                                   {showConfirm ? (
@@ -829,7 +843,7 @@ export function JoinOutletFormPage() {
                               placeholder="e.g. 30"
                             />
                             <label className="block sm:col-span-2">
-                              <span className="text-[12px] font-medium text-slate-600">
+                              <span className="text-[12px] font-medium text-white/65">
                                 Special discount valid until
                               </span>
                               <input
@@ -838,9 +852,9 @@ export function JoinOutletFormPage() {
                                 onChange={(e) =>
                                   update('specialDiscountUntil', e.target.value)
                                 }
-                                className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)] focus:ring-2 focus:ring-[var(--redeem-red)]/15"
+                                className="mt-1.5 h-11 w-full rounded-lg border border-white/15 bg-white/5 px-3.5 text-sm text-white outline-none focus:border-[#ff2d6f] focus:ring-2 focus:ring-[#ff2d6f]/20"
                               />
-                              <p className="mt-1 text-[11px] text-slate-400">
+                              <p className="mt-1 text-[11px] text-white/40">
                                 Leave empty if you only offer the regular discount.
                               </p>
                             </label>
@@ -896,7 +910,7 @@ export function JoinOutletFormPage() {
                       {step === 4 && (
                         <>
                           <label className="block">
-                            <span className="text-[12px] font-medium text-slate-600">
+                            <span className="text-[12px] font-medium text-white/65">
                               About your outlet
                             </span>
                             <textarea
@@ -905,21 +919,21 @@ export function JoinOutletFormPage() {
                                 update('description', e.target.value)
                               }
                               rows={4}
-                              className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)] focus:ring-2 focus:ring-[var(--redeem-red)]/15"
+                              className="mt-1.5 w-full rounded-lg border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm text-white outline-none transition placeholder:text-white/35 focus:border-[#ff2d6f] focus:ring-2 focus:ring-[#ff2d6f]/20"
                               placeholder="Cuisine, categories, specialty…"
                             />
                           </label>
-                          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/80 px-4 py-5">
+                          <div className="rounded-lg border border-dashed border-white/20 bg-white/[0.03] px-4 py-5">
                             <div className="text-center">
-                              <Upload className="mx-auto size-5 text-slate-400" />
-                              <p className="mt-2 text-sm font-semibold text-slate-800">
+                              <Upload className="mx-auto size-5 text-white/40" />
+                              <p className="mt-2 text-sm font-semibold text-white">
                                 Outlet photos / logo
                               </p>
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-xs text-white/50">
                                 Optional — select images (they stay listed until
                                 you submit).
                               </p>
-                              <label className="mt-3 inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                              <label className="mt-3 inline-flex cursor-pointer items-center justify-center rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white/80 hover:bg-white/10">
                                 Choose photos
                                 <input
                                   type="file"
@@ -940,13 +954,13 @@ export function JoinOutletFormPage() {
                               </label>
                             </div>
                             {photos.length > 0 ? (
-                              <ul className="mt-4 space-y-1.5 border-t border-slate-200 pt-3 text-left">
+                              <ul className="mt-4 space-y-1.5 border-t border-white/10 pt-3 text-left">
                                 {photos.map((p) => (
                                   <li
                                     key={p.name + String(p.size)}
-                                    className="flex items-center justify-between gap-2 text-xs text-slate-600"
+                                    className="flex items-center justify-between gap-2 text-xs text-white/55"
                                   >
-                                    <span className="truncate font-medium text-slate-800">
+                                    <span className="truncate font-medium text-white/85">
                                       {p.name}
                                     </span>
                                     <button
@@ -971,11 +985,11 @@ export function JoinOutletFormPage() {
                               </ul>
                             ) : null}
                           </div>
-                          <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-slate-600">
-                            <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+                          <div className="rounded-lg border border-white/12 bg-white/[0.04] px-4 py-3.5 text-sm text-white/60">
+                            <p className="text-[12px] font-semibold uppercase tracking-wide text-white/45">
                               Application summary
                             </p>
-                            <p className="mt-1.5 font-medium text-slate-900">
+                            <p className="mt-1.5 font-medium text-white">
                               {form.businessName || '—'} · {form.city || '—'} ·{' '}
                               {form.discount || '—'}% off
                               {form.specialDiscount
@@ -983,15 +997,15 @@ export function JoinOutletFormPage() {
                                 : ''}
                             </p>
                             {form.specialDiscountUntil ? (
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-xs text-white/50">
                                 Special valid until {form.specialDiscountUntil}
                               </p>
                             ) : null}
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className="mt-1 text-xs text-white/50">
                               {form.ownerName} · +91 {digitsMobile()}
                             </p>
                             {photos.length > 0 ? (
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-xs text-white/50">
                                 {photos.length} photo
                                 {photos.length > 1 ? 's' : ''} attached
                               </p>
@@ -1003,7 +1017,7 @@ export function JoinOutletFormPage() {
                   </AnimatePresence>
 
                   {error ? (
-                    <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
+                    <p className="mt-4 rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-300">
                       {error}
                     </p>
                   ) : null}
@@ -1014,7 +1028,7 @@ export function JoinOutletFormPage() {
                         <button
                           type="button"
                           onClick={back}
-                          className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                          className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/15 px-4 text-sm font-semibold text-white/80 transition hover:bg-white/5"
                         >
                           <ArrowLeft className="size-4" />
                           Back
@@ -1024,7 +1038,7 @@ export function JoinOutletFormPage() {
                         <button
                           type="button"
                           onClick={next}
-                          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e3212a]"
+                          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e02660]"
                         >
                           Next step
                           <ArrowRight className="size-4" />
@@ -1033,7 +1047,7 @@ export function JoinOutletFormPage() {
                         <button
                           type="submit"
                           disabled={loading}
-                          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e3212a] disabled:opacity-60"
+                          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e02660] disabled:opacity-60"
                         >
                           {loading ? (
                             <Loader2 className="size-4 animate-spin" />
@@ -1069,7 +1083,7 @@ function PrimaryBtn({
       type="button"
       disabled={loading}
       onClick={onClick}
-      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e3212a] disabled:opacity-60"
+      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--redeem-red)] text-sm font-semibold text-white transition hover:bg-[#e02660] disabled:opacity-60"
     >
       {loading ? <Loader2 className="size-4 animate-spin" /> : null}
       {label}
@@ -1103,20 +1117,20 @@ function IconField({
 }) {
   return (
     <label className="block">
-      <span className="text-[12px] font-medium text-slate-600">{label}</span>
+      <span className="text-[12px] font-medium text-white/65">{label}</span>
       <div
-        className={`mt-1.5 flex items-center overflow-hidden rounded-lg border bg-white transition focus-within:border-[var(--redeem-red)] focus-within:ring-2 focus-within:ring-[var(--redeem-red)]/15 ${
-          error ? 'border-red-400' : 'border-slate-200'
-        } ${readOnly ? 'bg-slate-50' : ''}`}
+        className={`mt-1.5 flex items-center overflow-hidden rounded-lg border bg-white/5 transition focus-within:border-[#ff2d6f] focus-within:ring-2 focus-within:ring-[#ff2d6f]/20 ${
+          error ? 'border-red-400' : 'border-white/15'
+        } ${readOnly ? 'bg-white/[0.03]' : ''}`}
       >
-        <span className="grid place-items-center pl-3 text-slate-400">{icon}</span>
+        <span className="grid place-items-center pl-3 text-white/40">{icon}</span>
         <input
           type={type}
           value={value}
           placeholder={placeholder}
           readOnly={readOnly}
           onChange={(e) => onChange(e.target.value)}
-          className="h-11 flex-1 bg-transparent px-2.5 text-sm text-slate-950 outline-none placeholder:text-slate-400 disabled:text-slate-500"
+          className="h-11 flex-1 bg-transparent px-2.5 text-sm text-white outline-none placeholder:text-white/35 disabled:text-white/40"
         />
         {suffix ? <span className="pr-3">{suffix}</span> : null}
       </div>

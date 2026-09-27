@@ -308,7 +308,7 @@ function PendingApplicationsPanel({
               type="button"
               disabled={busyId === app.id}
               onClick={() => approve(app.id)}
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+              className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
             >
               Approve
             </button>
@@ -1145,7 +1145,7 @@ function UsersPanel() {
                 type="button"
                 disabled={busyId === u.id}
                 onClick={() => setStatus(u.id, 'ACTIVE')}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
               >
                 Activate
               </button>
@@ -1340,7 +1340,7 @@ function UsersPanel() {
                         type="button"
                         disabled={busyId === detail.id}
                         onClick={() => setStatus(detail.id, 'ACTIVE')}
-                        className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                        className="rounded-xl bg-[var(--redeem-red)] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                       >
                         Activate user
                       </button>
@@ -1448,7 +1448,7 @@ function OutletsPanel() {
                 type="button"
                 disabled={busyId === o.id}
                 onClick={() => setStatus(o.id, 'ACTIVE')}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
               >
                 Activate
               </button>

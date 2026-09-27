@@ -557,8 +557,8 @@ export function JoinOutletFormPage() {
                               />
                               {debugOtp ? (
                                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                                  Dev OTP:{' '}
-                                  <span className="font-mono font-bold">
+                                  Test OTP (SMS not configured):{' '}
+                                  <span className="font-mono font-bold tracking-widest">
                                     {debugOtp}
                                   </span>
                                 </p>

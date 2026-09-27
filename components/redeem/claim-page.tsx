@@ -65,7 +65,12 @@ export function ClaimCouponPage() {
   async function refresh() {
     setLoading(true)
     try {
-      await api('/auth/me')
+      const me = await api('/auth/me')
+      if (!me.data) {
+        setAuthed(false)
+        setApiClaim(null)
+        return
+      }
       setAuthed(true)
       try {
         await loadWelcomeStatus()

@@ -14,6 +14,7 @@ import { env } from '../config/env';
 import { sendWhatsAppMessage } from '../integrations/whatsapp/client';
 import {
   clearAuthCookie,
+  optionalCustomer,
   requireAdmin,
   requireCustomer,
   requireOutlet,
@@ -117,7 +118,11 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
     }
 
     if (method === 'GET' && match(parts, 'auth/me')) {
-      const user = await requireCustomer(req);
+      const user = await optionalCustomer(req);
+      if (!user) {
+        // 200 + null = logged out (avoids noisy 401 in browser console)
+        return jsonOk(null, 'Not authenticated');
+      }
       return jsonOk(await authService.getMe(user.id));
     }
 

@@ -53,7 +53,11 @@ function CustomerHome() {
     if (claimBusy) return
     setClaimBusy(true)
     try {
-      await api('/auth/me')
+      const me = await api('/auth/me')
+      if (!me.data) {
+        openAuth('signup')
+        return
+      }
       const history = await api<{
         items: Array<{
           status?: string

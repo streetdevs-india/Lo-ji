@@ -254,7 +254,8 @@ export function AuthModal({
               </label>
               {debugOtp && (
                 <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  Dev OTP: <span className="font-mono font-bold">{debugOtp}</span>
+                  Test OTP (SMS off):{' '}
+                  <span className="font-mono font-bold tracking-widest">{debugOtp}</span>
                 </p>
               )}
               <button

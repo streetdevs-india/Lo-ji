@@ -9,6 +9,15 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '@/lib/redeem'
+import {
+  firstError,
+  couponCode,
+  indianMobile,
+  optionalEmail,
+  pincode,
+  requiredName,
+  requiredText,
+} from '@/lib/form-validation'
 
 type Paginated<T> = { items?: T[]; page?: number; total?: number }
 
@@ -177,22 +186,29 @@ function RedeemPanel({
     setValidation(null)
     setRedeemed(false)
     try {
+      if (mode === 'code') {
+        const codeErr = couponCode(code)
+        if (codeErr) {
+          setError(codeErr)
+          return
+        }
+      } else if (!qrToken.trim() && !code.trim()) {
+        setError('Paste QR token or coupon code')
+        return
+      } else if (code.trim() && !qrToken.trim()) {
+        const codeErr = couponCode(code)
+        if (codeErr) {
+          setError(codeErr)
+          return
+        }
+      }
+
       const body =
         mode === 'code'
           ? { couponCode: code.trim() }
           : qrToken.trim()
             ? { qrToken: qrToken.trim() }
-            : code.trim()
-              ? { couponCode: code.trim() }
-              : null
-      if (!body) {
-        setError(
-          mode === 'code'
-            ? 'Enter the customer coupon code'
-            : 'Paste QR token or coupon code',
-        )
-        return
-      }
+            : { couponCode: code.trim() }
       const res = await api<ValidateResult>('/outlet/coupons/validate', {
         method: 'POST',
         body: JSON.stringify(body),
@@ -513,15 +529,30 @@ function ProfilePanel() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
-    setSaving(true)
     setError(null)
+    const errs = [
+      requiredName(form.businessName, 'Business name'),
+      requiredName(form.ownerName, 'Owner name'),
+      indianMobile(form.mobile),
+      optionalEmail(form.email),
+      form.pincode.trim() ? pincode(form.pincode) : null,
+      form.address.trim()
+        ? requiredText(form.address, 'Address', 5)
+        : null,
+    ]
+    const top = firstError(...errs)
+    if (top) {
+      setError(top)
+      return
+    }
+    setSaving(true)
     try {
       await api('/outlet/profile', {
         method: 'PATCH',
         body: JSON.stringify({
           businessName: form.businessName.trim(),
           ownerName: form.ownerName.trim(),
-          mobile: form.mobile.trim(),
+          mobile: form.mobile.replace(/\D/g, '').slice(-10),
           email: form.email.trim() || undefined,
           description: form.description.trim() || null,
           address: form.address.trim() || null,

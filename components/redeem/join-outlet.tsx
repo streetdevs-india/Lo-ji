@@ -23,6 +23,19 @@ import {
 import { AnimatePresence, motion } from 'motion/react'
 import { CustomerNav, SiteFooter } from '@/components/redeem/chrome'
 import { api } from '@/lib/redeem'
+import {
+  FieldHint,
+  firstError,
+  indianMobile,
+  otpCode,
+  passwordRules,
+  passwordsMatch,
+  pincode,
+  positiveNumber,
+  requiredEmail,
+  requiredName,
+  requiredText,
+} from '@/lib/form-validation'
 
 const STEPS = [
   { id: 1, label: 'Account', icon: Smartphone },
@@ -106,6 +119,9 @@ export function JoinOutletFormPage() {
   const [form, setForm] = useState<FormState>(INITIAL)
   const [showPass, setShowPass] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<keyof FormState | 'otp', string>>
+  >({})
 
   useEffect(() => {
     let cancelled = false
@@ -139,6 +155,7 @@ export function JoinOutletFormPage() {
   function update(key: keyof FormState, value: string) {
     setForm((f) => ({ ...f, [key]: value }))
     setError('')
+    setFieldErrors((fe) => ({ ...fe, [key]: undefined }))
   }
 
   function digitsMobile() {
@@ -147,12 +164,14 @@ export function JoinOutletFormPage() {
 
   async function sendOtp() {
     setError('')
-    if (form.ownerName.trim().length < 2) {
-      setError('Enter your full name.')
-      return
+    const next = {
+      ownerName: requiredName(form.ownerName, 'Full name') ?? undefined,
+      mobile: indianMobile(form.mobile) ?? undefined,
     }
-    if (digitsMobile().length < 10) {
-      setError('Enter a valid 10-digit mobile number.')
+    setFieldErrors(next)
+    const top = firstError(next.ownerName, next.mobile)
+    if (top) {
+      setError(top)
       return
     }
     setLoading(true)
@@ -190,15 +209,17 @@ export function JoinOutletFormPage() {
 
   async function verifyOtp() {
     setError('')
-    if (otp.replace(/\D/g, '').length !== 6) {
-      setError('Enter the 6-digit OTP.')
+    const otpErr = otpCode(otp) ?? undefined
+    setFieldErrors({ otp: otpErr })
+    if (otpErr) {
+      setError(otpErr)
       return
     }
     setLoading(true)
     try {
       const payload = {
         mobile: digitsMobile(),
-        otp: otp.replace(/\D/g, ''),
+        otp: otp.replace(/\D/g, '').slice(0, 6),
         fullName: form.ownerName.trim(),
       }
       try {
@@ -226,38 +247,54 @@ export function JoinOutletFormPage() {
   function next() {
     setError('')
     if (step === 2) {
-      if (!form.businessName.trim()) {
-        setError('Business name is required.')
-        return
+      const nextErrs = {
+        businessName:
+          requiredName(form.businessName, 'Business name') ?? undefined,
+        ownerName: requiredName(form.ownerName, 'Owner name') ?? undefined,
+        email: requiredEmail(form.email) ?? undefined,
+        password: passwordRules(form.password) ?? undefined,
+        confirmPassword:
+          passwordsMatch(form.password, form.confirmPassword) ?? undefined,
       }
-      if (!form.ownerName.trim()) {
-        setError('Owner name is required.')
-        return
-      }
-      if (!form.email.trim() || !form.email.includes('@')) {
-        setError('A valid login email is required.')
-        return
-      }
-      if (form.password.length < 8) {
-        setError('Password must be at least 8 characters.')
-        return
-      }
-      if (form.password !== form.confirmPassword) {
-        setError('Passwords do not match.')
+      setFieldErrors(nextErrs)
+      const top = firstError(
+        nextErrs.businessName,
+        nextErrs.ownerName,
+        nextErrs.email,
+        nextErrs.password,
+        nextErrs.confirmPassword,
+      )
+      if (top) {
+        setError(top)
         return
       }
     }
     if (step === 3) {
-      if (!form.city.trim() || !form.address.trim()) {
-        setError('City and full address are required.')
-        return
+      const nextErrs = {
+        city: requiredText(form.city, 'City') ?? undefined,
+        address: requiredText(form.address, 'Address', 5) ?? undefined,
+        pincode: pincode(form.pincode) ?? undefined,
+        discount:
+          positiveNumber(form.discount, 'Discount %', {
+            min: 1,
+            max: 100,
+          }) ?? undefined,
+        openDays: requiredText(form.openDays, 'Opening days') ?? undefined,
+        openTime: requiredText(form.openTime, 'Open time') ?? undefined,
+        closeTime: requiredText(form.closeTime, 'Close time') ?? undefined,
       }
-      if (!form.discount.trim()) {
-        setError('Discount % is required.')
-        return
-      }
-      if (!form.openDays.trim() || !form.openTime.trim() || !form.closeTime.trim()) {
-        setError('Opening days and times are required.')
+      setFieldErrors(nextErrs)
+      const top = firstError(
+        nextErrs.city,
+        nextErrs.address,
+        nextErrs.pincode,
+        nextErrs.discount,
+        nextErrs.openDays,
+        nextErrs.openTime,
+        nextErrs.closeTime,
+      )
+      if (top) {
+        setError(top)
         return
       }
     }
@@ -279,6 +316,32 @@ export function JoinOutletFormPage() {
     if (!authed) {
       setError('Please verify your mobile first.')
       setStep(1)
+      return
+    }
+    const finalErrs = {
+      businessName:
+        requiredName(form.businessName, 'Business name') ?? undefined,
+      ownerName: requiredName(form.ownerName, 'Owner name') ?? undefined,
+      email: requiredEmail(form.email) ?? undefined,
+      password: passwordRules(form.password) ?? undefined,
+      confirmPassword:
+        passwordsMatch(form.password, form.confirmPassword) ?? undefined,
+      city: requiredText(form.city, 'City') ?? undefined,
+      address: requiredText(form.address, 'Address', 5) ?? undefined,
+      pincode: pincode(form.pincode) ?? undefined,
+      discount:
+        positiveNumber(form.discount, 'Discount %', {
+          min: 1,
+          max: 100,
+        }) ?? undefined,
+      openDays: requiredText(form.openDays, 'Opening days') ?? undefined,
+      openTime: requiredText(form.openTime, 'Open time') ?? undefined,
+      closeTime: requiredText(form.closeTime, 'Close time') ?? undefined,
+    }
+    setFieldErrors(finalErrs)
+    const top = firstError(...Object.values(finalErrs))
+    if (top) {
+      setError(top)
       return
     }
     setLoading(true)
@@ -506,12 +569,19 @@ export function JoinOutletFormPage() {
                                 onChange={(v) => update('ownerName', v)}
                                 required
                                 placeholder="Owner full name"
+                                error={fieldErrors.ownerName}
                               />
                               <label className="block">
                                 <span className="text-[12px] font-medium text-slate-600">
                                   Mobile number
                                 </span>
-                                <div className="mt-1.5 flex overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-[var(--redeem-red)] focus-within:ring-2 focus-within:ring-[var(--redeem-red)]/15">
+                                <div
+                                  className={`mt-1.5 flex overflow-hidden rounded-lg border bg-white focus-within:border-[var(--redeem-red)] focus-within:ring-2 focus-within:ring-[var(--redeem-red)]/15 ${
+                                    fieldErrors.mobile
+                                      ? 'border-red-400'
+                                      : 'border-slate-200'
+                                  }`}
+                                >
                                   <span className="grid place-items-center px-3 text-slate-400">
                                     <Phone className="size-4" />
                                   </span>
@@ -531,6 +601,7 @@ export function JoinOutletFormPage() {
                                     className="h-11 flex-1 bg-transparent px-2.5 text-sm text-slate-950 outline-none placeholder:text-slate-400"
                                   />
                                 </div>
+                                <FieldHint message={fieldErrors.mobile} />
                               </label>
                               <PrimaryBtn
                                 loading={loading}
@@ -550,10 +621,12 @@ export function JoinOutletFormPage() {
                                 label="6-digit OTP"
                                 icon={<Lock className="size-4" />}
                                 value={otp}
-                                onChange={(v) =>
+                                onChange={(v) => {
                                   setOtp(v.replace(/\D/g, '').slice(0, 6))
-                                }
+                                  setFieldErrors((f) => ({ ...f, otp: undefined }))
+                                }}
                                 placeholder="••••••"
+                                error={fieldErrors.otp}
                               />
                               {debugOtp ? (
                                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -602,6 +675,7 @@ export function JoinOutletFormPage() {
                               onChange={(v) => update('businessName', v)}
                               required
                               placeholder="e.g. Zest Kitchen"
+                              error={fieldErrors.businessName}
                             />
                             <IconField
                               label="Owner name"
@@ -610,6 +684,7 @@ export function JoinOutletFormPage() {
                               onChange={(v) => update('ownerName', v)}
                               required
                               placeholder="Full name"
+                              error={fieldErrors.ownerName}
                             />
                             <IconField
                               label="Mobile"
@@ -628,6 +703,7 @@ export function JoinOutletFormPage() {
                               type="email"
                               required
                               placeholder="you@store.com"
+                              error={fieldErrors.email}
                             />
                             <IconField
                               label="Login password"
@@ -636,7 +712,8 @@ export function JoinOutletFormPage() {
                               onChange={(v) => update('password', v)}
                               type={showPass ? 'text' : 'password'}
                               required
-                              placeholder="Min 8 characters"
+                              placeholder="Min 8 chars · letters + numbers"
+                              error={fieldErrors.password}
                               suffix={
                                 <button
                                   type="button"
@@ -660,6 +737,7 @@ export function JoinOutletFormPage() {
                               type={showConfirm ? 'text' : 'password'}
                               required
                               placeholder="Re-enter password"
+                              error={fieldErrors.confirmPassword}
                               suffix={
                                 <button
                                   type="button"
@@ -689,6 +767,7 @@ export function JoinOutletFormPage() {
                               onChange={(v) => update('city', v)}
                               required
                               placeholder="e.g. Bengaluru"
+                              error={fieldErrors.city}
                             />
                             <IconField
                               label="State"
@@ -701,8 +780,14 @@ export function JoinOutletFormPage() {
                               label="Pincode"
                               icon={<MapPin className="size-4" />}
                               value={form.pincode}
-                              onChange={(v) => update('pincode', v)}
+                              onChange={(v) =>
+                                update(
+                                  'pincode',
+                                  v.replace(/\D/g, '').slice(0, 6),
+                                )
+                              }
                               placeholder="560001"
+                              error={fieldErrors.pincode}
                             />
                             <IconField
                               label="Discount you will offer (%)"
@@ -711,6 +796,7 @@ export function JoinOutletFormPage() {
                               onChange={(v) => update('discount', v)}
                               required
                               placeholder="20"
+                              error={fieldErrors.discount}
                             />
                           </div>
                           <IconField
@@ -720,6 +806,7 @@ export function JoinOutletFormPage() {
                             onChange={(v) => update('address', v)}
                             required
                             placeholder="Street, area, landmark"
+                            error={fieldErrors.address}
                           />
                           <div className="grid gap-4 sm:grid-cols-3">
                             <IconField
@@ -729,6 +816,7 @@ export function JoinOutletFormPage() {
                               onChange={(v) => update('openDays', v)}
                               required
                               placeholder="Mon–Sun"
+                              error={fieldErrors.openDays}
                             />
                             <IconField
                               label="Opens at"
@@ -737,6 +825,7 @@ export function JoinOutletFormPage() {
                               onChange={(v) => update('openTime', v)}
                               required
                               placeholder="10:00 AM"
+                              error={fieldErrors.openTime}
                             />
                             <IconField
                               label="Closes at"
@@ -745,6 +834,7 @@ export function JoinOutletFormPage() {
                               onChange={(v) => update('closeTime', v)}
                               required
                               placeholder="10:00 PM"
+                              error={fieldErrors.closeTime}
                             />
                           </div>
                           <IconField
@@ -891,6 +981,7 @@ function IconField({
   placeholder,
   readOnly,
   suffix,
+  error,
 }: {
   label: string
   icon: ReactNode
@@ -901,19 +992,19 @@ function IconField({
   placeholder?: string
   readOnly?: boolean
   suffix?: ReactNode
+  error?: string
 }) {
   return (
     <label className="block">
       <span className="text-[12px] font-medium text-slate-600">{label}</span>
       <div
-        className={`mt-1.5 flex items-center overflow-hidden rounded-lg border border-slate-200 bg-white transition focus-within:border-[var(--redeem-red)] focus-within:ring-2 focus-within:ring-[var(--redeem-red)]/15 ${
-          readOnly ? 'bg-slate-50' : ''
-        }`}
+        className={`mt-1.5 flex items-center overflow-hidden rounded-lg border bg-white transition focus-within:border-[var(--redeem-red)] focus-within:ring-2 focus-within:ring-[var(--redeem-red)]/15 ${
+          error ? 'border-red-400' : 'border-slate-200'
+        } ${readOnly ? 'bg-slate-50' : ''}`}
       >
         <span className="grid place-items-center pl-3 text-slate-400">{icon}</span>
         <input
           type={type}
-          required={required}
           value={value}
           placeholder={placeholder}
           readOnly={readOnly}
@@ -922,6 +1013,7 @@ function IconField({
         />
         {suffix ? <span className="pr-3">{suffix}</span> : null}
       </div>
+      <FieldHint message={error} />
     </label>
   )
 }

@@ -4,6 +4,11 @@ import { FormEvent, useState } from 'react'
 import { ArrowRight, Loader2, Lock, Mail } from 'lucide-react'
 import { Logo } from '@/components/redeem/chrome'
 import { api } from '@/lib/redeem'
+import {
+  FieldHint,
+  firstError,
+  requiredEmail,
+} from '@/lib/form-validation'
 
 export function StaffLogin({
   kind,
@@ -18,19 +23,37 @@ export function StaffLogin({
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string
+    password?: string
+  }>({})
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
+    const next = {
+      email: requiredEmail(email) ?? undefined,
+      password: !password.trim()
+        ? 'Password is required'
+        : password.length < 8
+          ? 'Password must be at least 8 characters'
+          : undefined,
+    }
+    setFieldErrors(next)
+    const top = firstError(next.email, next.password)
+    if (top) {
+      setError(top)
+      return
+    }
+
     setLoading(true)
     try {
       const path =
         kind === 'admin' ? '/admin/auth/login' : '/outlet/auth/login'
       await api(path, {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       })
-      // Confirm Set-Cookie actually stuck (catches bad COOKIE_DOMAIN in prod)
       const mePath = kind === 'admin' ? '/admin/auth/me' : '/outlet/auth/me'
       await api(mePath)
       onSuccess()
@@ -64,40 +87,54 @@ export function StaffLogin({
               : 'Sign in to scan coupons and manage your outlet.'}
           </p>
 
-          <form onSubmit={onSubmit} className="mt-7 space-y-4">
+          <form onSubmit={onSubmit} className="mt-7 space-y-4" noValidate>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Email
               </span>
-              <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 focus-within:border-[var(--redeem-red)]">
+              <div
+                className={`mt-2 flex items-center gap-2 rounded-xl border bg-white/5 px-3 focus-within:border-[var(--redeem-red)] ${
+                  fieldErrors.email ? 'border-red-400/60' : 'border-white/10'
+                }`}
+              >
                 <Mail className="size-4 text-slate-500" />
                 <input
                   type="email"
-                  required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    setFieldErrors((f) => ({ ...f, email: undefined }))
+                  }}
                   className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600"
                   placeholder="admin@redeem.app"
                   autoComplete="username"
                 />
               </div>
+              <FieldHint message={fieldErrors.email} />
             </label>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Password
               </span>
-              <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 focus-within:border-[var(--redeem-red)]">
+              <div
+                className={`mt-2 flex items-center gap-2 rounded-xl border bg-white/5 px-3 focus-within:border-[var(--redeem-red)] ${
+                  fieldErrors.password ? 'border-red-400/60' : 'border-white/10'
+                }`}
+              >
                 <Lock className="size-4 text-slate-500" />
                 <input
                   type="password"
-                  required
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    setFieldErrors((f) => ({ ...f, password: undefined }))
+                  }}
                   className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600"
                   placeholder="••••••••"
                   autoComplete="current-password"
                 />
               </div>
+              <FieldHint message={fieldErrors.password} />
             </label>
 
             {error && (

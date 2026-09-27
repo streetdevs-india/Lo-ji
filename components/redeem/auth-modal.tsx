@@ -5,6 +5,13 @@ import { createPortal } from 'react-dom'
 import { ArrowRight, Loader2, MessageCircle, X } from 'lucide-react'
 import { notifyAuthChanged } from '@/components/redeem/chrome'
 import { api, buildWhatsAppVerifyUrl } from '@/lib/redeem'
+import {
+  FieldHint,
+  firstError,
+  indianMobile,
+  otpCode,
+  requiredName,
+} from '@/lib/form-validation'
 
 type Step = 'details' | 'otp' | 'whatsapp'
 
@@ -37,20 +44,33 @@ export function AuthModal({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [whatsappUrl, setWhatsappUrl] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string
+    mobile?: string
+    otp?: string
+  }>({})
 
   useEffect(() => setMounted(true), [])
 
   useEffect(() => {
+    setError('')
+    setFieldErrors({})
     if (!open) return
     setStep('details')
     setOtp('')
     setDebugOtp(null)
-    setError('')
     setLoading(false)
     setWhatsappUrl('')
+    const html = document.documentElement
+    const prevBody = document.body.style.overflow
+    const prevHtml = html.style.overflow
     document.body.style.overflow = 'hidden'
+    html.style.overflow = 'hidden'
+    html.classList.add('modal-scroll-lock')
     return () => {
-      document.body.style.overflow = ''
+      document.body.style.overflow = prevBody
+      html.style.overflow = prevHtml
+      html.classList.remove('modal-scroll-lock')
     }
   }, [open, mode])
 
@@ -58,15 +78,20 @@ export function AuthModal({
 
   async function requestOtp() {
     setError('')
-    if (mode === 'signup' && name.trim().length < 2) {
-      setError('Please enter your full name')
+    const next = {
+      name:
+        mode === 'signup'
+          ? requiredName(name, 'Full name') ?? undefined
+          : undefined,
+      mobile: indianMobile(mobile) ?? undefined,
+    }
+    setFieldErrors(next)
+    const top = firstError(next.name, next.mobile)
+    if (top) {
+      setError(top)
       return
     }
-    const digits = mobile.replace(/\D/g, '')
-    if (digits.length < 10) {
-      setError('Enter a valid 10-digit mobile number')
-      return
-    }
+    const digits = mobile.replace(/\D/g, '').slice(-10)
     setLoading(true)
     try {
       const res = await api<{ debugOtp?: string; mobile: string }>(
@@ -74,9 +99,9 @@ export function AuthModal({
         {
           method: 'POST',
           body: JSON.stringify({
-            mobile: digits.slice(-10),
+            mobile: digits,
             purpose: mode === 'signup' ? 'SIGNUP' : 'LOGIN',
-            fullName: name || undefined,
+            fullName: name.trim() || undefined,
           }),
         },
       )
@@ -91,8 +116,10 @@ export function AuthModal({
 
   async function verify() {
     setError('')
-    if (otp.length !== 6) {
-      setError('Enter the 6-digit OTP')
+    const otpErr = otpCode(otp) ?? undefined
+    setFieldErrors({ otp: otpErr })
+    if (otpErr) {
+      setError(otpErr)
       return
     }
     setLoading(true)
@@ -107,9 +134,9 @@ export function AuthModal({
         method: 'POST',
         body: JSON.stringify({
           mobile: digits,
-          otp,
+          otp: otp.replace(/\D/g, '').slice(0, 6),
           purpose: mode === 'signup' ? 'SIGNUP' : 'LOGIN',
-          fullName: name || undefined,
+          fullName: name.trim() || undefined,
         }),
       })
       const displayName = res.data?.user.fullName || name || 'Customer'
@@ -132,13 +159,11 @@ export function AuthModal({
         isNewUser,
       })
 
-      // Login (returning user): no WhatsApp — close and show profile in nav
       if (mode === 'login' && !isNewUser) {
         onClose()
         return
       }
 
-      // First signup: WhatsApp message step, then continue to free coupon
       setWhatsappUrl(url)
       setStep('whatsapp')
     } catch (e) {
@@ -150,14 +175,14 @@ export function AuthModal({
 
   const modal = (
     <div
-      className="fixed inset-0 z-[9999] grid place-items-center bg-black/80 px-4 backdrop-blur-md"
+      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto overflow-x-hidden overscroll-none bg-black/80 px-4 py-6 backdrop-blur-md [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="relative w-full max-w-md overflow-hidden rounded-[28px] border border-white/10 bg-[#0c1014] text-white shadow-2xl">
+      <div className="relative my-auto w-full max-w-md overflow-hidden rounded-[28px] border border-white/10 bg-[#0c1014] text-white shadow-2xl">
         <button
           type="button"
           aria-label="Close"
@@ -167,11 +192,11 @@ export function AuthModal({
           <X className="size-4" />
         </button>
 
-        <div className="bg-gradient-to-br from-[#1a0c0e] to-[#0c1014] p-7 pb-5">
+        <div className="bg-gradient-to-br from-[#1a0c0e] to-[#0c1014] px-6 pb-4 pt-6 sm:px-7 sm:pt-7">
           <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--redeem-red)]">
             {mode === 'signup' ? 'Create account' : 'Welcome back'}
           </p>
-          <h2 className="mt-3 font-display text-3xl font-black tracking-tight">
+          <h2 className="mt-2 font-display text-[1.65rem] font-black tracking-tight sm:text-3xl">
             {step === 'whatsapp'
               ? 'You are verified'
               : step === 'otp'
@@ -180,7 +205,7 @@ export function AuthModal({
                   ? 'Log in with mobile'
                   : 'Sign up with mobile'}
           </h2>
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="mt-1.5 text-sm leading-snug text-slate-400">
             {step === 'whatsapp'
               ? 'Send your details on WhatsApp to finish first-time onboarding.'
               : mode === 'login'
@@ -189,7 +214,7 @@ export function AuthModal({
           </p>
         </div>
 
-        <div className="space-y-4 p-6 pt-2">
+        <div className="space-y-3.5 px-6 pb-6 pt-1 sm:px-7">
           {step === 'details' && (
             <>
               {mode === 'signup' && (
@@ -199,29 +224,43 @@ export function AuthModal({
                   </span>
                   <input
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-white/5 px-4 text-sm outline-none placeholder:text-slate-600 focus:border-[var(--redeem-red)]"
+                    onChange={(e) => {
+                      setName(e.target.value)
+                      setFieldErrors((f) => ({ ...f, name: undefined }))
+                    }}
+                    className={`mt-2 h-12 w-full rounded-xl border bg-white/5 px-4 text-sm outline-none placeholder:text-slate-600 focus:border-[var(--redeem-red)] ${
+                      fieldErrors.name ? 'border-red-400/60' : 'border-white/10'
+                    }`}
                     placeholder="Rahul Sharma"
                     autoFocus
                   />
+                  <FieldHint message={fieldErrors.name} />
                 </label>
               )}
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Mobile number
                 </span>
-                <div className="mt-2 flex overflow-hidden rounded-xl border border-white/10 bg-white/5 focus-within:border-[var(--redeem-red)]">
+                <div
+                  className={`mt-2 flex overflow-hidden rounded-xl border bg-white/5 focus-within:border-[var(--redeem-red)] ${
+                    fieldErrors.mobile ? 'border-red-400/60' : 'border-white/10'
+                  }`}
+                >
                   <span className="grid place-items-center px-3 text-sm text-slate-400">
                     +91
                   </span>
                   <input
                     value={mobile}
-                    onChange={(e) => setMobile(e.target.value)}
+                    onChange={(e) => {
+                      setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))
+                      setFieldErrors((f) => ({ ...f, mobile: undefined }))
+                    }}
                     inputMode="numeric"
                     className="h-12 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-slate-600"
                     placeholder="9876543210"
                   />
                 </div>
+                <FieldHint message={fieldErrors.mobile} />
               </label>
               <button
                 type="button"
@@ -243,14 +282,18 @@ export function AuthModal({
                 </span>
                 <input
                   value={otp}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
-                  }
+                    setFieldErrors((f) => ({ ...f, otp: undefined }))
+                  }}
                   inputMode="numeric"
                   autoFocus
-                  className="mt-2 h-14 w-full rounded-xl border border-white/10 bg-white/5 px-4 text-center font-mono text-2xl tracking-[0.4em] outline-none focus:border-[var(--redeem-red)]"
+                  className={`mt-2 h-14 w-full rounded-xl border bg-white/5 px-4 text-center font-mono text-2xl tracking-[0.4em] outline-none focus:border-[var(--redeem-red)] ${
+                    fieldErrors.otp ? 'border-red-400/60' : 'border-white/10'
+                  }`}
                   placeholder="••••••"
                 />
+                <FieldHint message={fieldErrors.otp} />
               </label>
               {debugOtp && (
                 <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">

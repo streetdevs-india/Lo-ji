@@ -13,6 +13,12 @@ import {
   SurfaceCard,
 } from '@/components/redeem/customer-shell'
 import { api } from '@/lib/redeem'
+import {
+  FieldHint,
+  firstError,
+  optionalEmail,
+  requiredName,
+} from '@/lib/form-validation'
 
 type Profile = {
   id: string
@@ -58,6 +64,10 @@ export function ProfilePage({ focus = 'profile' }: { focus?: 'profile' | 'coupon
   const [saving, setSaving] = useState(false)
   const [flash, setFlash] = useState('')
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<{
+    fullName?: string
+    email?: string
+  }>({})
 
   async function load() {
     setLoading(true)
@@ -92,14 +102,24 @@ export function ProfilePage({ focus = 'profile' }: { focus?: 'profile' | 'coupon
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault()
-    setSaving(true)
     setFlash('')
     setError('')
+    const next = {
+      fullName: requiredName(fullName, 'Full name') ?? undefined,
+      email: optionalEmail(email) ?? undefined,
+    }
+    setFieldErrors(next)
+    const top = firstError(next.fullName, next.email)
+    if (top) {
+      setError(top)
+      return
+    }
+    setSaving(true)
     try {
       const res = await api<Profile>('/users/me', {
         method: 'PATCH',
         body: JSON.stringify({
-          fullName: fullName.trim() || undefined,
+          fullName: fullName.trim(),
           email: email.trim() || null,
         }),
       })
@@ -229,16 +249,24 @@ export function ProfilePage({ focus = 'profile' }: { focus?: 'profile' | 'coupon
                 <h2 className="font-display text-xl font-extrabold text-slate-950">
                   Edit details
                 </h2>
-                <form onSubmit={saveProfile} className="mt-5 space-y-4">
+                <form onSubmit={saveProfile} className="mt-5 space-y-4" noValidate>
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                       Full name
                     </span>
                     <input
                       value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--redeem-red)] focus:bg-white"
+                      onChange={(e) => {
+                        setFullName(e.target.value)
+                        setFieldErrors((f) => ({ ...f, fullName: undefined }))
+                      }}
+                      className={`mt-1.5 w-full rounded-xl border bg-[#fafafb] px-4 py-3 text-sm text-slate-950 outline-none transition focus:border-[var(--redeem-red)] focus:bg-white ${
+                        fieldErrors.fullName
+                          ? 'border-red-400'
+                          : 'border-slate-200'
+                      }`}
                     />
+                    <FieldHint message={fieldErrors.fullName} />
                   </label>
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -247,10 +275,18 @@ export function ProfilePage({ focus = 'profile' }: { focus?: 'profile' | 'coupon
                     <input
                       type="email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value)
+                        setFieldErrors((f) => ({ ...f, email: undefined }))
+                      }}
                       placeholder="optional"
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-4 py-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)] focus:bg-white"
+                      className={`mt-1.5 w-full rounded-xl border bg-[#fafafb] px-4 py-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)] focus:bg-white ${
+                        fieldErrors.email
+                          ? 'border-red-400'
+                          : 'border-slate-200'
+                      }`}
                     />
+                    <FieldHint message={fieldErrors.email} />
                   </label>
                   <label className="block">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-400">

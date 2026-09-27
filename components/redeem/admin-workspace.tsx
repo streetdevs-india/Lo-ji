@@ -14,6 +14,13 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '@/lib/redeem'
+import {
+  firstError,
+  positiveNumber,
+  requiredEmail,
+  requiredName,
+  requiredText,
+} from '@/lib/form-validation'
 
 type Paginated<T> = { items?: T[]; total?: number; page?: number }
 
@@ -478,33 +485,27 @@ function MembershipPlansPanel() {
   async function onSave(e: FormEvent) {
     e.preventDefault()
     setFormError('')
+    const nameErr = requiredName(form.name, 'Plan name')
+    const priceErr = positiveNumber(form.price, 'Price', { min: 0 })
+    const durationErr = positiveNumber(form.durationValue, 'Duration', {
+      min: 1,
+      integer: true,
+    })
+    const discountRaw = form.discountPercentage.trim()
+    const discountErr =
+      discountRaw === ''
+        ? null
+        : positiveNumber(discountRaw, 'Discount', { min: 0, max: 100 })
+    const top = firstError(nameErr, priceErr, durationErr, discountErr)
+    if (top) {
+      setFormError(top)
+      return
+    }
     const name = form.name.trim()
     const price = Number(form.price)
     const durationValue = Number(form.durationValue)
-    if (name.length < 2) {
-      setFormError('Plan name is required.')
-      return
-    }
-    if (!Number.isFinite(price) || price < 0) {
-      setFormError('Enter a valid price.')
-      return
-    }
-    if (!Number.isFinite(durationValue) || durationValue < 1) {
-      setFormError('Duration must be at least 1.')
-      return
-    }
-    const discountRaw = form.discountPercentage.trim()
     const discountPercentage =
       discountRaw === '' ? undefined : Number(discountRaw)
-    if (
-      discountPercentage != null &&
-      (!Number.isFinite(discountPercentage) ||
-        discountPercentage < 0 ||
-        discountPercentage > 100)
-    ) {
-      setFormError('Discount must be between 0 and 100.')
-      return
-    }
 
     setSaving(true)
     try {
@@ -664,7 +665,7 @@ function MembershipPlansPanel() {
         >
           <form
             onSubmit={onSave}
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+            className="no-scrollbar max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -854,7 +855,7 @@ function MembershipPlansPanel() {
                 placeholder="Search outlet, city or category…"
                 className="mt-3 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[var(--redeem-red)]"
               />
-              <div className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1">
+              <div className="no-scrollbar mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1">
                 {filteredOutlets.length === 0 ? (
                   <p className="px-2 py-6 text-center text-sm text-slate-500">
                     {outletOptions.length === 0
@@ -1191,7 +1192,7 @@ function UsersPanel() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5">
+            <div className="no-scrollbar flex-1 overflow-y-auto p-5">
               {detailLoading ? (
                 <LoadingBlock />
               ) : detailError ? (
@@ -1599,20 +1600,21 @@ function CouponsPanel() {
   async function onSave(e: FormEvent) {
     e.preventDefault()
     setFormError('')
+    const titleErr = requiredName(form.title, 'Title')
+    const discountErr = positiveNumber(form.discountValue, 'Discount value', {
+      min: 0,
+    })
+    const datesErr =
+      !form.validFrom || !form.validUntil
+        ? 'Valid from and until dates are required.'
+        : null
+    const top = firstError(titleErr, discountErr, datesErr)
+    if (top) {
+      setFormError(top)
+      return
+    }
     const title = form.title.trim()
     const discountValue = Number(form.discountValue)
-    if (title.length < 2) {
-      setFormError('Title is required (min 2 characters).')
-      return
-    }
-    if (!Number.isFinite(discountValue) || discountValue < 0) {
-      setFormError('Enter a valid discount value.')
-      return
-    }
-    if (!form.validFrom || !form.validUntil) {
-      setFormError('Valid from and until dates are required.')
-      return
-    }
 
     const payload = {
       title,
@@ -1775,7 +1777,7 @@ function CouponsPanel() {
         >
           <form
             onSubmit={onSave}
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+            className="no-scrollbar max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -2015,8 +2017,23 @@ function SettingsPanel() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
-    setSaving(true)
     setError(null)
+    const brandErr = requiredText(form.brand_name, 'Brand name')
+    const emailErr = form.support_email.trim()
+      ? requiredEmail(form.support_email)
+      : null
+    const phoneDigits = form.support_phone.replace(/\D/g, '')
+    const phoneErr = form.support_phone.trim()
+      ? phoneDigits.length < 10
+        ? 'Enter a valid support phone'
+        : null
+      : null
+    const top = firstError(brandErr, emailErr, phoneErr)
+    if (top) {
+      setError(top)
+      return
+    }
+    setSaving(true)
     try {
       await api('/admin/settings', {
         method: 'PATCH',

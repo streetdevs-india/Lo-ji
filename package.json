@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && cross-env NODE_ENV=production next build",
+    "build": "prisma generate && cross-env NODE_ENV=production next build --webpack",
     "start": "cross-env NODE_ENV=production next start",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",

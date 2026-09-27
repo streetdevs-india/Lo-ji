@@ -3,8 +3,7 @@ services:
     name: lo-ji
     runtime: node
     plan: free
-    # Install ALL deps (incl. build tools) even when NODE_ENV=production
-    buildCommand: NPM_CONFIG_PRODUCTION=false npm install && npx prisma generate && npx prisma db push && npm run build
+    buildCommand: npm install && npx prisma generate && npx prisma db push && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_ENV

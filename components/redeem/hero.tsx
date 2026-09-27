@@ -52,7 +52,7 @@ export function HeroClassic({
         src={HERO_WEEKEND}
         alt=""
         data-cover
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_20%]"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_20%] md:object-[50%_42%]"
       />
 
       {/* Mobile gradient — keep as-is (mockup style) */}
@@ -65,21 +65,39 @@ export function HeroClassic({
         }}
       />
 
-      {/* Desktop — lighter fade so photo stays visible (not all black) */}
+      {/* Desktop only — soft bottom blur + light fade (photo stays visible, no hard cut) */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-[38%] overflow-hidden md:block"
+        style={{
+          maskImage:
+            'linear-gradient(to top, #000 0%, #000 40%, transparent 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to top, #000 0%, #000 40%, transparent 100%)',
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={HERO_WEEKEND}
+          alt=""
+          className="absolute inset-x-0 bottom-0 h-[230%] w-full scale-125 object-cover object-[50%_42%]"
+          style={{ filter: 'blur(24px) brightness(0.75)' }}
+        />
+      </div>
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 hidden md:block"
         style={{
           background:
-            'linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.55) 18%, rgba(0,0,0,0.28) 36%, rgba(0,0,0,0.1) 52%, transparent 70%)',
+            'linear-gradient(to top, #0b0e14 0%, rgba(11,14,20,0.7) 12%, rgba(0,0,0,0.35) 28%, rgba(0,0,0,0.12) 45%, transparent 62%)',
         }}
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-0 hidden w-[48%] md:block"
+        className="pointer-events-none absolute inset-y-0 left-0 hidden w-[42%] md:block"
         style={{
           background:
-            'linear-gradient(90deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.18) 45%, transparent 100%)',
+            'linear-gradient(90deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.15) 50%, transparent 100%)',
         }}
       />
 

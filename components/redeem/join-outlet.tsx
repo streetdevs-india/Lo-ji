@@ -285,19 +285,9 @@ export function JoinOutletFormPage() {
         businessName:
           requiredName(form.businessName, 'Business name') ?? undefined,
         ownerName: requiredName(form.ownerName, 'Owner name') ?? undefined,
-        email: requiredEmail(form.email) ?? undefined,
-        password: passwordRules(form.password) ?? undefined,
-        confirmPassword:
-          passwordsMatch(form.password, form.confirmPassword) ?? undefined,
       }
       setFieldErrors(nextErrs)
-      const top = firstError(
-        nextErrs.businessName,
-        nextErrs.ownerName,
-        nextErrs.email,
-        nextErrs.password,
-        nextErrs.confirmPassword,
-      )
+      const top = firstError(nextErrs.businessName, nextErrs.ownerName)
       if (top) {
         setError(top)
         return
@@ -441,8 +431,8 @@ export function JoinOutletFormPage() {
       sub: 'Address, open hours, and your member discount.',
     },
     4: {
-      title: 'About & photos',
-      sub: 'Help us review your outlet faster.',
+      title: 'Photos & outlet login',
+      sub: 'Add photos, then set the email and password for your outlet dashboard.',
     },
   }
 
@@ -732,64 +722,6 @@ export function JoinOutletFormPage() {
                               readOnly
                               placeholder="Verified"
                             />
-                            <IconField
-                              label="Login email"
-                              icon={<Mail className="size-4" />}
-                              value={form.email}
-                              onChange={(v) => update('email', v)}
-                              type="email"
-                              required
-                              placeholder="you@store.com"
-                              error={fieldErrors.email}
-                            />
-                            <IconField
-                              label="Login password"
-                              icon={<Lock className="size-4" />}
-                              value={form.password}
-                              onChange={(v) => update('password', v)}
-                              type={showPass ? 'text' : 'password'}
-                              required
-                              placeholder="Min 8 chars · letters + numbers"
-                              error={fieldErrors.password}
-                              suffix={
-                                <button
-                                  type="button"
-                                  onClick={() => setShowPass((v) => !v)}
-                                  className="text-white/40 hover:text-white/70"
-                                  aria-label="Toggle password"
-                                >
-                                  {showPass ? (
-                                    <EyeOff className="size-4" />
-                                  ) : (
-                                    <Eye className="size-4" />
-                                  )}
-                                </button>
-                              }
-                            />
-                            <IconField
-                              label="Confirm password"
-                              icon={<Lock className="size-4" />}
-                              value={form.confirmPassword}
-                              onChange={(v) => update('confirmPassword', v)}
-                              type={showConfirm ? 'text' : 'password'}
-                              required
-                              placeholder="Re-enter password"
-                              error={fieldErrors.confirmPassword}
-                              suffix={
-                                <button
-                                  type="button"
-                                  onClick={() => setShowConfirm((v) => !v)}
-                                  className="text-white/40 hover:text-white/70"
-                                  aria-label="Toggle confirm password"
-                                >
-                                  {showConfirm ? (
-                                    <EyeOff className="size-4" />
-                                  ) : (
-                                    <Eye className="size-4" />
-                                  )}
-                                </button>
-                              }
-                            />
                           </div>
                         </>
                       )}
@@ -985,6 +917,69 @@ export function JoinOutletFormPage() {
                               </ul>
                             ) : null}
                           </div>
+
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <IconField
+                              label="Outlet login email"
+                              icon={<Mail className="size-4" />}
+                              value={form.email}
+                              onChange={(v) => update('email', v)}
+                              type="email"
+                              required
+                              placeholder="you@store.com"
+                              error={fieldErrors.email}
+                            />
+                            <div className="hidden sm:block" />
+                            <IconField
+                              label="Outlet login password"
+                              icon={<Lock className="size-4" />}
+                              value={form.password}
+                              onChange={(v) => update('password', v)}
+                              type={showPass ? 'text' : 'password'}
+                              required
+                              placeholder="Min 8 chars · letters + numbers"
+                              error={fieldErrors.password}
+                              suffix={
+                                <button
+                                  type="button"
+                                  onClick={() => setShowPass((v) => !v)}
+                                  className="text-white/40 hover:text-white/70"
+                                  aria-label="Toggle password"
+                                >
+                                  {showPass ? (
+                                    <EyeOff className="size-4" />
+                                  ) : (
+                                    <Eye className="size-4" />
+                                  )}
+                                </button>
+                              }
+                            />
+                            <IconField
+                              label="Confirm password"
+                              icon={<Lock className="size-4" />}
+                              value={form.confirmPassword}
+                              onChange={(v) => update('confirmPassword', v)}
+                              type={showConfirm ? 'text' : 'password'}
+                              required
+                              placeholder="Re-enter password"
+                              error={fieldErrors.confirmPassword}
+                              suffix={
+                                <button
+                                  type="button"
+                                  onClick={() => setShowConfirm((v) => !v)}
+                                  className="text-white/40 hover:text-white/70"
+                                  aria-label="Toggle confirm password"
+                                >
+                                  {showConfirm ? (
+                                    <EyeOff className="size-4" />
+                                  ) : (
+                                    <Eye className="size-4" />
+                                  )}
+                                </button>
+                              }
+                            />
+                          </div>
+
                           <div className="rounded-lg border border-white/12 bg-white/[0.04] px-4 py-3.5 text-sm text-white/60">
                             <p className="text-[12px] font-semibold uppercase tracking-wide text-white/45">
                               Application summary

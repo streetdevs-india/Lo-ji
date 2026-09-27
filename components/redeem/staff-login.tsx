@@ -30,9 +30,16 @@ export function StaffLogin({
         method: 'POST',
         body: JSON.stringify({ email, password }),
       })
+      // Confirm Set-Cookie actually stuck (catches bad COOKIE_DOMAIN in prod)
+      const mePath = kind === 'admin' ? '/admin/auth/me' : '/outlet/auth/me'
+      await api(mePath)
       onSuccess()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed')
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Login failed — check email/password or cookie settings',
+      )
     } finally {
       setLoading(false)
     }

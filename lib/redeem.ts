@@ -36,6 +36,11 @@ export async function api<T>(
     }
     err.status = res.status
     err.errorCode = json.errorCode
+    if (typeof window !== 'undefined' && res.status === 401) {
+      window.dispatchEvent(
+        new CustomEvent('loji:unauthorized', { detail: { status: 401 } }),
+      )
+    }
     throw err
   }
   return json

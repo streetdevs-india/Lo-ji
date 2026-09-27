@@ -160,6 +160,17 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
     }
   }, [isAdmin])
 
+  // If APIs start returning 401 after login, kick back to StaffLogin
+  useEffect(() => {
+    if (!authed) return
+    const onUnauthorized = (event: Event) => {
+      const detail = (event as CustomEvent<{ status?: number }>).detail
+      if (detail?.status === 401) setAuthed(false)
+    }
+    window.addEventListener('loji:unauthorized', onUnauthorized)
+    return () => window.removeEventListener('loji:unauthorized', onUnauthorized)
+  }, [authed])
+
   if (authed === null) {
     return (
       <div className="grid min-h-screen place-items-center bg-[#07090c] text-slate-400">

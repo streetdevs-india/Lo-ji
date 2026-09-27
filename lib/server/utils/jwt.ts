@@ -29,13 +29,26 @@ export function toAuthUser(payload: JwtPayload): AuthUser {
   };
 }
 
+/**
+ * Host-only cookies on Render (no Domain=localhost).
+ * Same-site API on lo-ji.onrender.com → SameSite=Lax + Secure in prod.
+ */
 export function cookieOptions(maxAgeSeconds = 7 * 24 * 60 * 60) {
+  const raw = (env.cookieDomain || '').trim()
+  const domain =
+    env.isProd &&
+    raw &&
+    raw !== 'localhost' &&
+    !raw.endsWith('.localhost')
+      ? raw
+      : undefined
+
   return {
     httpOnly: true,
     secure: env.isProd,
-    sameSite: env.isProd ? ('none' as const) : ('lax' as const),
-    domain: env.isProd ? env.cookieDomain : undefined,
-    maxAge: maxAgeSeconds,
+    sameSite: 'lax' as const,
     path: '/',
-  };
+    maxAge: maxAgeSeconds,
+    ...(domain ? { domain } : {}),
+  }
 }

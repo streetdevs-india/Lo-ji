@@ -33,7 +33,8 @@ export const env = {
   jwtSecret: required('JWT_SECRET', 'dev-only-change-me-redeem-jwt-secret-32chars'),
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '7d'),
   frontendUrl: optional('FRONTEND_URL', 'http://localhost:3000'),
-  cookieDomain: optional('COOKIE_DOMAIN', 'localhost'),
+  /** Leave empty in production for host-only cookies (recommended on Render) */
+  cookieDomain: optional('COOKIE_DOMAIN', ''),
   cookieName: optional('COOKIE_NAME', 'redeem_session'),
   adminCookieName: optional('ADMIN_COOKIE_NAME', 'redeem_admin_session'),
   outletCookieName: optional('OUTLET_COOKIE_NAME', 'redeem_outlet_session'),

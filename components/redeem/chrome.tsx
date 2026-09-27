@@ -625,7 +625,7 @@ export function SiteFooter() {
         </div>
 
         {/* Nav links */}
-        <nav className="mt-7 flex flex-wrap items-center justify-center gap-y-1 text-[13px] font-medium text-white sm:mt-8 sm:text-[15px]">
+        <nav className="mt-7 flex flex-nowrap items-center justify-center whitespace-nowrap text-[12px] font-medium text-white sm:mt-8 sm:text-[15px]">
           {[
             { href: '/how-it-works', label: 'About' },
             { href: '/join-outlet', label: 'For Outlets' },
@@ -633,7 +633,7 @@ export function SiteFooter() {
             { href: '/help', label: 'Contact' },
           ].map((l, i, arr) => (
             <span key={l.label} className="inline-flex items-center">
-              <a href={l.href} className="px-2.5 transition hover:opacity-80 sm:px-3">
+              <a href={l.href} className="px-1.5 transition hover:opacity-80 sm:px-3">
                 {l.label}
               </a>
               {i < arr.length - 1 ? (

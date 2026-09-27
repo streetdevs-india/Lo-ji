@@ -152,6 +152,16 @@ export function JoinOutletFormPage() {
     }
   }, [])
 
+  useEffect(() => {
+    const html = document.documentElement
+    html.classList.add('no-scrollbar')
+    document.body.classList.add('no-scrollbar')
+    return () => {
+      html.classList.remove('no-scrollbar')
+      document.body.classList.remove('no-scrollbar')
+    }
+  }, [])
+
   function update(key: keyof FormState, value: string) {
     setForm((f) => ({ ...f, [key]: value }))
     setError('')
@@ -346,7 +356,7 @@ export function JoinOutletFormPage() {
     }
     setLoading(true)
     try {
-      await api('/outlets/applications', {
+      await api('/outlet-applications', {
         method: 'POST',
         body: JSON.stringify({
           businessName: form.businessName.trim(),
@@ -454,8 +464,8 @@ export function JoinOutletFormPage() {
             </p>
           </aside>
 
-          {/* RIGHT — form */}
-          <div className="min-w-0">
+          {/* RIGHT — form (page scrolls; card itself has no scrollbar) */}
+          <div className="min-w-0 self-start">
             {checkingSession ? (
               <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-5 py-8 text-sm text-slate-500">
                 <Loader2 className="size-4 animate-spin text-[var(--redeem-red)]" />
@@ -535,7 +545,7 @@ export function JoinOutletFormPage() {
 
                 <form
                   onSubmit={onSubmit}
-                  className="overflow-hidden rounded-xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,.06)] sm:p-7"
+                  className="no-scrollbar overflow-visible rounded-xl border border-slate-200 bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,.06)] sm:p-7"
                 >
                   <AnimatePresence mode="wait" initial={false}>
                     <motion.div

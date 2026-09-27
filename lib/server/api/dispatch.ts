@@ -253,7 +253,11 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
       if (m && method === 'GET') return jsonOk(await userService.getCategoryBySlug(m.slug));
     }
 
-    if (method === 'POST' && match(parts, 'outlet-applications')) {
+    if (
+      method === 'POST' &&
+      (match(parts, 'outlet-applications') ||
+        match(parts, 'outlets/applications'))
+    ) {
       const body = parseOrThrow(createOutletApplicationSchema, await readJson(req));
       const app = await adminService.createOutletApplication(body);
       return jsonOk(app, 'Application submitted successfully', 201);

@@ -80,6 +80,8 @@ type FormState = {
   pincode: string
   address: string
   discount: string
+  specialDiscount: string
+  specialDiscountUntil: string
   openDays: string
   openTime: string
   closeTime: string
@@ -99,12 +101,16 @@ const INITIAL: FormState = {
   pincode: '',
   address: '',
   discount: '20',
+  specialDiscount: '',
+  specialDiscountUntil: '',
   openDays: 'Mon–Sun',
   openTime: '10:00 AM',
   closeTime: '10:00 PM',
   timeNote: '',
   description: '',
 }
+
+type PhotoMeta = { name: string; type?: string; size?: number }
 
 export function JoinOutletFormPage() {
   const [step, setStep] = useState(1)
@@ -114,9 +120,9 @@ export function JoinOutletFormPage() {
   const [debugOtp, setDebugOtp] = useState<string | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [loading, setLoading] = useState(false)
-  const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const [form, setForm] = useState<FormState>(INITIAL)
+  const [photos, setPhotos] = useState<PhotoMeta[]>([])
   const [showPass, setShowPass] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<
@@ -370,22 +376,35 @@ export function JoinOutletFormPage() {
           address: form.address.trim(),
           description: form.description.trim() || null,
           discount: form.discount.trim(),
+          specialDiscount: form.specialDiscount.trim() || null,
+          specialDiscountUntil: form.specialDiscountUntil.trim() || null,
+          images: photos.length ? photos : null,
           openingInfo: {
             days: form.openDays.trim(),
             open: form.openTime.trim(),
             close: form.closeTime.trim(),
             note: form.timeNote.trim() || undefined,
+            discountPercent: form.discount.trim(),
+            specialDiscount: form.specialDiscount.trim() || undefined,
+            specialDiscountUntil:
+              form.specialDiscountUntil.trim() || undefined,
           },
         }),
       })
-      setDone(true)
+      try {
+        sessionStorage.setItem('loji_outlet_email', form.email.trim())
+        sessionStorage.setItem('loji_outlet_pending', '1')
+      } catch {
+        /* ignore */
+      }
+      // Take partner straight to outlet login with email pre-filled
+      window.location.href = `/outlet?email=${encodeURIComponent(form.email.trim())}`
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : 'Could not submit application. Please try again.',
       )
-    } finally {
       setLoading(false)
     }
   }
@@ -471,30 +490,6 @@ export function JoinOutletFormPage() {
                 <Loader2 className="size-4 animate-spin text-[var(--redeem-red)]" />
                 Checking account…
               </div>
-            ) : done ? (
-              <motion.div
-                initial={false}
-                animate={{ opacity: 1, y: 0 }}
-                className="rounded-xl border border-emerald-200 bg-white p-7 shadow-[0_8px_30px_rgba(15,23,42,.06)]"
-              >
-                <span className="grid size-10 place-items-center rounded-lg bg-emerald-600 text-white">
-                  <Check className="size-5" strokeWidth={2.5} />
-                </span>
-                <h2 className="mt-4 font-display text-xl font-bold text-slate-950">
-                  Application submitted
-                </h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Our team will review your outlet. Once approved, login at{' '}
-                  <strong className="font-semibold text-slate-900">/outlet</strong>{' '}
-                  with your email and password.
-                </p>
-                <a
-                  href="/outlet"
-                  className="mt-6 inline-flex h-11 items-center gap-2 rounded-lg bg-[var(--redeem-red)] px-5 text-sm font-semibold text-white transition hover:bg-[#e3212a]"
-                >
-                  Go to outlet login <ArrowRight className="size-4" />
-                </a>
-              </motion.div>
             ) : (
               <>
                 {/* Stepper */}
@@ -800,7 +795,7 @@ export function JoinOutletFormPage() {
                               error={fieldErrors.pincode}
                             />
                             <IconField
-                              label="Discount you will offer (%)"
+                              label="Regular discount you will offer (%)"
                               icon={<Store className="size-4" />}
                               value={form.discount}
                               onChange={(v) => update('discount', v)}
@@ -808,6 +803,29 @@ export function JoinOutletFormPage() {
                               placeholder="20"
                               error={fieldErrors.discount}
                             />
+                            <IconField
+                              label="Special discount % (optional)"
+                              icon={<Store className="size-4" />}
+                              value={form.specialDiscount}
+                              onChange={(v) => update('specialDiscount', v)}
+                              placeholder="e.g. 30"
+                            />
+                            <label className="block sm:col-span-2">
+                              <span className="text-[12px] font-medium text-slate-600">
+                                Special discount valid until
+                              </span>
+                              <input
+                                type="date"
+                                value={form.specialDiscountUntil}
+                                onChange={(e) =>
+                                  update('specialDiscountUntil', e.target.value)
+                                }
+                                className="mt-1.5 h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)] focus:ring-2 focus:ring-[var(--redeem-red)]/15"
+                              />
+                              <p className="mt-1 text-[11px] text-slate-400">
+                                Leave empty if you only offer the regular discount.
+                              </p>
+                            </label>
                           </div>
                           <IconField
                             label="Full address"
@@ -873,20 +891,67 @@ export function JoinOutletFormPage() {
                               placeholder="Cuisine, categories, specialty…"
                             />
                           </label>
-                          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/80 px-4 py-5 text-center">
-                            <Upload className="mx-auto size-5 text-slate-400" />
-                            <p className="mt-2 text-sm font-semibold text-slate-800">
-                              Outlet photos / logo
-                            </p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              Optional — attach images for faster review.
-                            </p>
-                            <input
-                              type="file"
-                              accept="image/*"
-                              multiple
-                              className="mt-3 text-xs text-slate-600"
-                            />
+                          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/80 px-4 py-5">
+                            <div className="text-center">
+                              <Upload className="mx-auto size-5 text-slate-400" />
+                              <p className="mt-2 text-sm font-semibold text-slate-800">
+                                Outlet photos / logo
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Optional — select images (they stay listed until
+                                you submit).
+                              </p>
+                              <label className="mt-3 inline-flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                                Choose photos
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  multiple
+                                  className="sr-only"
+                                  onChange={(e) => {
+                                    const files = Array.from(e.target.files ?? [])
+                                    setPhotos(
+                                      files.slice(0, 8).map((f) => ({
+                                        name: f.name,
+                                        type: f.type,
+                                        size: f.size,
+                                      })),
+                                    )
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            {photos.length > 0 ? (
+                              <ul className="mt-4 space-y-1.5 border-t border-slate-200 pt-3 text-left">
+                                {photos.map((p) => (
+                                  <li
+                                    key={p.name + String(p.size)}
+                                    className="flex items-center justify-between gap-2 text-xs text-slate-600"
+                                  >
+                                    <span className="truncate font-medium text-slate-800">
+                                      {p.name}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="shrink-0 font-semibold text-red-600"
+                                      onClick={() =>
+                                        setPhotos((list) =>
+                                          list.filter(
+                                            (x) =>
+                                              !(
+                                                x.name === p.name &&
+                                                x.size === p.size
+                                              ),
+                                          ),
+                                        )
+                                      }
+                                    >
+                                      Remove
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
                           </div>
                           <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm text-slate-600">
                             <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">
@@ -895,10 +960,24 @@ export function JoinOutletFormPage() {
                             <p className="mt-1.5 font-medium text-slate-900">
                               {form.businessName || '—'} · {form.city || '—'} ·{' '}
                               {form.discount || '—'}% off
+                              {form.specialDiscount
+                                ? ` · special ${form.specialDiscount}%`
+                                : ''}
                             </p>
+                            {form.specialDiscountUntil ? (
+                              <p className="mt-1 text-xs text-slate-500">
+                                Special valid until {form.specialDiscountUntil}
+                              </p>
+                            ) : null}
                             <p className="mt-1 text-xs text-slate-500">
                               {form.ownerName} · +91 {digitsMobile()}
                             </p>
+                            {photos.length > 0 ? (
+                              <p className="mt-1 text-xs text-slate-500">
+                                {photos.length} photo
+                                {photos.length > 1 ? 's' : ''} attached
+                              </p>
+                            ) : null}
                           </div>
                         </>
                       )}

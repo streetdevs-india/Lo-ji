@@ -41,16 +41,52 @@ export async function getActivity(userId: string) {
     prisma.couponClaim.count({ where: { userId } }),
     prisma.redemption.count({ where: { userId, status: 'SUCCESSFUL' } }),
     prisma.userMembership.findFirst({
-      where: { userId, status: 'ACTIVE' },
-      include: { plan: { select: { name: true } } },
+      where: {
+        userId,
+        status: 'ACTIVE',
+        OR: [{ expiryDate: null }, { expiryDate: { gt: new Date() } }],
+      },
+      include: {
+        plan: {
+          select: {
+            name: true,
+            planOutlets: {
+              include: {
+                outlet: {
+                  select: {
+                    id: true,
+                    businessName: true,
+                    city: true,
+                    state: true,
+                    address: true,
+                    logo: true,
+                    status: true,
+                    category: { select: { name: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
     }),
   ]);
+
+  const outlets =
+    membership?.plan.planOutlets
+      .map((po) => po.outlet)
+      .filter((o) => o.status === 'ACTIVE') ?? [];
 
   return {
     totalClaims: claims,
     totalRedemptions: redemptions,
     membership: membership
-      ? { status: membership.status, plan: membership.plan.name, expiryDate: membership.expiryDate }
+      ? {
+          status: membership.status,
+          plan: membership.plan.name,
+          expiryDate: membership.expiryDate,
+          outlets,
+        }
       : null,
   };
 }

@@ -111,14 +111,30 @@ export const createOutletApplicationSchema = z.object({
   address: z.string().min(5).max(400),
   description: z.string().max(2000).optional().nullable(),
   discount: z.union([z.string(), z.number()]).optional().nullable(),
+  specialDiscount: z.union([z.string(), z.number()]).optional().nullable(),
+  specialDiscountUntil: z.string().max(40).optional().nullable(),
   state: z.string().max(80).optional().nullable(),
   pincode: z.string().max(12).optional().nullable(),
+  images: z
+    .array(
+      z.object({
+        name: z.string().max(200),
+        type: z.string().max(80).optional(),
+        size: z.number().optional(),
+      }),
+    )
+    .max(8)
+    .optional()
+    .nullable(),
   openingInfo: z
     .object({
       days: z.string().max(80).optional(),
       open: z.string().max(40).optional(),
       close: z.string().max(40).optional(),
       note: z.string().max(200).optional(),
+      discountPercent: z.union([z.string(), z.number()]).optional(),
+      specialDiscount: z.union([z.string(), z.number()]).optional(),
+      specialDiscountUntil: z.string().max(40).optional(),
     })
     .optional()
     .nullable(),

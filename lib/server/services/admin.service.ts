@@ -242,13 +242,19 @@ export async function createOutletApplication(input: {
   address: string
   description?: string | null
   discount?: string | number | null
+  specialDiscount?: string | number | null
+  specialDiscountUntil?: string | null
   state?: string | null
   pincode?: string | null
+  images?: Array<{ name: string; type?: string; size?: number }> | null
   openingInfo?: {
     days?: string
     open?: string
     close?: string
     note?: string
+    discountPercent?: string | number
+    specialDiscount?: string | number
+    specialDiscountUntil?: string
   } | null
 }) {
   const mobile = input.mobile.replace(/\D/g, '')
@@ -265,25 +271,56 @@ export async function createOutletApplication(input: {
     throw new AppError('This email is already registered as an outlet', 409, ErrorCodes.CONFLICT)
   }
 
+  const discountRaw =
+    input.discount ?? input.openingInfo?.discountPercent ?? null
+  const specialRaw =
+    input.specialDiscount ?? input.openingInfo?.specialDiscount ?? null
+  const specialUntil =
+    input.specialDiscountUntil?.trim() ||
+    input.openingInfo?.specialDiscountUntil?.trim() ||
+    null
+
   const discountNote =
-    input.discount != null && String(input.discount).trim()
-      ? `Offered discount: ${String(input.discount).trim()}%`
+    discountRaw != null && String(discountRaw).trim()
+      ? `Regular discount: ${String(discountRaw).trim()}%`
+      : null
+  const specialNote =
+    specialRaw != null && String(specialRaw).trim()
+      ? `Special discount: ${String(specialRaw).trim()}%${
+          specialUntil ? ` (valid until ${specialUntil})` : ''
+        }`
       : null
 
-  const description = [input.description?.trim(), discountNote]
+  const description = [input.description?.trim(), discountNote, specialNote]
     .filter(Boolean)
     .join('\n')
 
   const passwordHash = await hashSecret(input.password)
 
-  const openingInfo = input.openingInfo
-    ? {
-        days: input.openingInfo.days?.trim() || undefined,
-        open: input.openingInfo.open?.trim() || undefined,
-        close: input.openingInfo.close?.trim() || undefined,
-        note: input.openingInfo.note?.trim() || undefined,
-      }
-    : undefined
+  const openingInfo = {
+    days: input.openingInfo?.days?.trim() || undefined,
+    open: input.openingInfo?.open?.trim() || undefined,
+    close: input.openingInfo?.close?.trim() || undefined,
+    note: input.openingInfo?.note?.trim() || undefined,
+    discountPercent:
+      discountRaw != null && String(discountRaw).trim()
+        ? String(discountRaw).trim()
+        : undefined,
+    specialDiscount:
+      specialRaw != null && String(specialRaw).trim()
+        ? String(specialRaw).trim()
+        : undefined,
+    specialDiscountUntil: specialUntil || undefined,
+  }
+
+  const images =
+    input.images && input.images.length > 0
+      ? input.images.map((img) => ({
+          name: img.name,
+          type: img.type,
+          size: img.size,
+        }))
+      : undefined
 
   return prisma.outletApplication.create({
     data: {
@@ -297,7 +334,8 @@ export async function createOutletApplication(input: {
       state: input.state?.trim() || null,
       pincode: input.pincode?.trim() || null,
       description: description || null,
-      openingInfo: openingInfo ? (openingInfo as Prisma.InputJsonValue) : undefined,
+      images: images ? (images as Prisma.InputJsonValue) : undefined,
+      openingInfo: openingInfo as Prisma.InputJsonValue,
       status: 'PENDING',
     },
     select: {

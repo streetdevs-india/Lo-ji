@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, Loader2, Lock, Mail } from 'lucide-react'
 import { Logo } from '@/components/redeem/chrome'
 import { api } from '@/lib/redeem'
@@ -10,6 +10,9 @@ import {
   requiredEmail,
 } from '@/lib/form-validation'
 
+const OUTLET_EMAIL_KEY = 'loji_outlet_email'
+const OUTLET_PENDING_KEY = 'loji_outlet_pending'
+
 export function StaffLogin({
   kind,
   onSuccess,
@@ -18,15 +21,31 @@ export function StaffLogin({
   onSuccess: () => void
 }) {
   const [email, setEmail] = useState(
-    kind === 'admin' ? 'admin@redeem.app' : 'outlet@redeem.app',
+    kind === 'admin' ? 'admin@redeem.app' : '',
   )
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [pendingNote, setPendingNote] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{
     email?: string
     password?: string
   }>({})
+
+  useEffect(() => {
+    if (kind !== 'outlet') return
+    try {
+      const params = new URLSearchParams(window.location.search)
+      const fromQuery = params.get('email')?.trim()
+      const fromStore = sessionStorage.getItem(OUTLET_EMAIL_KEY)?.trim()
+      const prefill = fromQuery || fromStore
+      if (prefill) setEmail(prefill)
+      else setEmail('outlet@redeem.app')
+      setPendingNote(sessionStorage.getItem(OUTLET_PENDING_KEY) === '1')
+    } catch {
+      setEmail('outlet@redeem.app')
+    }
+  }, [kind])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -56,13 +75,28 @@ export function StaffLogin({
       })
       const mePath = kind === 'admin' ? '/admin/auth/me' : '/outlet/auth/me'
       await api(mePath)
+      try {
+        sessionStorage.removeItem(OUTLET_PENDING_KEY)
+      } catch {
+        /* ignore */
+      }
       onSuccess()
     } catch (err) {
-      setError(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Login failed — check email/password or cookie settings',
-      )
+          : 'Login failed — check email/password or cookie settings'
+      if (
+        kind === 'outlet' &&
+        pendingNote &&
+        /invalid|credential|password|not found|unauthorized/i.test(msg)
+      ) {
+        setError(
+          'Login not ready yet — your outlet application is still pending admin approval. You can sign in here with this email once approved.',
+        )
+      } else {
+        setError(msg)
+      }
     } finally {
       setLoading(false)
     }
@@ -87,6 +121,13 @@ export function StaffLogin({
               : 'Sign in to scan coupons and manage your outlet.'}
           </p>
 
+          {kind === 'outlet' && pendingNote ? (
+            <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-100">
+              Application received. Email is pre-filled — after admin approval,
+              use the same password you set on join to open your outlet dashboard.
+            </p>
+          ) : null}
+
           <form onSubmit={onSubmit} className="mt-7 space-y-4" noValidate>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -106,7 +147,7 @@ export function StaffLogin({
                     setFieldErrors((f) => ({ ...f, email: undefined }))
                   }}
                   className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600"
-                  placeholder="admin@redeem.app"
+                  placeholder="you@store.com"
                   autoComplete="username"
                 />
               </div>

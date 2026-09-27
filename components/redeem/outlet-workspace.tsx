@@ -36,9 +36,20 @@ type ValidateResult = {
   message: string
   data?: {
     couponClaimId: string
-    coupon?: { title?: string; discountValue?: number }
+    coupon?: {
+      title?: string
+      discountValue?: number
+      couponType?: string
+      termsConditions?: string | null
+      validUntil?: string
+      status?: string
+    }
     customer?: { fullName?: string | null; mobile?: string }
     uniqueCustomerCouponCode?: string
+    discount?: number
+    expiry?: string
+    status?: string
+    outlet?: { businessName?: string | null }
   }
 }
 
@@ -355,31 +366,74 @@ function RedeemPanel({
             <div
               className={`mt-4 rounded-2xl p-4 text-sm ${
                 valid
-                  ? 'bg-emerald-50 text-emerald-800'
+                  ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
                   : 'bg-red-50 text-red-700'
               }`}
             >
-              <p className="font-bold">{validation.validationStatus}</p>
-              <p className="mt-1">{validation.message}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider opacity-70">
+                {validation.validationStatus}
+              </p>
+              <p className="mt-1 font-medium">{validation.message}</p>
               {valid && validation.data && (
-                <div className="mt-3 space-y-1 border-t border-emerald-200/60 pt-3 text-emerald-900">
-                  <p>
-                    <span className="font-bold">Coupon:</span>{' '}
-                    {validation.data.coupon?.title}
-                    {validation.data.coupon?.discountValue != null
-                      ? ` · ₹${validation.data.coupon.discountValue}`
-                      : ''}
+                <div className="mt-4 space-y-2.5 rounded-xl border border-emerald-200/70 bg-white/70 p-4 text-slate-800">
+                  <p className="font-display text-lg font-black text-slate-950">
+                    {validation.data.coupon?.title ?? 'Coupon'}
                   </p>
-                  <p>
-                    <span className="font-bold">Customer:</span>{' '}
-                    {validation.data.customer?.fullName ?? '—'}{' '}
-                    {validation.data.customer?.mobile
-                      ? `(${validation.data.customer.mobile})`
-                      : ''}
-                  </p>
-                  {validation.data.uniqueCustomerCouponCode ? (
-                    <p className="font-mono text-xs">
-                      {validation.data.uniqueCustomerCouponCode}
+                  <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Discount
+                      </dt>
+                      <dd className="mt-0.5 font-bold text-[var(--redeem-red)]">
+                        {validation.data.coupon?.discountValue != null
+                          ? `₹${validation.data.coupon.discountValue}`
+                          : validation.data.discount != null
+                            ? `₹${validation.data.discount}`
+                            : '—'}
+                        {validation.data.coupon?.couponType
+                          ? ` · ${validation.data.coupon.couponType}`
+                          : ''}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Customer
+                      </dt>
+                      <dd className="mt-0.5 font-semibold">
+                        {validation.data.customer?.fullName ?? '—'}
+                        {validation.data.customer?.mobile
+                          ? ` · ${validation.data.customer.mobile}`
+                          : ''}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Code
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-xs font-bold">
+                        {validation.data.uniqueCustomerCouponCode ?? '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Valid until
+                      </dt>
+                      <dd className="mt-0.5 font-semibold">
+                        {validation.data.coupon?.validUntil
+                          ? new Date(
+                              validation.data.coupon.validUntil,
+                            ).toLocaleDateString('en-IN')
+                          : validation.data.expiry
+                            ? new Date(
+                                validation.data.expiry,
+                              ).toLocaleDateString('en-IN')
+                            : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                  {validation.data.coupon?.termsConditions ? (
+                    <p className="border-t border-slate-100 pt-2 text-xs leading-5 text-slate-500">
+                      {validation.data.coupon.termsConditions}
                     </p>
                   ) : null}
                 </div>
@@ -409,10 +463,10 @@ function RedeemPanel({
                 type="button"
                 disabled={busy}
                 onClick={redeem}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
+                className="flex h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-base font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.28)] disabled:opacity-60"
               >
                 {busy && <Loader2 className="size-4 animate-spin" />}
-                Confirm redeem
+                Redeem coupon
               </button>
             )}
             {validation && !valid ? (

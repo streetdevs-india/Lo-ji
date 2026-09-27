@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, LogOut, Ticket, UserRound } from 'lucide-react'
+import { ArrowRight, LogOut, MapPin, Ticket, UserRound } from 'lucide-react'
 import {
   AUTH_CHANGED_EVENT,
   notifyAuthChanged,
@@ -31,7 +31,20 @@ type Profile = {
 type Activity = {
   totalClaims: number
   totalRedemptions: number
-  membership: { status: string; plan: string; expiryDate: string } | null
+  membership: {
+    status: string
+    plan: string
+    expiryDate: string | null
+    outlets?: Array<{
+      id: string
+      businessName: string
+      city?: string | null
+      state?: string | null
+      address?: string | null
+      logo?: string | null
+      category?: { name?: string } | null
+    }>
+  } | null
 }
 
 type CouponItem = {
@@ -308,6 +321,46 @@ export function ProfilePage({ focus = 'profile' }: { focus?: 'profile' | 'coupon
                 </form>
               </SurfaceCard>
             )}
+
+            {focus !== 'coupons' &&
+              activity?.membership?.outlets &&
+              activity.membership.outlets.length > 0 && (
+                <SurfaceCard>
+                  <h2 className="font-display text-xl font-extrabold text-slate-950">
+                    Outlets you can claim at
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Included with your {activity.membership.plan} membership.
+                  </p>
+                  <ul className="mt-5 space-y-2.5">
+                    {activity.membership.outlets.map((o) => (
+                      <li
+                        key={o.id}
+                        className="flex items-start gap-3 rounded-2xl border border-slate-100 bg-[#fafafb] px-4 py-3.5"
+                      >
+                        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
+                          <MapPin className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900">
+                            {o.businessName}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {[o.category?.name, o.city, o.state]
+                              .filter(Boolean)
+                              .join(' · ') || 'Partner outlet'}
+                          </p>
+                          {o.address ? (
+                            <p className="mt-1 text-xs leading-5 text-slate-400">
+                              {o.address}
+                            </p>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </SurfaceCard>
+              )}
 
             <SurfaceCard>
               <div className="flex items-center justify-between gap-3">

@@ -42,6 +42,34 @@ function CustomerHome() {
   const [authMode, setAuthMode] = useState<'signup' | 'login'>('signup')
   const [alreadyOpen, setAlreadyOpen] = useState(false)
   const [claimBusy, setClaimBusy] = useState(false)
+  const [outletGate, setOutletGate] = useState<'checking' | 'ok'>('checking')
+
+  // Outlet partners: session → /outlet dashboard; marked partner → /outlet login
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const {
+          hasOutletSession,
+          isOutletPartnerMarked,
+        } = await import('@/lib/outlet-partner')
+        if (await hasOutletSession()) {
+          if (!cancelled) router.replace('/outlet')
+          return
+        }
+        if (isOutletPartnerMarked()) {
+          if (!cancelled) router.replace('/outlet')
+          return
+        }
+      } catch {
+        /* stay on customer home */
+      }
+      if (!cancelled) setOutletGate('ok')
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [router])
 
   const openAuth = (mode: 'signup' | 'login') => {
     setAuthMode(mode)
@@ -81,6 +109,14 @@ function CustomerHome() {
     } finally {
       setClaimBusy(false)
     }
+  }
+
+  if (outletGate === 'checking') {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#f5f6f8] text-sm text-slate-400">
+        Loading…
+      </div>
+    )
   }
 
   return (

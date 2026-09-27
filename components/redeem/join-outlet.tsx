@@ -168,6 +168,24 @@ export function JoinOutletFormPage() {
     }
   }, [])
 
+  // Already logged-in outlet admin → skip form, open workspace
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const { hasOutletSession } = await import('@/lib/outlet-partner')
+        if (await hasOutletSession()) {
+          if (!cancelled) window.location.replace('/outlet')
+        }
+      } catch {
+        /* stay on join form */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   function update(key: keyof FormState, value: string) {
     setForm((f) => ({ ...f, [key]: value }))
     setError('')
@@ -392,8 +410,8 @@ export function JoinOutletFormPage() {
         }),
       })
       try {
-        sessionStorage.setItem('loji_outlet_email', form.email.trim())
-        sessionStorage.setItem('loji_outlet_pending', '1')
+        const { markOutletPending } = await import('@/lib/outlet-partner')
+        markOutletPending(form.email.trim())
       } catch {
         /* ignore */
       }

@@ -37,18 +37,20 @@ export async function updateProfile(
 }
 
 export async function getActivity(userId: string) {
-  const [claims, redemptions, membership] = await Promise.all([
+  const now = new Date();
+  const [claims, redemptions, membership, myClaims] = await Promise.all([
     prisma.couponClaim.count({ where: { userId } }),
     prisma.redemption.count({ where: { userId, status: 'SUCCESSFUL' } }),
     prisma.userMembership.findFirst({
       where: {
         userId,
         status: 'ACTIVE',
-        OR: [{ expiryDate: null }, { expiryDate: { gt: new Date() } }],
+        OR: [{ expiryDate: null }, { expiryDate: { gt: now } }],
       },
       include: {
         plan: {
           select: {
+            id: true,
             name: true,
             planOutlets: {
               include: {
@@ -59,9 +61,30 @@ export async function getActivity(userId: string) {
                     city: true,
                     state: true,
                     address: true,
+                    pincode: true,
                     logo: true,
                     status: true,
+                    openingInfo: true,
                     category: { select: { name: true } },
+                    coupons: {
+                      where: {
+                        status: 'ACTIVE',
+                        validFrom: { lte: now },
+                        validUntil: { gte: now },
+                      },
+                      select: {
+                        id: true,
+                        title: true,
+                        shortDescription: true,
+                        discountValue: true,
+                        couponType: true,
+                        validUntil: true,
+                        membershipRequired: true,
+                        isWelcomeCoupon: true,
+                      },
+                      orderBy: { createdAt: 'desc' },
+                      take: 12,
+                    },
                   },
                 },
               },
@@ -70,12 +93,65 @@ export async function getActivity(userId: string) {
         },
       },
     }),
+    prisma.couponClaim.findMany({
+      where: {
+        userId,
+        status: { in: ['ACTIVE', 'REDEEMED'] },
+      },
+      select: {
+        id: true,
+        couponId: true,
+        status: true,
+        uniqueCustomerCouponCode: true,
+        qrToken: true,
+        expiresAt: true,
+      },
+      orderBy: { claimedAt: 'desc' },
+    }),
   ]);
+
+  const claimByCouponId = new Map<string, (typeof myClaims)[number]>();
+  for (const c of myClaims) {
+    if (!claimByCouponId.has(c.couponId)) claimByCouponId.set(c.couponId, c);
+  }
 
   const outlets =
     membership?.plan.planOutlets
       .map((po) => po.outlet)
-      .filter((o) => o.status === 'ACTIVE') ?? [];
+      .filter((o) => o.status === 'ACTIVE')
+      .map((o) => ({
+        id: o.id,
+        businessName: o.businessName,
+        city: o.city,
+        state: o.state,
+        address: o.address,
+        pincode: o.pincode,
+        logo: o.logo,
+        openingInfo: o.openingInfo,
+        category: o.category,
+        coupons: o.coupons.map((coupon) => {
+          const existing = claimByCouponId.get(coupon.id);
+          return {
+            id: coupon.id,
+            title: coupon.title,
+            shortDescription: coupon.shortDescription,
+            discountValue: coupon.discountValue,
+            couponType: coupon.couponType,
+            validUntil: coupon.validUntil,
+            membershipRequired: coupon.membershipRequired,
+            isWelcomeCoupon: coupon.isWelcomeCoupon,
+            claim: existing
+              ? {
+                  id: existing.id,
+                  status: existing.status,
+                  uniqueCustomerCouponCode: existing.uniqueCustomerCouponCode,
+                  qrToken: existing.qrToken,
+                  expiresAt: existing.expiresAt,
+                }
+              : null,
+          };
+        }),
+      })) ?? [];
 
   return {
     totalClaims: claims,
@@ -84,6 +160,7 @@ export async function getActivity(userId: string) {
       ? {
           status: membership.status,
           plan: membership.plan.name,
+          planId: membership.plan.id,
           expiryDate: membership.expiryDate,
           outlets,
         }

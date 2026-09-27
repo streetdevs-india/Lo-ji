@@ -9,9 +9,12 @@ import {
   firstError,
   requiredEmail,
 } from '@/lib/form-validation'
-
-const OUTLET_EMAIL_KEY = 'loji_outlet_email'
-const OUTLET_PENDING_KEY = 'loji_outlet_pending'
+import {
+  clearOutletPending,
+  getOutletPrefillEmail,
+  isOutletPendingMarked,
+  markOutletPartner,
+} from '@/lib/outlet-partner'
 
 export function StaffLogin({
   kind,
@@ -34,17 +37,10 @@ export function StaffLogin({
 
   useEffect(() => {
     if (kind !== 'outlet') return
-    try {
-      const params = new URLSearchParams(window.location.search)
-      const fromQuery = params.get('email')?.trim()
-      const fromStore = sessionStorage.getItem(OUTLET_EMAIL_KEY)?.trim()
-      const prefill = fromQuery || fromStore
-      if (prefill) setEmail(prefill)
-      else setEmail('outlet@redeem.app')
-      setPendingNote(sessionStorage.getItem(OUTLET_PENDING_KEY) === '1')
-    } catch {
-      setEmail('outlet@redeem.app')
-    }
+    const prefill = getOutletPrefillEmail()
+    if (prefill) setEmail(prefill)
+    else setEmail('outlet@redeem.app')
+    setPendingNote(isOutletPendingMarked())
   }, [kind])
 
   async function onSubmit(e: FormEvent) {
@@ -75,10 +71,9 @@ export function StaffLogin({
       })
       const mePath = kind === 'admin' ? '/admin/auth/me' : '/outlet/auth/me'
       await api(mePath)
-      try {
-        sessionStorage.removeItem(OUTLET_PENDING_KEY)
-      } catch {
-        /* ignore */
+      if (kind === 'outlet') {
+        markOutletPartner(email.trim())
+        clearOutletPending()
       }
       onSuccess()
     } catch (err) {

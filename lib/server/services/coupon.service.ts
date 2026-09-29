@@ -24,10 +24,14 @@ const publicCouponSelect = {
   bannerImage: true,
   validFrom: true,
   validUntil: true,
+  usageLimit: true,
+  perUserLimit: true,
+  outletId: true,
   membershipRequired: true,
   termsConditions: true,
   status: true,
   isWelcomeCoupon: true,
+  offerRules: true,
   brand: { select: { id: true, name: true, slug: true, logo: true } },
   category: { select: { id: true, name: true, slug: true } },
   outlet: {
@@ -37,6 +41,7 @@ const publicCouponSelect = {
       city: true,
       logo: true,
       status: true,
+      codePrefix: true,
     },
   },
 } satisfies Prisma.CouponSelect;
@@ -100,7 +105,11 @@ export async function getCouponById(id: string) {
   return coupon;
 }
 
-export async function claimCoupon(userId: string, couponId: string) {
+export async function claimCoupon(
+  userId: string,
+  couponId: string,
+  opts?: { allowMultipleActive?: boolean },
+) {
   return prisma.$transaction(async (tx) => {
     const coupon = await tx.coupon.findUnique({ where: { id: couponId } });
     if (!coupon || coupon.status !== 'ACTIVE') {
@@ -125,14 +134,85 @@ export async function claimCoupon(userId: string, couponId: string) {
       }
     }
 
+    const { parseOfferRules } = await import('@/lib/offer-rules');
+    const rules = parseOfferRules(coupon.offerRules);
+    const quotaRaw =
+      rules.perUserQuota !== undefined && rules.perUserQuota !== null
+        ? rules.perUserQuota
+        : coupon.perUserLimit;
+    const unlimited = quotaRaw == null || Number(quotaRaw) >= 900;
+    const perUserCap = unlimited ? null : Number(quotaRaw);
+
     const userClaims = await tx.couponClaim.count({
       where: { couponId, userId, status: { in: ['ACTIVE', 'REDEEMED'] } },
     });
-    if (userClaims >= coupon.perUserLimit) {
+    if (perUserCap != null && userClaims >= perUserCap) {
       throw new AppError('Coupon claim limit reached', 409, ErrorCodes.COUPON_LIMIT_REACHED);
     }
 
-    if (coupon.usageLimit != null) {
+    // Manual claim: one unused QR at a time. Brochure pack grant may pre-issue many.
+    if (!opts?.allowMultipleActive) {
+      const activeHeld = await tx.couponClaim.count({
+        where: { couponId, userId, status: 'ACTIVE' },
+      });
+      if (activeHeld > 0) {
+        throw new AppError(
+          'You already have an unused coupon for this offer — show QR at the outlet first',
+          409,
+          ErrorCodes.COUPON_LIMIT_REACHED,
+        );
+      }
+    }
+
+    // Prefer pre-generated inventory units (AVAILABLE → CLAIMED) — atomic
+    const unitCount = await tx.couponUnit.count({ where: { couponId } });
+    let unit: {
+      id: string
+      code: string
+      qrToken: string
+      expiresAt: Date | null
+    } | null = null
+
+    if (unitCount > 0) {
+      const locked = await tx.$queryRaw<
+        Array<{
+          id: string
+          code: string
+          qr_token: string
+          expires_at: Date | null
+        }>
+      >`
+        SELECT id, code, qr_token, expires_at
+        FROM coupon_units
+        WHERE coupon_id = ${couponId}::uuid
+          AND status = 'AVAILABLE'
+        ORDER BY created_at ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT 1
+      `
+      const row = locked[0]
+      if (!row) {
+        throw new AppError(
+          'Coupon usage limit reached',
+          409,
+          ErrorCodes.COUPON_LIMIT_REACHED,
+        )
+      }
+      unit = await tx.couponUnit.update({
+        where: { id: row.id },
+        data: {
+          status: 'CLAIMED',
+          claimedByUserId: userId,
+          claimedAt: now,
+        },
+        select: {
+          id: true,
+          code: true,
+          qrToken: true,
+          expiresAt: true,
+        },
+      })
+    } else if (coupon.usageLimit != null) {
       const totalClaims = await tx.couponClaim.count({
         where: { couponId, status: { in: ['ACTIVE', 'REDEEMED'] } },
       });
@@ -141,13 +221,26 @@ export async function claimCoupon(userId: string, couponId: string) {
       }
     }
 
+    let prefix = 'LOJI'
+    if (coupon.outletId) {
+      const outlet = await tx.outlet.findUnique({
+        where: { id: coupon.outletId },
+        select: { codePrefix: true, businessName: true },
+      })
+      if (outlet) {
+        const { outletCodePrefix } = await import('@/lib/offer-rules')
+        prefix = outlet.codePrefix || outletCodePrefix(outlet.businessName)
+      }
+    }
+
     const claim = await tx.couponClaim.create({
       data: {
         couponId,
         userId,
-        uniqueCustomerCouponCode: generateCustomerCouponCode('RD'),
-        qrToken: generateQrToken(),
-        expiresAt: coupon.validUntil,
+        couponUnitId: unit?.id ?? null,
+        uniqueCustomerCouponCode: unit?.code ?? generateCustomerCouponCode(prefix),
+        qrToken: unit?.qrToken ?? generateQrToken(),
+        expiresAt: unit?.expiresAt ?? coupon.validUntil,
         status: 'ACTIVE',
       },
       include: {
@@ -183,7 +276,7 @@ export async function claimCoupon(userId: string, couponId: string) {
   });
 }
 
-export async function claimWelcomeCoupon(userId: string) {
+export async function resolveWelcomeCouponId(): Promise<string | null> {
   const setting = await prisma.systemSetting.findUnique({
     where: { key: 'welcome_coupon_id' },
   });
@@ -204,6 +297,75 @@ export async function claimWelcomeCoupon(userId: string) {
     });
     welcomeCouponId = welcome?.id ?? null;
   }
+
+  return welcomeCouponId;
+}
+
+/** Public preview of the configured free welcome offer (no claim) */
+export async function getWelcomeOfferPreview() {
+  const id = await resolveWelcomeCouponId();
+  if (!id) return null;
+
+  const coupon = await prisma.coupon.findFirst({
+    where: { id, status: 'ACTIVE' },
+    select: {
+      id: true,
+      title: true,
+      shortDescription: true,
+      description: true,
+      couponType: true,
+      discountValue: true,
+      validFrom: true,
+      validUntil: true,
+      termsConditions: true,
+      offerRules: true,
+      isWelcomeCoupon: true,
+      membershipRequired: true,
+      outlet: {
+        select: {
+          id: true,
+          businessName: true,
+          city: true,
+          address: true,
+        },
+      },
+    },
+  });
+  if (!coupon) return null;
+
+  const { summarizeOfferRules, parseOfferRules } = await import(
+    '@/lib/offer-rules'
+  );
+  const rules = parseOfferRules(coupon.offerRules);
+  const benefit =
+    coupon.couponType === 'PERCENTAGE'
+      ? `${coupon.discountValue}% OFF`
+      : coupon.couponType === 'BOGO'
+        ? 'Buy 1 Get 1'
+        : coupon.couponType === 'FIXED_AMOUNT' ||
+            coupon.couponType === 'COMPLIMENTARY_VALUE'
+          ? `₹${coupon.discountValue}`
+          : coupon.shortDescription || coupon.title;
+
+  return {
+    id: coupon.id,
+    title: coupon.title,
+    shortDescription: coupon.shortDescription,
+    description: coupon.description,
+    couponType: coupon.couponType,
+    discountValue: coupon.discountValue,
+    benefit,
+    validFrom: coupon.validFrom,
+    validUntil: coupon.validUntil,
+    termsConditions: coupon.termsConditions,
+    ruleSummary: summarizeOfferRules(rules),
+    outlet: coupon.outlet,
+    isWelcomeCoupon: coupon.isWelcomeCoupon,
+  };
+}
+
+export async function claimWelcomeCoupon(userId: string) {
+  const welcomeCouponId = await resolveWelcomeCouponId();
 
   if (!welcomeCouponId) return null;
 
@@ -233,6 +395,75 @@ export async function claimWelcomeCoupon(userId: string) {
   } catch {
     return null;
   }
+}
+
+/** Explicit welcome claim for logged-in customer (throws on failure) */
+export async function claimWelcomeCouponOrThrow(userId: string) {
+  const welcomeCouponId = await resolveWelcomeCouponId();
+  if (!welcomeCouponId) {
+    throw new AppError(
+      'No free welcome offer is configured right now',
+      404,
+      ErrorCodes.COUPON_NOT_FOUND,
+    );
+  }
+
+  const alreadyHadWelcome = await prisma.couponClaim.findFirst({
+    where: {
+      userId,
+      OR: [
+        { couponId: welcomeCouponId },
+        { coupon: { isWelcomeCoupon: true } },
+      ],
+    },
+    include: { coupon: { select: publicCouponSelect } },
+    orderBy: { claimedAt: 'asc' },
+  });
+
+  if (alreadyHadWelcome) {
+    if (alreadyHadWelcome.status === 'ACTIVE') {
+      return sanitizeClaim(alreadyHadWelcome);
+    }
+    throw new AppError(
+      'You already used your free welcome offer',
+      409,
+      ErrorCodes.COUPON_LIMIT_REACHED,
+    );
+  }
+
+  return claimCoupon(userId, welcomeCouponId);
+}
+
+/** Admin: mark this offer as the platform Free Welcome offer */
+export async function linkAsWelcomeOffer(couponId: string) {
+  const coupon = await prisma.coupon.findUnique({ where: { id: couponId } })
+  if (!coupon) throw new AppError('Coupon not found', 404, ErrorCodes.COUPON_NOT_FOUND)
+
+  await prisma.$transaction([
+    prisma.coupon.updateMany({
+      where: { isWelcomeCoupon: true, NOT: { id: couponId } },
+      data: { isWelcomeCoupon: false },
+    }),
+    prisma.coupon.update({
+      where: { id: couponId },
+      data: {
+        isWelcomeCoupon: true,
+        membershipRequired: false,
+        status: coupon.status === 'DISABLED' ? 'ACTIVE' : coupon.status,
+      },
+    }),
+    prisma.systemSetting.upsert({
+      where: { key: 'welcome_coupon_id' },
+      create: { key: 'welcome_coupon_id', value: couponId },
+      update: { value: couponId },
+    }),
+  ])
+
+  if (coupon.usageLimit != null && coupon.usageLimit > 0) {
+    await ensureCouponUnits(couponId, coupon.usageLimit)
+  }
+
+  return adminGetOffer(couponId)
 }
 
 export async function listMyCoupons(userId: string, query: Record<string, unknown>) {
@@ -268,30 +499,610 @@ export async function getMyCoupon(userId: string, claimId: string) {
 }
 
 export async function adminCreateCoupon(
-  data: Prisma.CouponUncheckedCreateInput,
+  data: Prisma.CouponUncheckedCreateInput & {
+    offerRules?: Prisma.InputJsonValue | null
+  },
   createdById: string,
 ) {
-  const slugBase = slugify(data.title);
+  const slugBase = slugify(String(data.title));
   const slug = `${slugBase}-${Date.now().toString(36)}`;
-  return prisma.coupon.create({
+
+  let couponCode = data.couponCode as string | undefined;
+  if (!couponCode) {
+    if (data.outletId) {
+      const outlet = await prisma.outlet.findUnique({
+        where: { id: String(data.outletId) },
+        select: { codePrefix: true, businessName: true },
+      });
+      const { outletCodePrefix } = await import('@/lib/offer-rules');
+      const prefix =
+        outlet?.codePrefix ||
+        outletCodePrefix(outlet?.businessName ?? 'OUT');
+      couponCode = generateCouponCode(prefix.slice(0, 6));
+    } else {
+      couponCode = generateCouponCode('LOJI');
+    }
+  }
+
+  const coupon = await prisma.coupon.create({
     data: {
       ...data,
       slug,
-      couponCode: data.couponCode ?? generateCouponCode('OFFER'),
+      couponCode,
       createdById,
+      offerRules: data.offerRules ?? undefined,
     },
     select: publicCouponSelect,
   });
+
+  const qty = Number(data.usageLimit)
+  if (
+    coupon.status === 'ACTIVE' &&
+    Number.isFinite(qty) &&
+    qty > 0
+  ) {
+    await ensureCouponUnits(coupon.id, qty)
+  }
+
+  if (data.isWelcomeCoupon === true) {
+    await linkAsWelcomeOffer(coupon.id)
+    return adminGetOffer(coupon.id)
+  }
+
+  return adminGetOffer(coupon.id)
 }
 
-export async function adminUpdateCoupon(id: string, data: Prisma.CouponUncheckedUpdateInput) {
+/** Create/top-up individual AVAILABLE voucher units for an offer */
+export async function ensureCouponUnits(couponId: string, targetTotal: number) {
+  const coupon = await prisma.coupon.findUnique({
+    where: { id: couponId },
+    select: {
+      id: true,
+      outletId: true,
+      validUntil: true,
+      outlet: { select: { codePrefix: true, businessName: true } },
+    },
+  })
+  if (!coupon) return { created: 0 }
+
+  const existing = await prisma.couponUnit.count({ where: { couponId } })
+  const need = Math.max(0, Math.floor(targetTotal) - existing)
+  if (need === 0) return { created: 0 }
+
+  const { outletCodePrefix } = await import('@/lib/offer-rules')
+  const prefix =
+    coupon.outlet?.codePrefix ||
+    outletCodePrefix(coupon.outlet?.businessName ?? 'LOJI')
+
+  const rows = Array.from({ length: need }, () => ({
+    couponId,
+    outletId: coupon.outletId,
+    code: generateCustomerCouponCode(prefix.slice(0, 6) || 'LOJI'),
+    qrToken: generateQrToken(),
+    status: 'AVAILABLE' as const,
+    expiresAt: coupon.validUntil,
+  }))
+
+  // createMany may collide on rare unique conflicts — insert in batches with retry
+  let created = 0
+  for (const row of rows) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        await prisma.couponUnit.create({
+          data: {
+            ...row,
+            code:
+              attempt === 0
+                ? row.code
+                : generateCustomerCouponCode(prefix.slice(0, 6) || 'LOJI'),
+            qrToken: attempt === 0 ? row.qrToken : generateQrToken(),
+          },
+        })
+        created += 1
+        break
+      } catch {
+        /* unique collision — retry */
+      }
+    }
+  }
+  return { created }
+}
+
+export async function adminUpdateCoupon(
+  id: string,
+  data: Prisma.CouponUncheckedUpdateInput & {
+    offerRules?: Prisma.InputJsonValue | null
+  },
+) {
   const existing = await prisma.coupon.findUnique({ where: { id } });
   if (!existing) throw new AppError('Coupon not found', 404, ErrorCodes.COUPON_NOT_FOUND);
-  return prisma.coupon.update({
+
+  const coupon = await prisma.coupon.update({
     where: { id },
-    data,
+    data: {
+      ...data,
+      offerRules:
+        data.offerRules === undefined ? undefined : data.offerRules ?? Prisma.JsonNull,
+    },
     select: publicCouponSelect,
   });
+
+  const nextStatus = String(coupon.status)
+  const qty = coupon.usageLimit != null ? Number(coupon.usageLimit) : null
+
+  if (nextStatus === 'ACTIVE' && qty != null && qty > 0) {
+    await ensureCouponUnits(id, qty)
+  }
+
+  if (nextStatus === 'DISABLED' || nextStatus === 'EXPIRED') {
+    await prisma.couponUnit.updateMany({
+      where: { couponId: id, status: 'AVAILABLE' },
+      data: { status: nextStatus === 'EXPIRED' ? 'EXPIRED' : 'DISABLED' },
+    })
+  }
+
+  if (data.isWelcomeCoupon === true) {
+    await linkAsWelcomeOffer(id)
+  }
+
+  return adminGetOffer(id)
+}
+
+export async function adminSetOfferStatus(
+  id: string,
+  status: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'EXPIRED' | 'DISABLED',
+) {
+  const existing = await prisma.coupon.findUnique({ where: { id } })
+  if (!existing) throw new AppError('Coupon not found', 404, ErrorCodes.COUPON_NOT_FOUND)
+
+  await prisma.coupon.update({ where: { id }, data: { status } })
+
+  if (status === 'ACTIVE' && existing.usageLimit != null && existing.usageLimit > 0) {
+    await ensureCouponUnits(id, existing.usageLimit)
+  }
+  if (status === 'DISABLED' || status === 'EXPIRED') {
+    await prisma.couponUnit.updateMany({
+      where: { couponId: id, status: 'AVAILABLE' },
+      data: { status: status === 'EXPIRED' ? 'EXPIRED' : 'DISABLED' },
+    })
+  }
+
+  return adminGetOffer(id)
+}
+
+export async function adminDuplicateOffer(id: string, createdById: string) {
+  const src = await prisma.coupon.findUnique({ where: { id } })
+  if (!src) throw new AppError('Coupon not found', 404, ErrorCodes.COUPON_NOT_FOUND)
+
+  return adminCreateCoupon(
+    {
+      title: `${src.title} (Copy)`,
+      shortDescription: src.shortDescription,
+      description: src.description,
+      couponType: src.couponType,
+      discountValue: src.discountValue,
+      brandId: src.brandId,
+      outletId: src.outletId,
+      categoryId: src.categoryId,
+      image: src.image,
+      bannerImage: src.bannerImage,
+      validFrom: src.validFrom,
+      validUntil: src.validUntil,
+      usageLimit: src.usageLimit,
+      perUserLimit: src.perUserLimit,
+      membershipRequired: src.membershipRequired,
+      termsConditions: src.termsConditions,
+      offerRules: (src.offerRules as Prisma.InputJsonValue) ?? undefined,
+      status: 'DRAFT',
+      isWelcomeCoupon: false,
+    },
+    createdById,
+  )
+}
+
+async function unitInventoryStats(couponIds: string[]) {
+  if (couponIds.length === 0) {
+    return new Map<
+      string,
+      {
+        total: number
+        available: number
+        claimed: number
+        redeemed: number
+        expired: number
+        disabled: number
+      }
+    >()
+  }
+
+  const grouped = await prisma.couponUnit.groupBy({
+    by: ['couponId', 'status'],
+    where: { couponId: { in: couponIds } },
+    _count: { _all: true },
+  })
+
+  const map = new Map<
+    string,
+    {
+      total: number
+      available: number
+      claimed: number
+      redeemed: number
+      expired: number
+      disabled: number
+    }
+  >()
+
+  for (const id of couponIds) {
+    map.set(id, {
+      total: 0,
+      available: 0,
+      claimed: 0,
+      redeemed: 0,
+      expired: 0,
+      disabled: 0,
+    })
+  }
+
+  for (const row of grouped) {
+    const cur = map.get(row.couponId)
+    if (!cur) continue
+    const n = row._count._all
+    cur.total += n
+    if (row.status === 'AVAILABLE') cur.available += n
+    else if (row.status === 'CLAIMED') cur.claimed += n
+    else if (row.status === 'REDEEMED') cur.redeemed += n
+    else if (row.status === 'EXPIRED') cur.expired += n
+    else if (row.status === 'DISABLED') cur.disabled += n
+  }
+
+  return map
+}
+
+export async function adminListOffers(query: Record<string, unknown>) {
+  const { page, limit, skip } = parsePagination(query)
+  const status = typeof query.status === 'string' ? query.status.trim() : ''
+  const search = typeof query.search === 'string' ? query.search.trim() : ''
+  const outletId =
+    typeof query.outletId === 'string' ? query.outletId.trim() : ''
+  const couponType =
+    typeof query.couponType === 'string' ? query.couponType.trim() : ''
+  const validity =
+    typeof query.validity === 'string' ? query.validity.trim() : ''
+
+  const now = new Date()
+  const where: Prisma.CouponWhereInput = {
+    ...(status ? { status: status as Prisma.EnumCouponStatusFilter } : {}),
+    ...(outletId ? { outletId } : {}),
+    ...(couponType
+      ? { couponType: couponType as Prisma.EnumCouponTypeFilter }
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { title: { contains: search, mode: 'insensitive' } },
+            { couponCode: { contains: search, mode: 'insensitive' } },
+            {
+              outlet: {
+                businessName: { contains: search, mode: 'insensitive' },
+              },
+            },
+          ],
+        }
+      : {}),
+    ...(validity === 'active'
+      ? { validFrom: { lte: now }, validUntil: { gte: now } }
+      : validity === 'expired'
+        ? { validUntil: { lt: now } }
+        : {}),
+  }
+
+  const [items, total] = await Promise.all([
+    prisma.coupon.findMany({
+      where,
+      select: {
+        ...publicCouponSelect,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit,
+    }),
+    prisma.coupon.count({ where }),
+  ])
+
+  const stats = await unitInventoryStats(items.map((c) => c.id))
+
+  return {
+    items: items.map((c) => {
+      const inv = stats.get(c.id) ?? {
+        total: c.usageLimit ?? 0,
+        available: c.usageLimit ?? 0,
+        claimed: 0,
+        redeemed: 0,
+        expired: 0,
+        disabled: 0,
+      }
+      // If units not yet generated, surface usageLimit as planned total
+      const totalCoupons = inv.total > 0 ? inv.total : (c.usageLimit ?? 0)
+      return {
+        ...c,
+        inventory: {
+          total: totalCoupons,
+          available: inv.total > 0 ? inv.available : totalCoupons,
+          claimed: inv.claimed,
+          redeemed: inv.redeemed,
+          expired: inv.expired,
+          disabled: inv.disabled,
+        },
+      }
+    }),
+    page,
+    limit,
+    total,
+  }
+}
+
+export async function adminGetOffer(id: string) {
+  const coupon = await prisma.coupon.findUnique({
+    where: { id },
+    select: {
+      ...publicCouponSelect,
+      createdAt: true,
+      updatedAt: true,
+      createdBy: { select: { id: true, fullName: true, email: true } },
+    },
+  })
+  if (!coupon) throw new AppError('Coupon not found', 404, ErrorCodes.COUPON_NOT_FOUND)
+
+  const statsMap = await unitInventoryStats([id])
+  const inv = statsMap.get(id)!
+  const totalCoupons = inv.total > 0 ? inv.total : (coupon.usageLimit ?? 0)
+
+  const units = await prisma.couponUnit.findMany({
+    where: { couponId: id },
+    orderBy: { createdAt: 'asc' },
+    take: 200,
+    select: {
+      id: true,
+      code: true,
+      status: true,
+      claimedAt: true,
+      redeemedAt: true,
+      expiresAt: true,
+      createdAt: true,
+      qrToken: true,
+      claimedBy: {
+        select: { id: true, fullName: true, mobile: true, email: true },
+      },
+    },
+  })
+
+  return {
+    ...coupon,
+    inventory: {
+      total: totalCoupons,
+      available: inv.total > 0 ? inv.available : totalCoupons,
+      claimed: inv.claimed,
+      redeemed: inv.redeemed,
+      expired: inv.expired,
+      disabled: inv.disabled,
+    },
+    units: units.map((u) => ({
+      id: u.id,
+      code: u.code,
+      status: u.status,
+      claimedAt: u.claimedAt,
+      redeemedAt: u.redeemedAt,
+      expiresAt: u.expiresAt,
+      createdAt: u.createdAt,
+      // QR reference only — never expose full user PII in QR payloads
+      qrRef: u.qrToken.slice(0, 12) + '…',
+      user: u.claimedBy
+        ? {
+            id: u.claimedBy.id,
+            name: u.claimedBy.fullName,
+            mobile: u.claimedBy.mobile
+              ? `${u.claimedBy.mobile.slice(0, 2)}******${u.claimedBy.mobile.slice(-2)}`
+              : null,
+          }
+        : null,
+    })),
+  }
+}
+
+/** After membership buy — issue brochure packs (1 claim = 1 brochure) for finite quotas */
+export async function grantMembershipBrochurePacks(userId: string, planId: string) {
+  const plan = await prisma.membershipPlan.findUnique({
+    where: { id: planId },
+    include: {
+      planOutlets: {
+        include: {
+          outlet: {
+            select: {
+              id: true,
+              codePrefix: true,
+              businessName: true,
+              coupons: {
+                where: {
+                  status: 'ACTIVE',
+                  membershipRequired: true,
+                  isWelcomeCoupon: false,
+                },
+                select: {
+                  id: true,
+                  title: true,
+                  perUserLimit: true,
+                  validUntil: true,
+                  offerRules: true,
+                  outletId: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!plan) return { issued: 0 };
+
+  const { parseOfferRules } = await import('@/lib/offer-rules');
+  let issued = 0;
+
+  for (const po of plan.planOutlets) {
+    const outlet = po.outlet;
+    for (const coupon of outlet.coupons) {
+      const rules = parseOfferRules(coupon.offerRules);
+      const quota =
+        rules.perUserQuota != null
+          ? rules.perUserQuota
+          : coupon.perUserLimit;
+      if (quota == null || quota >= 900) continue;
+      const count = Math.min(Math.max(1, Number(quota)), 40);
+
+      const existing = await prisma.couponClaim.count({
+        where: {
+          userId,
+          couponId: coupon.id,
+          status: { in: ['ACTIVE', 'REDEEMED'] },
+        },
+      });
+      const toCreate = Math.max(0, count - existing);
+      if (toCreate === 0) continue;
+
+      for (let i = 0; i < toCreate; i++) {
+        try {
+          await claimCoupon(userId, coupon.id, { allowMultipleActive: true })
+          issued += 1
+        } catch {
+          break
+        }
+      }
+    }
+  }
+
+  return { issued };
+}
+
+/** Offers assigned to this outlet — codes + stats for partner dashboard */
+export async function listOutletOffers(outletId: string) {
+  const outlet = await prisma.outlet.findUnique({
+    where: { id: outletId },
+    select: { id: true, businessName: true, codePrefix: true },
+  })
+  if (!outlet) throw new AppError('Outlet not found', 404, ErrorCodes.NOT_FOUND)
+
+  const items = await prisma.coupon.findMany({
+    where: { outletId },
+    orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+    select: {
+      id: true,
+      title: true,
+      shortDescription: true,
+      description: true,
+      couponType: true,
+      discountValue: true,
+      couponCode: true,
+      status: true,
+      validFrom: true,
+      validUntil: true,
+      perUserLimit: true,
+      usageLimit: true,
+      membershipRequired: true,
+      offerRules: true,
+      termsConditions: true,
+      _count: {
+        select: {
+          claims: true,
+          redemptions: true,
+        },
+      },
+    },
+  })
+
+  const activeClaims = await prisma.couponClaim.groupBy({
+    by: ['couponId'],
+    where: {
+      status: 'ACTIVE',
+      expiresAt: { gt: new Date() },
+      coupon: { outletId },
+    },
+    _count: { _all: true },
+  })
+  const readyByCoupon = new Map(
+    activeClaims.map((r) => [r.couponId, r._count._all]),
+  )
+
+  return {
+    outlet,
+    items: items.map((c) => ({
+      id: c.id,
+      title: c.title,
+      shortDescription: c.shortDescription,
+      description: c.description,
+      couponType: c.couponType,
+      discountValue: c.discountValue,
+      couponCode: c.couponCode,
+      status: c.status,
+      validFrom: c.validFrom,
+      validUntil: c.validUntil,
+      perUserLimit: c.perUserLimit,
+      usageLimit: c.usageLimit,
+      membershipRequired: c.membershipRequired,
+      offerRules: c.offerRules,
+      termsConditions: c.termsConditions,
+      claimsTotal: c._count.claims,
+      redemptionsTotal: c._count.redemptions,
+      readyToRedeem: readyByCoupon.get(c.id) ?? 0,
+    })),
+  }
+}
+
+/** Active member claims at this outlet — staff can match code / scan QR */
+export async function listOutletReadyClaims(outletId: string, limit = 40) {
+  const { maskMobile } = await import('../utils/crypto')
+  const items = await prisma.couponClaim.findMany({
+    where: {
+      status: 'ACTIVE',
+      expiresAt: { gt: new Date() },
+      coupon: { outletId, status: 'ACTIVE' },
+    },
+    orderBy: { claimedAt: 'desc' },
+    take: Math.min(100, Math.max(1, limit)),
+    select: {
+      id: true,
+      uniqueCustomerCouponCode: true,
+      qrToken: true,
+      claimedAt: true,
+      expiresAt: true,
+      coupon: {
+        select: {
+          id: true,
+          title: true,
+          couponCode: true,
+          couponType: true,
+          discountValue: true,
+        },
+      },
+      user: { select: { fullName: true, mobile: true } },
+    },
+  })
+
+  return {
+    items: items.map((c) => ({
+      id: c.id,
+      uniqueCustomerCouponCode: c.uniqueCustomerCouponCode,
+      qrToken: c.qrToken,
+      claimedAt: c.claimedAt,
+      expiresAt: c.expiresAt,
+      coupon: c.coupon,
+      customer: {
+        fullName: c.user.fullName,
+        mobile: maskMobile(c.user.mobile),
+      },
+    })),
+  }
 }
 
 export function sanitizeClaim(claim: {

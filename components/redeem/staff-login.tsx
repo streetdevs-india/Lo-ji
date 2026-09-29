@@ -4,11 +4,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, Loader2, Lock, Mail } from 'lucide-react'
 import { Logo } from '@/components/redeem/chrome'
 import { api } from '@/lib/redeem'
-import {
-  FieldHint,
-  firstError,
-  requiredEmail,
-} from '@/lib/form-validation'
+import { FieldHint, firstError } from '@/lib/form-validation'
 import {
   clearOutletPending,
   getOutletPrefillEmail,
@@ -39,15 +35,21 @@ export function StaffLogin({
     if (kind !== 'outlet') return
     const prefill = getOutletPrefillEmail()
     if (prefill) setEmail(prefill)
-    else setEmail('outlet@redeem.app')
     setPendingNote(isOutletPendingMarked())
   }, [kind])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
+    const id = email.trim()
     const next = {
-      email: requiredEmail(email) ?? undefined,
+      email: !id
+        ? kind === 'outlet'
+          ? 'Enter Outlet ID or email'
+          : 'Email is required'
+        : kind === 'admin' && !id.includes('@')
+          ? 'Enter a valid email address'
+          : undefined,
       password: !password.trim()
         ? 'Password is required'
         : password.length < 8
@@ -65,14 +67,20 @@ export function StaffLogin({
     try {
       const path =
         kind === 'admin' ? '/admin/auth/login' : '/outlet/auth/login'
+      const body =
+        kind === 'outlet'
+          ? id.includes('@')
+            ? { email: id.toLowerCase(), password }
+            : { outletId: id, password }
+          : { email: id.trim(), password }
       await api(path, {
         method: 'POST',
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify(body),
       })
       const mePath = kind === 'admin' ? '/admin/auth/me' : '/outlet/auth/me'
       await api(mePath)
       if (kind === 'outlet') {
-        markOutletPartner(email.trim())
+        markOutletPartner(id.includes('@') ? id : undefined)
         clearOutletPending()
       }
       onSuccess()
@@ -80,14 +88,14 @@ export function StaffLogin({
       const msg =
         err instanceof Error
           ? err.message
-          : 'Login failed — check email/password or cookie settings'
+          : 'Login failed — check ID/email/password'
       if (
         kind === 'outlet' &&
         pendingNote &&
-        /invalid|credential|password|not found|unauthorized/i.test(msg)
+        /invalid|credential|password|not found|unauthorized|pending/i.test(msg)
       ) {
         setError(
-          'Login not ready yet — your outlet application is still pending admin approval. You can sign in here with this email once approved.',
+          'Login not ready yet — your outlet application is still pending admin approval.',
         )
       } else {
         setError(msg)
@@ -113,20 +121,20 @@ export function StaffLogin({
           <p className="mt-2 text-sm text-slate-400">
             {kind === 'admin'
               ? 'Sign in with your admin email and password.'
-              : 'Sign in to scan coupons and manage your outlet.'}
+              : 'Use your Outlet ID or email and the password from admin approval.'}
           </p>
 
           {kind === 'outlet' && pendingNote ? (
             <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-100">
-              Application received. Email is pre-filled — after admin approval,
-              use the same password you set on join to open your outlet dashboard.
+              Application received. After admin approval you will get Outlet ID
+              and temporary password by email.
             </p>
           ) : null}
 
           <form onSubmit={onSubmit} className="mt-7 space-y-4" noValidate>
             <label className="block">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Email
+                {kind === 'outlet' ? 'Outlet ID / Email' : 'Email'}
               </span>
               <div
                 className={`mt-2 flex items-center gap-2 rounded-xl border bg-white/5 px-3 focus-within:border-[var(--redeem-red)] ${
@@ -135,14 +143,16 @@ export function StaffLogin({
               >
                 <Mail className="size-4 text-slate-500" />
                 <input
-                  type="email"
+                  type="text"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value)
                     setFieldErrors((f) => ({ ...f, email: undefined }))
                   }}
                   className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600"
-                  placeholder="you@store.com"
+                  placeholder={
+                    kind === 'outlet' ? 'LJ-PDD001 or you@store.com' : 'admin@…'
+                  }
                   autoComplete="username"
                 />
               </div>
@@ -185,14 +195,17 @@ export function StaffLogin({
               className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold disabled:opacity-60"
             >
               {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-              Sign in <ArrowRight className="size-4" />
+              Login <ArrowRight className="size-4" />
             </button>
           </form>
 
           {kind === 'outlet' && (
             <p className="mt-5 text-center text-xs text-slate-500">
               New partner?{' '}
-              <a href="/join-outlet" className="font-bold text-[var(--redeem-red)]">
+              <a
+                href="/join-outlet"
+                className="font-bold text-[var(--redeem-red)]"
+              >
                 Join as outlet
               </a>
             </p>

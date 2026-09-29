@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react'
 import { api } from '@/lib/redeem'
+import { CouponsPanel } from '@/components/redeem/admin-coupons-panel'
+import { OutletRequestsPanel } from '@/components/redeem/outlet-requests-panel'
 import {
   firstError,
   positiveNumber,
@@ -180,27 +182,60 @@ type AdminDash = {
   activeMemberships?: number
 }
 
+type PendingApplicationItem = {
+  id: string
+  businessName?: string
+  ownerName?: string
+  email?: string | null
+  mobile?: string
+  address?: string | null
+  city?: string
+  state?: string | null
+  pincode?: string | null
+  description?: string | null
+  openingInfo?: unknown
+  images?: unknown
+  status?: string
+  createdAt?: string
+}
+
+function pendingFullAddress(app: PendingApplicationItem): string {
+  const parts = [app.address, app.city, app.state, app.pincode].filter(
+    (p) => p != null && String(p).trim() !== '',
+  )
+  return parts.length ? parts.join(', ') : '—'
+}
+
+function pendingJsonPretty(v: unknown): string {
+  if (v == null || v === '') return '—'
+  if (typeof v === 'string') {
+    try {
+      return JSON.stringify(JSON.parse(v), null, 2)
+    } catch {
+      return v
+    }
+  }
+  try {
+    return JSON.stringify(v, null, 2)
+  } catch {
+    return String(v)
+  }
+}
+
 function PendingApplicationsPanel({
   onAction,
 }: {
   onAction: () => void
 }) {
-  const [items, setItems] = useState<
-    {
-      id: string
-      businessName?: string
-      ownerName?: string
-      email?: string | null
-      mobile?: string
-      city?: string
-      status?: string
-      createdAt?: string
-    }[]
-  >([])
+  const [items, setItems] = useState<PendingApplicationItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [flash, setFlash] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [reviewId, setReviewId] = useState<string | null>(null)
+  const [rejectReason, setRejectReason] = useState('Not a fit for Lo-ji partners')
+
+  const reviewApp = reviewId ? items.find((a) => a.id === reviewId) : undefined
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -223,23 +258,35 @@ function PendingApplicationsPanel({
     setError(null)
     try {
       const res = await api<{
+        outletId?: string
         login?: {
+          outletId?: string
           email?: string
           temporaryPassword?: string | null
           note?: string
         }
       }>(`/admin/outlet-applications/${id}/approve`, { method: 'POST' })
       const login = res.data?.login
-      if (login?.email) {
+      if (login?.email || login?.outletId) {
+        const creds = [
+          login.outletId || res.data?.outletId
+            ? `ID ${login.outletId || res.data?.outletId}`
+            : null,
+          login.email,
+          login.temporaryPassword,
+        ]
+          .filter(Boolean)
+          .join(' / ')
         setFlash(
-          login.temporaryPassword
-            ? `Approved. Login: ${login.email} / ${login.temporaryPassword}`
-            : `Approved. Login email: ${login.email} (password from join form)`,
+          login.note
+            ? `Approved · ${creds}. ${login.note}`
+            : `Approved · Login: ${creds}`,
         )
       } else {
         setFlash('Outlet application approved.')
       }
       window.setTimeout(() => setFlash(''), 12000)
+      setReviewId((cur) => (cur === id ? null : cur))
       await load()
       onAction()
     } catch (e) {
@@ -252,13 +299,15 @@ function PendingApplicationsPanel({
   const reject = async (id: string) => {
     setBusyId(id)
     setError(null)
+    const reason = rejectReason.trim() || 'Not a fit for Lo-ji partners'
     try {
       await api(`/admin/outlet-applications/${id}/reject`, {
         method: 'POST',
-        body: JSON.stringify({ rejectionReason: 'Not a fit' }),
+        body: JSON.stringify({ rejectionReason: reason }),
       })
       setFlash('Application rejected.')
       window.setTimeout(() => setFlash(''), 3500)
+      setReviewId((cur) => (cur === id ? null : cur))
       await load()
       onAction()
     } catch (e) {
@@ -280,6 +329,105 @@ function PendingApplicationsPanel({
       {error ? (
         <div className="mb-4">
           <ErrorBlock message={error} />
+        </div>
+      ) : null}
+      {reviewApp ? (
+        <div className="mb-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
+                Application review
+              </p>
+              <h3 className="mt-1 font-display text-xl font-black text-slate-950">
+                {reviewApp.businessName ?? 'Outlet application'}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReviewId(null)}
+              className="rounded-full bg-slate-100 p-2 text-slate-600"
+              aria-label="Close review"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="space-y-4 p-5">
+            <div className="grid gap-3 rounded-2xl border border-slate-200 bg-[#fafafb] p-4 sm:grid-cols-2">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Business
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-950">
+                  {reviewApp.businessName ?? '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Owner
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-950">
+                  {reviewApp.ownerName ?? '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Email
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-950">
+                  {reviewApp.email || '—'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Mobile
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-950">
+                  {reviewApp.mobile || '—'}
+                </p>
+              </div>
+              <div className="sm:col-span-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Full address
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-950">
+                  {pendingFullAddress(reviewApp)}
+                </p>
+              </div>
+            </div>
+            <section className="rounded-2xl border border-slate-200 p-4">
+              <h4 className="font-black text-slate-950">Description</h4>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">
+                {reviewApp.description?.trim() ? reviewApp.description : '—'}
+              </p>
+            </section>
+            <section className="rounded-2xl border border-slate-200 p-4">
+              <h4 className="font-black text-slate-950">Opening info</h4>
+              <pre className="mt-2 max-h-48 overflow-auto rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
+                {pendingJsonPretty(reviewApp.openingInfo)}
+              </pre>
+            </section>
+            <section className="rounded-2xl border border-slate-200 p-4">
+              <h4 className="font-black text-slate-950">Images</h4>
+              <pre className="mt-2 max-h-32 overflow-auto rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
+                {pendingJsonPretty(reviewApp.images)}
+              </pre>
+            </section>
+            <div className="rounded-2xl border border-slate-200 p-4">
+              <label
+                htmlFor="pending-reject-reason"
+                className="text-[10px] font-bold uppercase tracking-wider text-slate-400"
+              >
+                Rejection reason (used when you click Reject)
+              </label>
+              <textarea
+                id="pending-reject-reason"
+                rows={2}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[var(--redeem-red)]"
+              />
+            </div>
+          </div>
         </div>
       ) : null}
       <DataTableSection
@@ -304,6 +452,18 @@ function PendingApplicationsPanel({
           app.city ?? '—',
           app.createdAt ? new Date(app.createdAt).toLocaleDateString('en-IN') : '—',
           <span key={app.id} className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busyId === app.id}
+              onClick={() => setReviewId(app.id)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-bold disabled:opacity-50 ${
+                reviewId === app.id
+                  ? 'border-[var(--redeem-red)] bg-red-50 text-[var(--redeem-red)]'
+                  : ''
+              }`}
+            >
+              Review
+            </button>
             <button
               type="button"
               disabled={busyId === app.id}
@@ -1473,494 +1633,6 @@ function OutletsPanel() {
   )
 }
 
-type CouponRow = {
-  id: string
-  title?: string
-  couponCode?: string | null
-  couponType?: string
-  discountValue?: number | string
-  membershipRequired?: boolean
-  isWelcomeCoupon?: boolean
-  status?: string
-  shortDescription?: string | null
-  validFrom?: string
-  validUntil?: string
-}
-
-type CouponForm = {
-  title: string
-  shortDescription: string
-  couponType: 'PERCENTAGE' | 'FIXED_AMOUNT' | 'SPECIAL_OFFER'
-  discountValue: string
-  membershipRequired: boolean
-  isWelcomeCoupon: boolean
-  status: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'EXPIRED' | 'DISABLED'
-  validFrom: string
-  validUntil: string
-}
-
-const EMPTY_COUPON_FORM: CouponForm = {
-  title: '',
-  shortDescription: '',
-  couponType: 'PERCENTAGE',
-  discountValue: '',
-  membershipRequired: false,
-  isWelcomeCoupon: false,
-  status: 'ACTIVE',
-  validFrom: isoToDateInput(new Date().toISOString()),
-  validUntil: isoToDateInput(
-    new Date(Date.now() + 365 * 86400000).toISOString(),
-  ),
-}
-
-function welcomeCouponDefaults(): CouponForm {
-  const today = new Date()
-  const nextYear = new Date(today)
-  nextYear.setFullYear(nextYear.getFullYear() + 1)
-  return {
-    title: 'Free welcome 20% OFF',
-    shortDescription: 'Free signup welcome coupon',
-    couponType: 'PERCENTAGE',
-    discountValue: '20',
-    membershipRequired: false,
-    isWelcomeCoupon: true,
-    status: 'ACTIVE',
-    validFrom: isoToDateInput(today.toISOString()),
-    validUntil: isoToDateInput(nextYear.toISOString()),
-  }
-}
-
-function couponToForm(c: CouponRow): CouponForm {
-  return {
-    title: c.title ?? '',
-    shortDescription: c.shortDescription ?? '',
-    couponType: (c.couponType as CouponForm['couponType']) || 'PERCENTAGE',
-    discountValue: c.discountValue != null ? String(c.discountValue) : '',
-    membershipRequired: Boolean(c.membershipRequired),
-    isWelcomeCoupon: Boolean(c.isWelcomeCoupon),
-    status: (c.status as CouponForm['status']) || 'ACTIVE',
-    validFrom: isoToDateInput(c.validFrom),
-    validUntil: isoToDateInput(c.validUntil),
-  }
-}
-
-function CouponsPanel() {
-  const [items, setItems] = useState<CouponRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [modal, setModal] = useState<'create' | 'edit' | null>(null)
-  const [editing, setEditing] = useState<CouponRow | null>(null)
-  const [form, setForm] = useState<CouponForm>(EMPTY_COUPON_FORM)
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState('')
-  const [flash, setFlash] = useState('')
-  const [linkWelcomeOnCreate, setLinkWelcomeOnCreate] = useState(false)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      setItems(await fetchItems<CouponRow>('/admin/coupons?status=ACTIVE&limit=50'))
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load coupons')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  function openCreate(prefill?: CouponForm, linkWelcome = false) {
-    setEditing(null)
-    setForm(prefill ?? EMPTY_COUPON_FORM)
-    setLinkWelcomeOnCreate(linkWelcome)
-    setFormError('')
-    setModal('create')
-  }
-
-  function openEdit(c: CouponRow) {
-    setEditing(c)
-    setForm(couponToForm(c))
-    setLinkWelcomeOnCreate(false)
-    setFormError('')
-    setModal('edit')
-  }
-
-  function closeModal() {
-    if (saving) return
-    setModal(null)
-    setEditing(null)
-    setFormError('')
-    setLinkWelcomeOnCreate(false)
-  }
-
-  async function onSave(e: FormEvent) {
-    e.preventDefault()
-    setFormError('')
-    const titleErr = requiredName(form.title, 'Title')
-    const discountErr = positiveNumber(form.discountValue, 'Discount value', {
-      min: 0,
-    })
-    const datesErr =
-      !form.validFrom || !form.validUntil
-        ? 'Valid from and until dates are required.'
-        : null
-    const top = firstError(titleErr, discountErr, datesErr)
-    if (top) {
-      setFormError(top)
-      return
-    }
-    const title = form.title.trim()
-    const discountValue = Number(form.discountValue)
-
-    const payload = {
-      title,
-      shortDescription: form.shortDescription.trim() || undefined,
-      couponType: form.couponType,
-      discountValue,
-      membershipRequired: form.membershipRequired,
-      isWelcomeCoupon: form.isWelcomeCoupon,
-      status: form.status,
-      validFrom: dateInputToIso(form.validFrom),
-      validUntil: dateInputToIso(form.validUntil, true),
-    }
-
-    setSaving(true)
-    try {
-      if (modal === 'create') {
-        const res = await api<CouponRow>('/admin/coupons', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        })
-        if (linkWelcomeOnCreate && res.data?.id) {
-          try {
-            await api('/admin/settings', {
-              method: 'PATCH',
-              body: JSON.stringify({ welcome_coupon_id: res.data.id }),
-            })
-          } catch {
-            /* optional link */
-          }
-        }
-        setFlash('Coupon created in database.')
-      } else if (editing) {
-        await api(`/admin/coupons/${editing.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        })
-        setFlash('Coupon updated in database.')
-      }
-      setModal(null)
-      setEditing(null)
-      await load()
-      window.setTimeout(() => setFlash(''), 3500)
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Save failed')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function disable(id: string) {
-    if (!window.confirm('Disable this coupon?')) return
-    setBusyId(id)
-    try {
-      await api(`/admin/coupons/${id}`, { method: 'DELETE' })
-      setFlash('Coupon disabled.')
-      await load()
-      window.setTimeout(() => setFlash(''), 3500)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Disable failed')
-    } finally {
-      setBusyId(null)
-    }
-  }
-
-  if (loading) return <LoadingBlock />
-  if (error && items.length === 0) return <ErrorBlock message={error} />
-
-  return (
-    <>
-      <FlashBanner message={flash} />
-      {error && items.length > 0 ? (
-        <div className="mb-4">
-          <ErrorBlock message={error} />
-        </div>
-      ) : null}
-      <DataTableSection
-        title="Coupons"
-        columns={[
-          'Title',
-          'Code',
-          'Discount',
-          'Membership?',
-          'Welcome/Free?',
-          'Status',
-          'Actions',
-        ]}
-        empty="No coupons found."
-        actions={
-          <span className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => openCreate(welcomeCouponDefaults(), true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-3.5 text-xs font-bold text-white"
-            >
-              <Plus className="size-3.5" />
-              Create free coupon
-            </button>
-            <button
-              type="button"
-              onClick={() => openCreate()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-xs font-bold text-slate-700"
-            >
-              <Plus className="size-3.5" />
-              Create coupon
-            </button>
-          </span>
-        }
-        rows={items.map((c) => [
-          c.title ?? '—',
-          c.couponCode ?? '—',
-          fmtCouponDiscount(c),
-          c.membershipRequired ? 'Yes' : 'No',
-          c.isWelcomeCoupon ? 'Yes' : 'No',
-          <span
-            key={`${c.id}-status`}
-            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-              c.status === 'ACTIVE'
-                ? 'bg-emerald-50 text-emerald-700'
-                : c.status === 'DISABLED'
-                  ? 'bg-slate-100 text-slate-500'
-                  : 'bg-amber-50 text-amber-700'
-            }`}
-          >
-            {c.status ?? '—'}
-          </span>,
-          <span key={`${c.id}-actions`} className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => openEdit(c)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <Pencil className="size-3" />
-              Edit
-            </button>
-            <button
-              type="button"
-              disabled={busyId === c.id || c.status === 'DISABLED'}
-              onClick={() => disable(c.id)}
-              className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-40"
-            >
-              {busyId === c.id ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Trash2 className="size-3" />
-              )}
-              Disable
-            </button>
-          </span>,
-        ])}
-      />
-
-      {modal && (
-        <div
-          className="fixed inset-0 z-[100] grid place-items-center bg-black/60 px-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeModal()
-          }}
-        >
-          <form
-            onSubmit={onSave}
-            className="no-scrollbar max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)]">
-                  Coupons
-                </p>
-                <h3 className="mt-1 font-display text-2xl font-black text-slate-950">
-                  {modal === 'create' ? 'Create coupon' : 'Edit coupon'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-full bg-slate-100 p-2 text-slate-600"
-                aria-label="Close"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="block sm:col-span-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Title
-                </span>
-                <input
-                  required
-                  value={form.title}
-                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                  className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-3 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)]"
-                />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Short description
-                </span>
-                <input
-                  value={form.shortDescription}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, shortDescription: e.target.value }))
-                  }
-                  className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-3 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)]"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Coupon type
-                </span>
-                <select
-                  value={form.couponType}
-                  onChange={(e) =>
-                    setForm((f) => ({
-                      ...f,
-                      couponType: e.target.value as CouponForm['couponType'],
-                    }))
-                  }
-                  className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-3 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)]"
-                >
-                  <option value="PERCENTAGE">Percentage</option>
-                  <option value="FIXED_AMOUNT">Fixed amount</option>
-                  <option value="SPECIAL_OFFER">Special offer</option>
-                </select>
-              </label>
-              <label className="block">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Discount value
-                </span>
-                <input
-                  required
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={form.discountValue}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, discountValue: e.target.value }))
-                  }
-                  className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-3 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)]"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Status
-                </span>
-                <select
-                  value={form.status}
-                  onChange={(e) =>
-                    setForm((f) => ({
-                      ...f,
-                      status: e.target.value as CouponForm['status'],
-                    }))
-                  }
-                  className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-3 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)]"
-                >
-                  <option value="ACTIVE">Active</option>
-                  <option value="DRAFT">Draft</option>
-                  <option value="PAUSED">Paused</option>
-                  <option value="EXPIRED">Expired</option>
-                  <option value="DISABLED">Disabled</option>
-                </select>
-              </label>
-              <label className="block">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Valid from
-                </span>
-                <input
-                  required
-                  type="date"
-                  value={form.validFrom}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, validFrom: e.target.value }))
-                  }
-                  className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-3 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)]"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Valid until
-                </span>
-                <input
-                  required
-                  type="date"
-                  value={form.validUntil}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, validUntil: e.target.value }))
-                  }
-                  className="mt-2 h-11 w-full rounded-xl border border-slate-200 bg-[#fafafb] px-3 text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)]"
-                />
-              </label>
-              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 sm:col-span-2">
-                <input
-                  type="checkbox"
-                  checked={form.membershipRequired}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, membershipRequired: e.target.checked }))
-                  }
-                  className="size-4 rounded border-slate-300"
-                />
-                Membership required
-              </label>
-              <label className="flex items-center gap-2 text-sm font-medium text-slate-700 sm:col-span-2">
-                <input
-                  type="checkbox"
-                  checked={form.isWelcomeCoupon}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, isWelcomeCoupon: e.target.checked }))
-                  }
-                  className="size-4 rounded border-slate-300"
-                />
-                Free welcome coupon
-              </label>
-            </div>
-
-            {formError ? (
-              <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
-                {formError}
-              </p>
-            ) : null}
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={saving}
-                className="h-11 rounded-xl border border-slate-200 px-4 text-sm font-bold text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white disabled:opacity-60"
-              >
-                {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-                {modal === 'create' ? 'Create coupon' : 'Save changes'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </>
-  )
-}
-
 type SettingsForm = {
   brand_name: string
   support_email: string
@@ -2262,7 +1934,14 @@ export function AdminWorkspace({ active }: { active: string }) {
 
   if (active === 'Users') return <UsersPanel />
 
-  if (active === 'Outlets') return <OutletsPanel />
+  if (active === 'Outlets') {
+    return (
+      <div className="space-y-10">
+        <OutletRequestsPanel />
+        <OutletsPanel />
+      </div>
+    )
+  }
 
   if (active === 'Coupons') return <CouponsPanel />
 

@@ -3,12 +3,19 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import {
   Check,
+  Copy,
   Loader2,
   QrCode,
   Ticket,
   X,
 } from 'lucide-react'
-import { api } from '@/lib/redeem'
+import QRCode from 'react-qr-code'
+import { api, BRAND } from '@/lib/redeem'
+import {
+  buildOutletOfferQrPayload,
+  buildRedeemQrPayload,
+} from '@/lib/offer-rules'
+import { CouponScanner } from '@/components/redeem/coupon-scanner'
 import {
   firstError,
   couponCode,
@@ -31,6 +38,37 @@ type OutletRedemption = {
   user?: { fullName?: string | null }
 }
 
+type OutletOffer = {
+  id: string
+  title: string
+  shortDescription?: string | null
+  couponType: string
+  discountValue?: number | null
+  couponCode: string
+  status: string
+  validUntil?: string
+  membershipRequired?: boolean
+  claimsTotal?: number
+  redemptionsTotal?: number
+  readyToRedeem?: number
+  offerRules?: unknown
+}
+
+type ReadyClaim = {
+  id: string
+  uniqueCustomerCouponCode: string
+  qrToken: string
+  claimedAt: string
+  expiresAt: string
+  coupon?: {
+    title?: string
+    couponCode?: string
+    couponType?: string
+    discountValue?: number | null
+  }
+  customer?: { fullName?: string | null; mobile?: string }
+}
+
 type ValidateResult = {
   validationStatus: string
   message: string
@@ -38,18 +76,32 @@ type ValidateResult = {
     couponClaimId: string
     coupon?: {
       title?: string
-      discountValue?: number
+      shortDescription?: string | null
+      discountValue?: number | string
       couponType?: string
       termsConditions?: string | null
       validUntil?: string
       status?: string
+      isWelcomeCoupon?: boolean
+      benefit?: string
+      ruleSummary?: string[]
+      offerRules?: unknown
+      redemptionRules?: string | null
+      notes?: string | null
     }
     customer?: { fullName?: string | null; mobile?: string }
     uniqueCustomerCouponCode?: string
-    discount?: number
+    discount?: number | string
     expiry?: string
+    claimedAt?: string
     status?: string
-    outlet?: { businessName?: string | null }
+    outlet?: {
+      businessName?: string | null
+      expectedOutletId?: string | null
+      codePrefix?: string | null
+      id?: string | null
+    }
+    scanningOutletId?: string
   }
 }
 
@@ -168,22 +220,33 @@ function RedemptionsTable({
   )
 }
 
-/** Inline redeem panel — Scan QR token OR enter customer code → validate → redeem (DB) */
+/** Inline redeem panel — camera scan OR paste QR OR enter customer code */
 function RedeemPanel({
   mode,
   onModeChange,
   onRedeemed,
+  prefillCode = '',
 }: {
   mode: 'scan' | 'code'
   onModeChange: (m: 'scan' | 'code') => void
   onRedeemed?: () => void
+  prefillCode?: string
 }) {
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(prefillCode)
   const [qrToken, setQrToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [cameraError, setCameraError] = useState<string | null>(null)
+  const [scannerKey, setScannerKey] = useState(0)
   const [validation, setValidation] = useState<ValidateResult | null>(null)
   const [redeemed, setRedeemed] = useState(false)
+
+  useEffect(() => {
+    if (prefillCode) {
+      setCode(prefillCode)
+      onModeChange('code')
+    }
+  }, [prefillCode, onModeChange])
 
   const resetFlow = () => {
     setValidation(null)
@@ -191,35 +254,15 @@ function RedeemPanel({
     setRedeemed(false)
   }
 
-  const validate = async () => {
+  const runValidate = async (body: {
+    qrToken?: string
+    couponCode?: string
+  }) => {
     setBusy(true)
     setError(null)
     setValidation(null)
     setRedeemed(false)
     try {
-      if (mode === 'code') {
-        const codeErr = couponCode(code)
-        if (codeErr) {
-          setError(codeErr)
-          return
-        }
-      } else if (!qrToken.trim() && !code.trim()) {
-        setError('Paste QR token or coupon code')
-        return
-      } else if (code.trim() && !qrToken.trim()) {
-        const codeErr = couponCode(code)
-        if (codeErr) {
-          setError(codeErr)
-          return
-        }
-      }
-
-      const body =
-        mode === 'code'
-          ? { couponCode: code.trim() }
-          : qrToken.trim()
-            ? { qrToken: qrToken.trim() }
-            : { couponCode: code.trim() }
       const res = await api<ValidateResult>('/outlet/coupons/validate', {
         method: 'POST',
         body: JSON.stringify(body),
@@ -230,6 +273,38 @@ function RedeemPanel({
     } finally {
       setBusy(false)
     }
+  }
+
+  const validate = async () => {
+    if (mode === 'code') {
+      const codeErr = couponCode(code)
+      if (codeErr) {
+        setError(codeErr)
+        return
+      }
+      await runValidate({ couponCode: code.trim() })
+      return
+    }
+    if (qrToken.trim()) {
+      await runValidate({ qrToken: qrToken.trim() })
+      return
+    }
+    if (code.trim()) {
+      const codeErr = couponCode(code)
+      if (codeErr) {
+        setError(codeErr)
+        return
+      }
+      await runValidate({ couponCode: code.trim() })
+      return
+    }
+    setError('Scan QR, paste token, or enter coupon code')
+  }
+
+  const onCameraScan = (text: string) => {
+    setQrToken(text)
+    setCameraError(null)
+    void runValidate({ qrToken: text })
   }
 
   const redeem = async () => {
@@ -252,6 +327,7 @@ function RedeemPanel({
   }
 
   const valid = validation?.validationStatus === 'VALID'
+  const rules = validation?.data?.coupon?.ruleSummary ?? []
 
   return (
     <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
@@ -261,6 +337,7 @@ function RedeemPanel({
           onClick={() => {
             onModeChange('scan')
             resetFlow()
+            setScannerKey((k) => k + 1)
           }}
           className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold transition ${
             mode === 'scan'
@@ -314,6 +391,7 @@ function RedeemPanel({
               setCode('')
               setQrToken('')
               resetFlow()
+              setScannerKey((k) => k + 1)
             }}
             className="mt-4 inline-flex h-11 items-center rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white"
           >
@@ -333,21 +411,32 @@ function RedeemPanel({
               className="mt-6 h-14 w-full rounded-xl border border-slate-200 bg-white px-4 font-mono text-lg font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
             />
           )}
-          {mode === 'scan' && (
+          {mode === 'scan' && !validation && (
             <>
-              <div className="mt-6 grid place-items-center rounded-2xl bg-[#090c0f] p-8 text-white">
-                <QrCode className="size-16 opacity-80" />
-                <p className="mt-3 text-sm text-slate-400">
-                  Paste QR token from customer phone
-                </p>
+              <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-[#090c0f]">
+                <CouponScanner
+                  key={scannerKey}
+                  onScan={onCameraScan}
+                  onError={(msg) => setCameraError(msg)}
+                />
               </div>
+              {cameraError ? (
+                <p className="mt-2 text-xs text-amber-700">
+                  Camera: {cameraError}. Paste token below as fallback.
+                </p>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500">
+                  Point camera at customer&apos;s Show QR. HTTPS required on
+                  phone.
+                </p>
+              )}
               <input
                 value={qrToken}
                 onChange={(e) => {
                   setQrToken(e.target.value.trim())
                   resetFlow()
                 }}
-                placeholder="QR token"
+                placeholder="Or paste QR token / JSON"
                 className="mt-4 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 font-mono text-sm text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
               />
               <input
@@ -361,6 +450,18 @@ function RedeemPanel({
               />
             </>
           )}
+          {mode === 'scan' && validation ? (
+            <button
+              type="button"
+              className="mt-4 text-xs font-bold text-slate-500 underline"
+              onClick={() => {
+                resetFlow()
+                setScannerKey((k) => k + 1)
+              }}
+            >
+              Scan again
+            </button>
+          ) : null}
 
           {validation && (
             <div
@@ -374,25 +475,65 @@ function RedeemPanel({
                 {validation.validationStatus}
               </p>
               <p className="mt-1 font-medium">{validation.message}</p>
+              {!valid &&
+              validation.validationStatus === 'NOT_AVAILABLE_AT_THIS_OUTLET' &&
+              validation.data?.outlet ? (
+                <p className="mt-2 text-xs leading-5 text-red-600/90">
+                  Redeem only at{' '}
+                  <span className="font-bold">
+                    {validation.data.outlet.businessName ?? 'the offer outlet'}
+                  </span>
+                  {validation.data.outlet.codePrefix
+                    ? ` — login with Outlet ID ${validation.data.outlet.codePrefix}`
+                    : ''}
+                  . Wrong outlet session cannot redeem this code.
+                </p>
+              ) : null}
               {valid && validation.data && (
                 <div className="mt-4 space-y-2.5 rounded-xl border border-emerald-200/70 bg-white/70 p-4 text-slate-800">
                   <p className="font-display text-lg font-black text-slate-950">
                     {validation.data.coupon?.title ?? 'Coupon'}
+                    {validation.data.coupon?.isWelcomeCoupon ? (
+                      <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                        Free welcome
+                      </span>
+                    ) : null}
                   </p>
+                  {validation.data.coupon?.benefit ? (
+                    <p className="text-base font-bold text-[var(--redeem-red)]">
+                      {validation.data.coupon.benefit}
+                    </p>
+                  ) : null}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Customer coupon code
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-black tracking-wide text-slate-950">
+                      {validation.data.uniqueCustomerCouponCode ?? '—'}
+                    </p>
+                  </div>
                   <dl className="grid gap-2 text-sm sm:grid-cols-2">
                     <div>
                       <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Discount
+                        Type / benefit
                       </dt>
                       <dd className="mt-0.5 font-bold text-[var(--redeem-red)]">
-                        {validation.data.coupon?.discountValue != null
-                          ? `₹${validation.data.coupon.discountValue}`
-                          : validation.data.discount != null
-                            ? `₹${validation.data.discount}`
-                            : '—'}
-                        {validation.data.coupon?.couponType
-                          ? ` · ${validation.data.coupon.couponType}`
-                          : ''}
+                        {validation.data.coupon?.couponType ?? '—'}
+                        {validation.data.coupon?.benefit
+                          ? ` · ${validation.data.coupon.benefit}`
+                          : validation.data.coupon?.discountValue != null
+                            ? validation.data.coupon.couponType === 'PERCENTAGE'
+                              ? ` · ${validation.data.coupon.discountValue}%`
+                              : ` · ₹${validation.data.coupon.discountValue}`
+                            : ''}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Offer outlet
+                      </dt>
+                      <dd className="mt-0.5 font-semibold">
+                        {validation.data.outlet?.businessName ?? 'Any / welcome'}
                       </dd>
                     </div>
                     <div>
@@ -408,13 +549,13 @@ function RedeemPanel({
                     </div>
                     <div>
                       <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Code
+                        Claim status
                       </dt>
-                      <dd className="mt-0.5 font-mono text-xs font-bold">
-                        {validation.data.uniqueCustomerCouponCode ?? '—'}
+                      <dd className="mt-0.5 font-semibold">
+                        {validation.data.status ?? '—'}
                       </dd>
                     </div>
-                    <div>
+                    <div className="sm:col-span-2">
                       <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         Valid until
                       </dt>
@@ -431,6 +572,19 @@ function RedeemPanel({
                       </dd>
                     </div>
                   </dl>
+                  {rules.length > 0 ? (
+                    <ul className="space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
+                      {rules.map((r) => (
+                        <li key={r}>• {r}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {validation.data.coupon?.redemptionRules ? (
+                    <p className="border-t border-slate-100 pt-2 text-xs leading-5 text-slate-600">
+                      <span className="font-bold">Redemption: </span>
+                      {validation.data.coupon.redemptionRules}
+                    </p>
+                  ) : null}
                   {validation.data.coupon?.termsConditions ? (
                     <p className="border-t border-slate-100 pt-2 text-xs leading-5 text-slate-500">
                       {validation.data.coupon.termsConditions}
@@ -840,6 +994,288 @@ function ProfilePanel() {
   )
 }
 
+function CopyCode({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(code)
+          setCopied(true)
+          window.setTimeout(() => setCopied(false), 1400)
+        } catch {
+          /* ignore */
+        }
+      }}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-[var(--redeem-red)] hover:text-[var(--redeem-red)]"
+    >
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  )
+}
+
+function OffersPanel({
+  onRedeemCode,
+}: {
+  onRedeemCode?: (code: string) => void
+}) {
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [outletName, setOutletName] = useState('')
+  const [outletId, setOutletId] = useState('')
+  const [offers, setOffers] = useState<OutletOffer[]>([])
+  const [ready, setReady] = useState<ReadyClaim[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const [offersRes, claimsRes] = await Promise.all([
+          api<{
+            outlet?: { id?: string; businessName?: string }
+            items?: OutletOffer[]
+          }>('/outlet/coupons'),
+          api<{ items?: ReadyClaim[] }>('/outlet/claims/ready?limit=30'),
+        ])
+        if (cancelled) return
+        const list = offersRes.data?.items ?? []
+        setOffers(list)
+        setOutletName(offersRes.data?.outlet?.businessName ?? '')
+        setOutletId(offersRes.data?.outlet?.id ?? '')
+        setReady(claimsRes.data?.items ?? [])
+        setSelectedId((cur) => cur ?? list.find((o) => o.status === 'ACTIVE')?.id ?? list[0]?.id ?? null)
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : 'Could not load offers')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (loading) return <LoadingBlock />
+  if (error) return <ErrorBlock message={error} />
+
+  const selected = offers.find((o) => o.id === selectedId) ?? null
+  const offerQr =
+    selected && outletId
+      ? buildOutletOfferQrPayload({
+          couponCode: selected.couponCode,
+          title: selected.title,
+          outletId,
+          outletName,
+          couponType: selected.couponType,
+        })
+      : ''
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <p className="text-sm text-slate-500">Your Lo-ji offers</p>
+        <h2 className="mt-1 font-display text-3xl font-black tracking-tight">
+          Coupons &amp; QR codes
+        </h2>
+        <p className="mt-2 max-w-2xl text-sm text-slate-500">
+          Admin generates coupons. Members claim → unka QR / code yahan Redeem
+          pe scan / enter karo. Neeche sirf reference list hai.
+        </p>
+      </div>
+
+      {offers.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center">
+          <Ticket className="mx-auto size-8 text-slate-300" />
+          <p className="mt-3 font-bold text-slate-800">No offers yet</p>
+          <p className="mt-1 text-sm text-slate-500">
+            When admin links coupons to your outlet, codes and QR will appear
+            here.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
+          <div className="space-y-3">
+            {offers.map((o) => {
+              const active = o.id === selectedId
+              return (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setSelectedId(o.id)}
+                  className={`w-full rounded-2xl border p-4 text-left transition ${
+                    active
+                      ? 'border-[var(--redeem-red)] bg-red-50/60 shadow-sm'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-950">{o.title}</p>
+                      <p className="mt-1 font-mono text-sm font-black tracking-wide text-[var(--redeem-red)]">
+                        {o.couponCode}
+                      </p>
+                    </div>
+                    <Badge tone={o.status === 'ACTIVE' ? 'green' : 'gray'}>
+                      {o.status}
+                    </Badge>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">
+                    {o.couponType}
+                    {o.readyToRedeem
+                      ? ` · ${o.readyToRedeem} ready`
+                      : ''}
+                    {o.redemptionsTotal != null
+                      ? ` · ${o.redemptionsTotal} redeemed`
+                      : ''}
+                  </p>
+                </button>
+              )
+            })}
+          </div>
+
+          {selected ? (
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--redeem-red)]">
+                Offer pass
+              </p>
+              <h3 className="mt-2 font-display text-2xl font-black text-slate-950">
+                {selected.title}
+              </h3>
+              {selected.shortDescription ? (
+                <p className="mt-1 text-sm text-slate-500">
+                  {selected.shortDescription}
+                </p>
+              ) : null}
+
+              <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_auto] sm:items-center">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    Coupon code
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <p className="font-mono text-2xl font-black tracking-wide text-slate-950 sm:text-3xl">
+                      {selected.couponCode}
+                    </p>
+                    <CopyCode code={selected.couponCode} />
+                  </div>
+                  <p className="mt-4 text-xs leading-5 text-slate-500">
+                    Poster QR identifies this offer at your counter. For
+                    redemption, ask the member for their personal QR / code
+                    (from membership claim).
+                  </p>
+                </div>
+                <div className="mx-auto rounded-2xl border border-slate-100 bg-[#fafafb] p-4">
+                  <QRCode
+                    value={offerQr}
+                    size={148}
+                    bgColor="#fafafb"
+                    fgColor={BRAND.ink}
+                    style={{ width: 148, height: 148, display: 'block' }}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap gap-2 text-xs text-slate-500">
+                <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold">
+                  {selected.couponType}
+                </span>
+                {selected.membershipRequired ? (
+                  <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold">
+                    Members only
+                  </span>
+                ) : null}
+                {selected.validUntil ? (
+                  <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold">
+                    Until {formatTime(selected.validUntil)}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
+        <div className="border-b px-5 py-4">
+          <h3 className="font-black">Ready member codes</h3>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Active claims for your outlet — tap to open Redeem with this code.
+          </p>
+        </div>
+        {ready.length === 0 ? (
+          <p className="p-8 text-center text-sm text-slate-500">
+            No active member claims waiting yet.
+          </p>
+        ) : (
+          <ul className="divide-y">
+            {ready.map((c) => {
+              const qrValue = buildRedeemQrPayload({
+                qrToken: c.qrToken,
+                code: c.uniqueCustomerCouponCode,
+                couponTitle: c.coupon?.title ?? 'Offer',
+                couponType: c.coupon?.couponType,
+                outletId,
+                outletName,
+                expiresAt: c.expiresAt,
+              })
+              return (
+                <li
+                  key={c.id}
+                  className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-950">
+                      {c.coupon?.title ?? 'Offer'}
+                    </p>
+                    <p className="mt-1 font-mono text-sm font-black text-[var(--redeem-red)]">
+                      {c.uniqueCustomerCouponCode}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {c.customer?.fullName ?? 'Member'} ·{' '}
+                      {c.customer?.mobile ?? '—'} · claimed{' '}
+                      {formatTime(c.claimedAt)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="rounded-xl border border-slate-100 bg-[#fafafb] p-2">
+                      <QRCode
+                        value={qrValue}
+                        size={72}
+                        bgColor="#fafafb"
+                        fgColor={BRAND.ink}
+                        style={{ width: 72, height: 72, display: 'block' }}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <CopyCode code={c.uniqueCustomerCouponCode} />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRedeemCode?.(c.uniqueCustomerCouponCode)
+                        }
+                        className="inline-flex h-9 items-center justify-center rounded-lg bg-[var(--redeem-red)] px-3 text-xs font-bold text-white"
+                      >
+                        Redeem
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}
+
 export function OutletWorkspace({
   active,
   onNavigate,
@@ -848,6 +1284,7 @@ export function OutletWorkspace({
   onNavigate?: (tab: string) => void
 }) {
   const [redeemMode, setRedeemMode] = useState<'scan' | 'code'>('scan')
+  const [redeemPrefill, setRedeemPrefill] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dashboard, setDashboard] = useState<{
@@ -859,8 +1296,9 @@ export function OutletWorkspace({
   } | null>(null)
   const [redemptions, setRedemptions] = useState<OutletRedemption[]>([])
 
-  const goRedeem = (mode: 'scan' | 'code') => {
+  const goRedeem = (mode: 'scan' | 'code', prefillCode = '') => {
     setRedeemMode(mode)
+    setRedeemPrefill(prefillCode)
     onNavigate?.('Redeem')
   }
 
@@ -902,12 +1340,24 @@ export function OutletWorkspace({
 
   const todayItems = redemptions.filter((r) => isToday(r.redeemedAt))
 
+  if (active === 'Offers') {
+    return (
+      <OffersPanel
+        onRedeemCode={(code) => goRedeem('code', code)}
+      />
+    )
+  }
+
   if (active === 'Redeem') {
     return (
       <RedeemPanel
         mode={redeemMode}
         onModeChange={setRedeemMode}
-        onRedeemed={() => loadRedemptions().catch(() => {})}
+        prefillCode={redeemPrefill}
+        onRedeemed={() => {
+          setRedeemPrefill('')
+          loadRedemptions().catch(() => {})
+        }}
       />
     )
   }
@@ -961,7 +1411,24 @@ export function OutletWorkspace({
         </p>
       </div>
 
-      <section className="mt-8 grid gap-4 sm:grid-cols-2">
+      <section className="mt-8 grid gap-4 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => onNavigate?.('Offers')}
+          className="flex flex-col items-start gap-4 rounded-3xl border border-slate-200 bg-white p-7 text-left shadow-sm transition hover:border-[var(--redeem-red)]/40 sm:col-span-1"
+        >
+          <span className="grid size-12 place-items-center rounded-2xl bg-red-50 text-[var(--redeem-red)]">
+            <Ticket className="size-6" />
+          </span>
+          <div>
+            <p className="font-display text-2xl font-black text-slate-950">
+              Offers &amp; QR
+            </p>
+            <p className="mt-1 text-sm text-slate-500">
+              View coupon codes and offer QR for your outlet.
+            </p>
+          </div>
+        </button>
         <button
           type="button"
           onClick={() => goRedeem('scan')}

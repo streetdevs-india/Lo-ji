@@ -10,10 +10,14 @@ import {
   firstError,
   indianMobile,
   otpCode,
+  passwordRules,
+  requiredEmail,
   requiredName,
 } from '@/lib/form-validation'
 
 type Step = 'details' | 'otp' | 'whatsapp'
+type AuthMode = 'signup' | 'login'
+type Channel = 'phone' | 'email'
 
 export function AuthModal({
   open,
@@ -23,7 +27,7 @@ export function AuthModal({
   onContinue,
 }: {
   open: boolean
-  mode?: 'signup' | 'login'
+  mode?: AuthMode
   onClose: () => void
   onAuthed?: (payload: {
     name: string
@@ -36,9 +40,13 @@ export function AuthModal({
   onContinue?: () => void
 }) {
   const [mounted, setMounted] = useState(false)
+  const [authMode, setAuthMode] = useState<AuthMode>(mode)
+  const [channel, setChannel] = useState<Channel>('phone')
   const [step, setStep] = useState<Step>('details')
   const [name, setName] = useState('')
   const [mobile, setMobile] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
   const [debugOtp, setDebugOtp] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -47,6 +55,8 @@ export function AuthModal({
   const [fieldErrors, setFieldErrors] = useState<{
     name?: string
     mobile?: string
+    email?: string
+    password?: string
     otp?: string
   }>({})
 
@@ -56,11 +66,14 @@ export function AuthModal({
     setError('')
     setFieldErrors({})
     if (!open) return
+    setAuthMode(mode)
+    setChannel('phone')
     setStep('details')
     setOtp('')
     setDebugOtp(null)
     setLoading(false)
     setWhatsappUrl('')
+    setPassword('')
     const html = document.documentElement
     const prevBody = document.body.style.overflow
     const prevHtml = html.style.overflow
@@ -76,11 +89,42 @@ export function AuthModal({
 
   if (!mounted || !open) return null
 
+  function finishAuth(payload: {
+    displayName: string
+    mobileOrEmail: string
+    isNewUser: boolean
+    welcomeCoupon?: unknown
+    whatsappUrl?: string
+  }) {
+    notifyAuthChanged()
+    onAuthed?.({
+      name: payload.displayName,
+      mobile: payload.mobileOrEmail,
+      whatsappUrl: payload.whatsappUrl || '',
+      welcomeCoupon: payload.welcomeCoupon,
+      isNewUser: payload.isNewUser,
+    })
+
+    if (authMode === 'login' && !payload.isNewUser) {
+      onClose()
+      return
+    }
+
+    if (payload.whatsappUrl) {
+      setWhatsappUrl(payload.whatsappUrl)
+      setStep('whatsapp')
+      return
+    }
+
+    onClose()
+    onContinue?.()
+  }
+
   async function requestOtp() {
     setError('')
     const next = {
       name:
-        mode === 'signup'
+        authMode === 'signup'
           ? requiredName(name, 'Full name') ?? undefined
           : undefined,
       mobile: indianMobile(mobile) ?? undefined,
@@ -100,7 +144,7 @@ export function AuthModal({
           method: 'POST',
           body: JSON.stringify({
             mobile: digits,
-            purpose: mode === 'signup' ? 'SIGNUP' : 'LOGIN',
+            purpose: authMode === 'signup' ? 'SIGNUP' : 'LOGIN',
             fullName: name.trim() || undefined,
           }),
         },
@@ -135,7 +179,7 @@ export function AuthModal({
         body: JSON.stringify({
           mobile: digits,
           otp: otp.replace(/\D/g, '').slice(0, 6),
-          purpose: mode === 'signup' ? 'SIGNUP' : 'LOGIN',
+          purpose: authMode === 'signup' ? 'SIGNUP' : 'LOGIN',
           fullName: name.trim() || undefined,
         }),
       })
@@ -143,34 +187,104 @@ export function AuthModal({
       const isNewUser = Boolean(res.data?.isNewUser)
       const url =
         res.data?.whatsapp?.clickToChatUrl ||
-        (isNewUser || mode === 'signup'
+        (isNewUser || authMode === 'signup'
           ? buildWhatsAppVerifyUrl({
               name: displayName,
               mobile: res.data?.user.mobile || digits,
             })
           : '')
 
-      notifyAuthChanged()
-      onAuthed?.({
-        name: displayName,
-        mobile: res.data?.user.mobile || digits,
-        whatsappUrl: url,
-        welcomeCoupon: res.data?.welcomeCoupon,
+      finishAuth({
+        displayName,
+        mobileOrEmail: res.data?.user.mobile || digits,
         isNewUser,
+        welcomeCoupon: res.data?.welcomeCoupon,
+        whatsappUrl: url || undefined,
       })
-
-      if (mode === 'login' && !isNewUser) {
-        onClose()
-        return
-      }
-
-      setWhatsappUrl(url)
-      setStep('whatsapp')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'OTP verification failed')
     } finally {
       setLoading(false)
     }
+  }
+
+  async function submitEmail() {
+    setError('')
+    const next = {
+      name:
+        authMode === 'signup'
+          ? requiredName(name, 'Full name') ?? undefined
+          : undefined,
+      email: requiredEmail(email) ?? undefined,
+      password: passwordRules(password) ?? undefined,
+    }
+    setFieldErrors(next)
+    const top = firstError(next.name, next.email, next.password)
+    if (top) {
+      setError(top)
+      return
+    }
+    setLoading(true)
+    try {
+      if (authMode === 'signup') {
+        const res = await api<{
+          user: { fullName: string | null; email?: string | null; mobile: string }
+          isNewUser?: boolean
+          welcomeCoupon?: unknown
+        }>('/auth/register-email', {
+          method: 'POST',
+          body: JSON.stringify({
+            fullName: name.trim(),
+            email: email.trim(),
+            password,
+          }),
+        })
+        finishAuth({
+          displayName: res.data?.user.fullName || name || 'Customer',
+          mobileOrEmail: res.data?.user.email || email.trim(),
+          isNewUser: true,
+          welcomeCoupon: res.data?.welcomeCoupon,
+        })
+      } else {
+        const res = await api<{
+          user: { fullName: string | null; email?: string | null; mobile: string }
+          isNewUser?: boolean
+        }>('/auth/login-email', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+          }),
+        })
+        finishAuth({
+          displayName: res.data?.user.fullName || 'Customer',
+          mobileOrEmail: res.data?.user.email || email.trim(),
+          isNewUser: false,
+        })
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Authentication failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function switchMode(next: AuthMode) {
+    setAuthMode(next)
+    setStep('details')
+    setError('')
+    setFieldErrors({})
+    setOtp('')
+    setDebugOtp(null)
+  }
+
+  function switchChannel(next: Channel) {
+    setChannel(next)
+    setStep('details')
+    setError('')
+    setFieldErrors({})
+    setOtp('')
+    setDebugOtp(null)
   }
 
   const modal = (
@@ -193,31 +307,79 @@ export function AuthModal({
         </button>
 
         <div className="bg-gradient-to-br from-[#1a0c0e] to-[#0c1014] px-6 pb-4 pt-6 sm:px-7 sm:pt-7">
-          <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--redeem-red)]">
-            {mode === 'signup' ? 'Create account' : 'Welcome back'}
+          <p className="font-display text-2xl font-black tracking-tight text-white">
+            Lo-ji
           </p>
-          <h2 className="mt-2 font-display text-[1.65rem] font-black tracking-tight sm:text-3xl">
+          <p className="mt-1.5 text-sm leading-snug text-slate-400">
+            Join the community and start saving with member offers.
+          </p>
+
+          {step !== 'whatsapp' ? (
+            <div className="mt-5 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white/5 p-1">
+                {(
+                  [
+                    ['login', 'Sign In'],
+                    ['signup', 'Sign Up'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => switchMode(id)}
+                    className={`h-10 rounded-xl text-sm font-bold transition ${
+                      authMode === id
+                        ? 'bg-white text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white/5 p-1">
+                {(
+                  [
+                    ['phone', 'Phone'],
+                    ['email', 'Email'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => switchChannel(id)}
+                    className={`h-10 rounded-xl text-sm font-bold transition ${
+                      channel === id
+                        ? 'bg-white text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <h2 className="mt-5 font-display text-[1.45rem] font-black tracking-tight sm:text-2xl">
             {step === 'whatsapp'
               ? 'You are verified'
               : step === 'otp'
                 ? 'Enter OTP'
-                : mode === 'login'
-                  ? 'Log in with mobile'
-                  : 'Sign up with mobile'}
+                : channel === 'email'
+                  ? authMode === 'login'
+                    ? 'Log in with email'
+                    : 'Sign up with email'
+                  : authMode === 'login'
+                    ? 'Log in with mobile'
+                    : 'Sign up with mobile'}
           </h2>
-          <p className="mt-1.5 text-sm leading-snug text-slate-400">
-            {step === 'whatsapp'
-              ? 'Send your details on WhatsApp to finish first-time onboarding.'
-              : mode === 'login'
-                ? 'Enter OTP to open your account. Free coupon is only for first signup.'
-                : 'OTP keeps your coupons and rewards secure.'}
-          </p>
         </div>
 
         <div className="space-y-3.5 px-6 pb-6 pt-1 sm:px-7">
-          {step === 'details' && (
+          {step === 'details' && channel === 'phone' && (
             <>
-              {mode === 'signup' && (
+              {authMode === 'signup' && (
                 <label className="block">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     Full name
@@ -274,6 +436,82 @@ export function AuthModal({
             </>
           )}
 
+          {step === 'details' && channel === 'email' && (
+            <>
+              {authMode === 'signup' && (
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Full name
+                  </span>
+                  <input
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value)
+                      setFieldErrors((f) => ({ ...f, name: undefined }))
+                    }}
+                    className={`mt-2 h-12 w-full rounded-xl border bg-white/5 px-4 text-sm outline-none placeholder:text-slate-600 focus:border-[var(--redeem-red)] ${
+                      fieldErrors.name ? 'border-red-400/60' : 'border-white/10'
+                    }`}
+                    placeholder="Rahul Sharma"
+                    autoFocus
+                  />
+                  <FieldHint message={fieldErrors.name} />
+                </label>
+              )}
+              <label className="block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Email
+                </span>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    setFieldErrors((f) => ({ ...f, email: undefined }))
+                  }}
+                  className={`mt-2 h-12 w-full rounded-xl border bg-white/5 px-4 text-sm outline-none placeholder:text-slate-600 focus:border-[var(--redeem-red)] ${
+                    fieldErrors.email ? 'border-red-400/60' : 'border-white/10'
+                  }`}
+                  placeholder="you@email.com"
+                  autoFocus={authMode === 'login'}
+                />
+                <FieldHint message={fieldErrors.email} />
+              </label>
+              <label className="block">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Password
+                </span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    setFieldErrors((f) => ({ ...f, password: undefined }))
+                  }}
+                  className={`mt-2 h-12 w-full rounded-xl border bg-white/5 px-4 text-sm outline-none placeholder:text-slate-600 focus:border-[var(--redeem-red)] ${
+                    fieldErrors.password
+                      ? 'border-red-400/60'
+                      : 'border-white/10'
+                  }`}
+                  placeholder={
+                    authMode === 'signup' ? 'Min 8 chars, letters + numbers' : '••••••••'
+                  }
+                />
+                <FieldHint message={fieldErrors.password} />
+              </label>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={submitEmail}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold disabled:opacity-60"
+              >
+                {loading ? <Loader2 className="size-4 animate-spin" /> : null}
+                {authMode === 'signup' ? 'Create account' : 'Log in'}
+                <ArrowRight className="size-4" />
+              </button>
+            </>
+          )}
+
           {step === 'otp' && (
             <>
               <label className="block">
@@ -298,7 +536,9 @@ export function AuthModal({
               {debugOtp && (
                 <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                   Test OTP (SMS off):{' '}
-                  <span className="font-mono font-bold tracking-widest">{debugOtp}</span>
+                  <span className="font-mono font-bold tracking-widest">
+                    {debugOtp}
+                  </span>
                 </p>
               )}
               <button
@@ -323,8 +563,8 @@ export function AuthModal({
           {step === 'whatsapp' && (
             <>
               <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-100">
-                First-time signup verified. Send a WhatsApp message to finish — you
-                get one free welcome coupon.
+                First-time signup verified. Send a WhatsApp message to finish —
+                you get one free welcome coupon.
               </div>
               <a
                 href={whatsappUrl}

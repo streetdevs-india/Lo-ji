@@ -2,6 +2,13 @@ import { prisma } from '../models/prisma';
 import { AppError, ErrorCodes } from '../utils/errors';
 import { createInAppNotification } from './notification.service';
 import { sendWhatsAppMessage } from '../integrations/whatsapp/client';
+import { extractQrToken } from '../utils/crypto';
+import {
+  isBlackoutToday,
+  maxVouchersForBill,
+  parseOfferRules,
+  summarizeOfferRules,
+} from '@/lib/offer-rules';
 import { Prisma } from '@prisma/client';
 
 export type ValidationStatus =
@@ -12,7 +19,9 @@ export type ValidationStatus =
   | 'INVALID'
   | 'NOT_AVAILABLE_AT_THIS_OUTLET'
   | 'LIMIT_REACHED'
-  | 'MEMBERSHIP_REQUIRED';
+  | 'MEMBERSHIP_REQUIRED'
+  | 'BLACKOUT'
+  | 'MIN_BILL_NOT_MET';
 
 export async function validateCouponForOutlet(input: {
   outletId: string;
@@ -29,6 +38,7 @@ export async function validateCouponForOutlet(input: {
   }
 
   const result = await evaluateClaim(claim, input.outletId);
+  const rules = parseOfferRules(claim.coupon.offerRules);
 
   return {
     validationStatus: result.status,
@@ -40,11 +50,31 @@ export async function validateCouponForOutlet(input: {
             coupon: {
               id: claim.coupon.id,
               title: claim.coupon.title,
+              shortDescription: claim.coupon.shortDescription,
               couponType: claim.coupon.couponType,
               discountValue: claim.coupon.discountValue,
               termsConditions: claim.coupon.termsConditions,
+              validFrom: claim.coupon.validFrom,
               validUntil: claim.coupon.validUntil,
               status: claim.coupon.status,
+              isWelcomeCoupon: claim.coupon.isWelcomeCoupon,
+              membershipRequired: claim.coupon.membershipRequired,
+              offerRules: rules,
+              ruleSummary: summarizeOfferRules(rules),
+              benefit:
+                claim.coupon.couponType === 'PERCENTAGE'
+                  ? `${claim.coupon.discountValue}% OFF`
+                  : claim.coupon.couponType === 'BOGO'
+                    ? 'Buy 1 Get 1'
+                    : claim.coupon.couponType === 'FIXED_AMOUNT' ||
+                        claim.coupon.couponType === 'COMPLIMENTARY_VALUE'
+                      ? `₹${claim.coupon.discountValue}`
+                      : claim.coupon.shortDescription || claim.coupon.title,
+              redemptionRules:
+                typeof rules.redemptionRules === 'string'
+                  ? rules.redemptionRules
+                  : null,
+              notes: typeof rules.notes === 'string' ? rules.notes : null,
             },
             customer: {
               id: claim.user.id,
@@ -54,18 +84,33 @@ export async function validateCouponForOutlet(input: {
             outlet: {
               id: claim.coupon.outlet?.id ?? null,
               businessName: claim.coupon.outlet?.businessName ?? null,
+              expectedOutletId: claim.coupon.outletId,
             },
             discount: claim.coupon.discountValue,
             expiry: claim.expiresAt,
+            claimedAt: claim.claimedAt,
             status: claim.status,
             eligibility: true,
             uniqueCustomerCouponCode: claim.uniqueCustomerCouponCode,
+            scanningOutletId: input.outletId,
           }
         : {
             couponClaimId: claim.id,
             status: claim.status,
             expiry: claim.expiresAt,
             eligibility: false,
+            coupon: {
+              title: claim.coupon.title,
+              couponType: claim.coupon.couponType,
+            },
+            outlet: {
+              id: claim.coupon.outlet?.id ?? null,
+              businessName: claim.coupon.outlet?.businessName ?? null,
+              codePrefix: claim.coupon.outlet?.codePrefix ?? null,
+              expectedOutletId: claim.coupon.outletId,
+            },
+            uniqueCustomerCouponCode: claim.uniqueCustomerCouponCode,
+            scanningOutletId: input.outletId,
           },
   };
 }
@@ -75,6 +120,9 @@ export async function redeemCouponForOutlet(input: {
   outletAdminId?: string;
   couponClaimId?: string;
   qrToken?: string;
+  billAmount?: number;
+  vouchersToUse?: number;
+  selectedItem?: string;
   deviceInfo?: Record<string, unknown>;
 }) {
   const redemption = await prisma.$transaction(
@@ -82,8 +130,9 @@ export async function redeemCouponForOutlet(input: {
       let claimId = input.couponClaimId;
 
       if (!claimId && input.qrToken) {
+        const token = extractQrToken(input.qrToken);
         const found = await tx.couponClaim.findUnique({
-          where: { qrToken: input.qrToken },
+          where: { qrToken: token },
           select: { id: true },
         });
         if (!found) {
@@ -104,9 +153,10 @@ export async function redeemCouponForOutlet(input: {
           expires_at: Date;
           coupon_id: string;
           user_id: string;
+          coupon_unit_id: string | null;
         }>
       >`
-        SELECT id, status, expires_at, coupon_id, user_id
+        SELECT id, status, expires_at, coupon_id, user_id, coupon_unit_id
         FROM coupon_claims
         WHERE id = ${claimId}::uuid
         FOR UPDATE
@@ -134,6 +184,12 @@ export async function redeemCouponForOutlet(input: {
           where: { id: claimRow.id },
           data: { status: 'EXPIRED' },
         });
+        if (claimRow.coupon_unit_id) {
+          await tx.couponUnit.update({
+            where: { id: claimRow.coupon_unit_id },
+            data: { status: 'EXPIRED' },
+          })
+        }
         throw new AppError('Coupon has expired', 400, ErrorCodes.COUPON_EXPIRED);
       }
 
@@ -152,6 +208,84 @@ export async function redeemCouponForOutlet(input: {
           403,
           ErrorCodes.COUPON_NOT_AVAILABLE_AT_OUTLET,
         );
+      }
+
+      const rules = parseOfferRules(coupon.offerRules);
+      if (isBlackoutToday(rules)) {
+        throw new AppError(
+          'Offer not valid today (blackout date)',
+          400,
+          ErrorCodes.INVALID_REQUEST,
+        );
+      }
+      if (rules.minBill != null && input.billAmount != null) {
+        if (input.billAmount < rules.minBill) {
+          throw new AppError(
+            `Minimum bill ₹${rules.minBill} required`,
+            400,
+            ErrorCodes.INVALID_REQUEST,
+          );
+        }
+      }
+      if (input.billAmount != null && (rules.billStepAmount || rules.minBill)) {
+        const maxV = maxVouchersForBill(rules, input.billAmount);
+        const want = input.vouchersToUse ?? 1;
+        if (want > maxV) {
+          throw new AppError(
+            `This bill allows max ${maxV} voucher(s)`,
+            400,
+            ErrorCodes.INVALID_REQUEST,
+          );
+        }
+      }
+      if (rules.perDayLimit != null) {
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const todayCount = await tx.redemption.count({
+          where: {
+            userId: claimRow.user_id,
+            couponId: coupon.id,
+            status: 'SUCCESSFUL',
+            redeemedAt: { gte: start },
+          },
+        });
+        if (todayCount >= rules.perDayLimit) {
+          throw new AppError(
+            'Daily limit reached for this offer',
+            409,
+            ErrorCodes.COUPON_LIMIT_REACHED,
+          );
+        }
+      }
+
+      // One Offer Type per visit/session (backend-enforced when enabled on offer)
+      if (rules.exclusivePerVisit === true || rules.onePerVisit === true) {
+        const hoursRaw =
+          typeof (rules as { visitSessionHours?: number }).visitSessionHours ===
+          'number'
+            ? (rules as { visitSessionHours: number }).visitSessionHours
+            : Number(process.env.VISIT_SESSION_HOURS || 4)
+        const hours = Number.isFinite(hoursRaw) && hoursRaw > 0 ? hoursRaw : 4
+        const since = new Date(Date.now() - hours * 60 * 60 * 1000)
+        const otherType = await tx.redemption.findFirst({
+          where: {
+            userId: claimRow.user_id,
+            outletId: input.outletId,
+            status: 'SUCCESSFUL',
+            redeemedAt: { gte: since },
+            NOT: { couponId: coupon.id },
+          },
+          select: { id: true, coupon: { select: { title: true } } },
+        })
+        if (otherType) {
+          throw new AppError(
+            `Only one offer type per visit. Already redeemed${
+              otherType.coupon?.title ? `: ${otherType.coupon.title}` : ''
+            }. Try again after ${hours}h.`,
+            409,
+            ErrorCodes.COUPON_LIMIT_REACHED,
+          )
+        }
       }
 
       if (coupon.membershipRequired) {
@@ -196,7 +330,12 @@ export async function redeemCouponForOutlet(input: {
           outletAdminId: input.outletAdminId,
           discountValue: coupon.discountValue,
           status: 'SUCCESSFUL',
-          deviceInfo: (input.deviceInfo as Prisma.InputJsonValue) ?? undefined,
+          deviceInfo: {
+            ...(input.deviceInfo ?? {}),
+            billAmount: input.billAmount ?? null,
+            vouchersToUse: input.vouchersToUse ?? 1,
+            selectedItem: input.selectedItem ?? null,
+          } as Prisma.InputJsonValue,
         },
         include: {
           coupon: {
@@ -216,6 +355,13 @@ export async function redeemCouponForOutlet(input: {
         where: { id: claimRow.id },
         data: { status: 'REDEEMED' },
       });
+
+      if (claimRow.coupon_unit_id) {
+        await tx.couponUnit.update({
+          where: { id: claimRow.coupon_unit_id },
+          data: { status: 'REDEEMED', redeemedAt: new Date() },
+        })
+      }
 
       return created;
     },
@@ -258,8 +404,9 @@ export async function redeemCouponForOutlet(input: {
 
 async function findClaim(qrToken?: string, couponCode?: string) {
   if (qrToken) {
+    const token = extractQrToken(qrToken);
     return prisma.couponClaim.findUnique({
-      where: { qrToken },
+      where: { qrToken: token },
       include: claimInclude,
     });
   }
@@ -283,7 +430,7 @@ async function findClaim(qrToken?: string, couponCode?: string) {
 const claimInclude = {
   coupon: {
     include: {
-      outlet: { select: { id: true, businessName: true, status: true } },
+      outlet: { select: { id: true, businessName: true, status: true, codePrefix: true } },
     },
   },
   user: { select: { id: true, fullName: true, mobile: true, status: true } },
@@ -310,9 +457,13 @@ async function evaluateClaim(
     return { status: 'DISABLED', message: 'Coupon is not active' };
   }
   if (claim.coupon.outletId && claim.coupon.outletId !== outletId) {
+    const name = claim.coupon.outlet?.businessName ?? 'another outlet';
+    const prefix = claim.coupon.outlet?.codePrefix;
     return {
       status: 'NOT_AVAILABLE_AT_THIS_OUTLET',
-      message: 'Coupon is not available at this outlet',
+      message: prefix
+        ? `This coupon belongs to ${name} (${prefix}). Login with that Outlet ID to redeem — only that outlet can redeem it.`
+        : `This coupon belongs to ${name}. Only that outlet can redeem it.`,
     };
   }
   if (claim.user.status !== 'ACTIVE') {
@@ -338,6 +489,37 @@ async function evaluateClaim(
     });
     if (count >= claim.coupon.usageLimit) {
       return { status: 'LIMIT_REACHED', message: 'Coupon usage limit reached' };
+    }
+  }
+
+  const rules = parseOfferRules(claim.coupon.offerRules);
+  if (isBlackoutToday(rules)) {
+    return { status: 'BLACKOUT', message: 'Offer not valid today (blackout date)' };
+  }
+
+  if (rules.exclusivePerVisit === true || rules.onePerVisit === true) {
+    const hoursRaw =
+      typeof (rules as { visitSessionHours?: number }).visitSessionHours ===
+      'number'
+        ? (rules as { visitSessionHours: number }).visitSessionHours
+        : Number(process.env.VISIT_SESSION_HOURS || 4)
+    const hours = Number.isFinite(hoursRaw) && hoursRaw > 0 ? hoursRaw : 4
+    const since = new Date(Date.now() - hours * 60 * 60 * 1000)
+    const otherType = await prisma.redemption.findFirst({
+      where: {
+        userId: claim.userId,
+        outletId,
+        status: 'SUCCESSFUL',
+        redeemedAt: { gte: since },
+        NOT: { couponId: claim.couponId },
+      },
+      select: { id: true },
+    })
+    if (otherType) {
+      return {
+        status: 'LIMIT_REACHED',
+        message: `Only one offer type per visit (within ${hours}h). Another offer was already redeemed.`,
+      }
     }
   }
 

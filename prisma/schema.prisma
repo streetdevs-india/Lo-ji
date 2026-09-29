@@ -64,6 +64,13 @@ enum CouponType {
   PERCENTAGE
   FIXED_AMOUNT
   SPECIAL_OFFER
+  BOGO
+  FREE_ITEM
+  COMPLIMENTARY_VALUE
+  GIFT_CERTIFICATE
+  PACKAGE
+  PICK_ONE_FREE
+  CUSTOM
 }
 
 enum CouponStatus {
@@ -76,6 +83,15 @@ enum CouponStatus {
 
 enum ClaimStatus {
   ACTIVE
+  REDEEMED
+  EXPIRED
+  DISABLED
+}
+
+/** Individual voucher under an offer (Coupon row = Offer Type) */
+enum CouponUnitStatus {
+  AVAILABLE
+  CLAIMED
   REDEEMED
   EXPIRED
   DISABLED
@@ -235,6 +251,7 @@ model User {
 
   outletAdmins     OutletAdmin[]
   couponClaims     CouponClaim[]
+  couponUnits      CouponUnit[]       @relation("CouponUnitClaimedBy")
   redemptions      Redemption[]
   favoriteCoupons  FavoriteCoupon[]
   favoriteOutlets  FavoriteOutlet[]
@@ -325,6 +342,7 @@ model Outlet {
   city         String?
   state        String?
   pincode      String?
+  codePrefix   String?      @map("code_prefix")
   latitude     Decimal?     @db.Decimal(10, 7)
   longitude    Decimal?     @db.Decimal(10, 7)
   status       OutletStatus @default(PENDING)
@@ -336,6 +354,7 @@ model Outlet {
   brand            Brand?            @relation(fields: [brandId], references: [id])
   admins           OutletAdmin[]
   coupons          Coupon[]
+  couponUnits      CouponUnit[]
   redemptions      Redemption[]
   favoriteOutlets  FavoriteOutlet[]
   membershipPlans  MembershipPlanOutlet[]
@@ -422,6 +441,8 @@ model Coupon {
   perUserLimit        Int          @default(1) @map("per_user_limit")
   membershipRequired  Boolean      @default(false) @map("membership_required")
   termsConditions     String?      @map("terms_conditions")
+  /** Flexible offer engine: minBill, BOGO items, quotas, blackouts, channel, etc. */
+  offerRules          Json?        @map("offer_rules")
   status              CouponStatus @default(DRAFT)
   isWelcomeCoupon     Boolean      @default(false) @map("is_welcome_coupon")
   createdById         String?      @map("created_by") @db.Uuid
@@ -433,6 +454,7 @@ model Coupon {
   category    Category?     @relation(fields: [categoryId], references: [id])
   createdBy   User?         @relation("CouponCreatedBy", fields: [createdById], references: [id])
   claims      CouponClaim[]
+  units       CouponUnit[]
   redemptions Redemption[]
   favorites   FavoriteCoupon[]
   campaigns   Campaign[]
@@ -448,9 +470,41 @@ model Coupon {
   @@map("coupons")
 }
 
+/**
+ * Individual coupon/voucher under one Offer Type (Coupon).
+ * Generated on publish — NOT one Offer per voucher.
+ */
+model CouponUnit {
+  id              String           @id @default(uuid()) @db.Uuid
+  couponId        String           @map("coupon_id") @db.Uuid
+  outletId        String?          @map("outlet_id") @db.Uuid
+  code            String           @unique
+  qrToken         String           @unique @map("qr_token")
+  status          CouponUnitStatus @default(AVAILABLE)
+  claimedByUserId String?          @map("claimed_by_user_id") @db.Uuid
+  claimedAt       DateTime?        @map("claimed_at")
+  redeemedAt      DateTime?        @map("redeemed_at")
+  expiresAt       DateTime?        @map("expires_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  coupon    Coupon       @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  outlet    Outlet?      @relation(fields: [outletId], references: [id])
+  claimedBy User?        @relation("CouponUnitClaimedBy", fields: [claimedByUserId], references: [id])
+  claim     CouponClaim?
+
+  @@index([couponId])
+  @@index([outletId])
+  @@index([status])
+  @@index([couponId, status])
+  @@index([claimedByUserId])
+  @@map("coupon_units")
+}
+
 model CouponClaim {
   id                      String      @id @default(uuid()) @db.Uuid
   couponId                String      @map("coupon_id") @db.Uuid
+  couponUnitId            String?     @unique @map("coupon_unit_id") @db.Uuid
   userId                  String      @map("user_id") @db.Uuid
   uniqueCustomerCouponCode String     @unique @map("unique_customer_coupon_code")
   qrToken                 String      @unique @map("qr_token")
@@ -459,6 +513,7 @@ model CouponClaim {
   status                  ClaimStatus @default(ACTIVE)
 
   coupon      Coupon       @relation(fields: [couponId], references: [id])
+  couponUnit  CouponUnit?  @relation(fields: [couponUnitId], references: [id])
   user        User         @relation(fields: [userId], references: [id])
   redemptions Redemption[]
 

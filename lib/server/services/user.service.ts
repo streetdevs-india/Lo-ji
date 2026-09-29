@@ -37,86 +37,116 @@ export async function updateProfile(
 }
 
 export async function getActivity(userId: string) {
+  const { ensureLojiYearlyLinksAllActiveOutlets } = await import(
+    './membership.service'
+  );
+  const { LOJI_MEMBERSHIP_SLUG } = await import('@/lib/membership-pricing');
+  const { parseOfferRules, summarizeOfferRules } = await import(
+    '@/lib/offer-rules'
+  );
+  await ensureLojiYearlyLinksAllActiveOutlets();
+
   const now = new Date();
-  const [claims, redemptions, membership, myClaims] = await Promise.all([
-    prisma.couponClaim.count({ where: { userId } }),
-    prisma.redemption.count({ where: { userId, status: 'SUCCESSFUL' } }),
-    prisma.userMembership.findFirst({
+
+  const outletCouponSelect = {
+    id: true,
+    title: true,
+    shortDescription: true,
+    discountValue: true,
+    couponType: true,
+    validUntil: true,
+    membershipRequired: true,
+    isWelcomeCoupon: true,
+    perUserLimit: true,
+    offerRules: true,
+  } as const;
+
+  const outletSelect = {
+    id: true,
+    businessName: true,
+    city: true,
+    state: true,
+    address: true,
+    pincode: true,
+    logo: true,
+    status: true,
+    codePrefix: true,
+    openingInfo: true,
+    category: { select: { name: true } },
+    coupons: {
       where: {
-        userId,
-        status: 'ACTIVE',
-        OR: [{ expiryDate: null }, { expiryDate: { gt: now } }],
+        status: 'ACTIVE' as const,
+        validFrom: { lte: now },
+        validUntil: { gte: now },
+        isWelcomeCoupon: false,
       },
-      include: {
-        plan: {
-          select: {
-            id: true,
-            name: true,
-            planOutlets: {
-              include: {
-                outlet: {
-                  select: {
-                    id: true,
-                    businessName: true,
-                    city: true,
-                    state: true,
-                    address: true,
-                    pincode: true,
-                    logo: true,
-                    status: true,
-                    openingInfo: true,
-                    category: { select: { name: true } },
-                    coupons: {
-                      where: {
-                        status: 'ACTIVE',
-                        validFrom: { lte: now },
-                        validUntil: { gte: now },
-                      },
-                      select: {
-                        id: true,
-                        title: true,
-                        shortDescription: true,
-                        discountValue: true,
-                        couponType: true,
-                        validUntil: true,
-                        membershipRequired: true,
-                        isWelcomeCoupon: true,
-                      },
-                      orderBy: { createdAt: 'desc' },
-                      take: 12,
-                    },
-                  },
-                },
-              },
+      select: outletCouponSelect,
+      orderBy: { createdAt: 'desc' as const },
+      take: 40,
+    },
+  };
+
+  const [claims, redemptions, membership, myClaims, yearlyPlan] =
+    await Promise.all([
+      prisma.couponClaim.count({ where: { userId } }),
+      prisma.redemption.count({ where: { userId, status: 'SUCCESSFUL' } }),
+      prisma.userMembership.findFirst({
+        where: {
+          userId,
+          status: 'ACTIVE',
+          OR: [{ expiryDate: null }, { expiryDate: { gt: now } }],
+        },
+        include: {
+          plan: {
+            select: {
+              id: true,
+              name: true,
+              price: true,
+              currency: true,
+              durationValue: true,
+              durationUnit: true,
+              benefits: true,
             },
           },
         },
-      },
-    }),
-    prisma.couponClaim.findMany({
-      where: {
-        userId,
-        status: { in: ['ACTIVE', 'REDEEMED'] },
-      },
-      select: {
-        id: true,
-        couponId: true,
-        status: true,
-        uniqueCustomerCouponCode: true,
-        qrToken: true,
-        expiresAt: true,
-      },
-      orderBy: { claimedAt: 'desc' },
-    }),
-  ]);
+      }),
+      prisma.couponClaim.findMany({
+        where: {
+          userId,
+          status: { in: ['ACTIVE', 'REDEEMED'] },
+        },
+        select: {
+          id: true,
+          couponId: true,
+          status: true,
+          uniqueCustomerCouponCode: true,
+          qrToken: true,
+          expiresAt: true,
+        },
+        orderBy: { claimedAt: 'desc' },
+      }),
+      prisma.membershipPlan.findUnique({
+        where: { slug: LOJI_MEMBERSHIP_SLUG },
+        include: {
+          planOutlets: {
+            where: { outlet: { status: 'ACTIVE' } },
+            include: { outlet: { select: outletSelect } },
+          },
+        },
+      }),
+    ]);
 
-  const claimByCouponId = new Map<string, (typeof myClaims)[number]>();
+  const claimsByCouponId = new Map<string, (typeof myClaims)[number][]>();
   for (const c of myClaims) {
-    if (!claimByCouponId.has(c.couponId)) claimByCouponId.set(c.couponId, c);
+    const list = claimsByCouponId.get(c.couponId) ?? [];
+    list.push(c);
+    claimsByCouponId.set(c.couponId, list);
   }
 
+  const hasMembership = Boolean(membership);
+
   const outlets =
-    membership?.plan.planOutlets
+    yearlyPlan?.planOutlets
       .map((po) => po.outlet)
       .filter((o) => o.status === 'ACTIVE')
       .map((o) => ({
@@ -127,10 +157,47 @@ export async function getActivity(userId: string) {
         address: o.address,
         pincode: o.pincode,
         logo: o.logo,
+        codePrefix: o.codePrefix,
         openingInfo: o.openingInfo,
         category: o.category,
         coupons: o.coupons.map((coupon) => {
-          const existing = claimByCouponId.get(coupon.id);
+          const claimRows = claimsByCouponId.get(coupon.id) ?? [];
+          const existing =
+            claimRows.find((c) => c.status === 'ACTIVE') ??
+            claimRows[0] ??
+            null;
+          const rules = parseOfferRules(coupon.offerRules);
+          const quotaRaw =
+            rules.perUserQuota !== undefined
+              ? rules.perUserQuota
+              : coupon.perUserLimit;
+          const unlimited = quotaRaw == null || Number(quotaRaw) >= 900;
+          const quota = unlimited ? null : Number(quotaRaw);
+          const used = claimRows.filter((c) => c.status === 'REDEEMED').length;
+          const activeHeld = claimRows.filter(
+            (c) => c.status === 'ACTIVE',
+          ).length;
+          const remaining = unlimited
+            ? null
+            : Math.max(0, Number(quota) - used - activeHeld);
+          const ruleSummary = summarizeOfferRules(rules);
+          let brochureLabel: string;
+          if (unlimited) {
+            brochureLabel =
+              activeHeld > 0
+                ? `Unlimited · ${activeHeld} QR ready`
+                : used > 0
+                  ? `Unlimited · ${used} redeemed`
+                  : 'Unlimited brochures / year';
+          } else if (activeHeld > 0) {
+            brochureLabel = `${used} of ${quota} used · ${activeHeld} QR ready · ${remaining} left to claim`;
+          } else if (used > 0 && (remaining ?? 0) > 0) {
+            brochureLabel = `${used} of ${quota} used · ${remaining} left — claim again`;
+          } else if (used > 0 && remaining === 0) {
+            brochureLabel = `All ${quota} uses redeemed`;
+          } else {
+            brochureLabel = `${quota} brochures milenge`;
+          }
           return {
             id: coupon.id,
             title: coupon.title,
@@ -140,6 +207,14 @@ export async function getActivity(userId: string) {
             validUntil: coupon.validUntil,
             membershipRequired: coupon.membershipRequired,
             isWelcomeCoupon: coupon.isWelcomeCoupon,
+            offerRules: rules,
+            ruleSummary,
+            perUserLimit: coupon.perUserLimit,
+            remaining,
+            totalQuota: quota,
+            used,
+            activeHeld,
+            brochureLabel,
             claim: existing
               ? {
                   id: existing.id,
@@ -153,15 +228,27 @@ export async function getActivity(userId: string) {
         }),
       })) ?? [];
 
+  const { parsePlanGst } = await import('@/lib/membership-pricing');
+  const gst = membership ? parsePlanGst(membership.plan.benefits) : null;
+
   return {
     totalClaims: claims,
     totalRedemptions: redemptions,
+    hasMembership,
+    outlets,
     membership: membership
       ? {
           status: membership.status,
           plan: membership.plan.name,
           planId: membership.plan.id,
+          startDate: membership.startDate,
           expiryDate: membership.expiryDate,
+          price: membership.plan.price,
+          currency: membership.plan.currency,
+          durationValue: membership.plan.durationValue,
+          durationUnit: membership.plan.durationUnit,
+          gst,
+          benefits: membership.plan.benefits,
           outlets,
         }
       : null,

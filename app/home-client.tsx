@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { AdminWorkspace } from '@/components/redeem/admin-workspace'
 import { OutletWorkspace } from '@/components/redeem/outlet-workspace'
+import { OutletRequestsPanel } from '@/components/redeem/outlet-requests-panel'
 import { AuthModal } from '@/components/redeem/auth-modal'
 import { AlreadyClaimedModal } from '@/components/redeem/already-claimed-modal'
 import { ClaimCouponPage } from '@/components/redeem/claim-page'
@@ -53,11 +54,11 @@ function CustomerHome() {
           isOutletPartnerMarked,
         } = await import('@/lib/outlet-partner')
         if (await hasOutletSession()) {
-          if (!cancelled) router.replace('/outlet')
+          if (!cancelled) router.replace('/outlet/dashboard')
           return
         }
         if (isOutletPartnerMarked()) {
-          if (!cancelled) router.replace('/outlet')
+          if (!cancelled) router.replace('/outlet/login')
           return
         }
       } catch {
@@ -124,7 +125,7 @@ function CustomerHome() {
         onLogin={() => openAuth('login')}
         onSignup={() => openAuth('signup')}
       />
-      <main>
+      <main className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
         <HeroClassic
           onClaim={() => {
             void goClaim()
@@ -161,31 +162,47 @@ function CustomerHome() {
 
 function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
   const isAdmin = type === 'admin'
+  const path = usePathname() || '/'
+  const router = useRouter()
   const [authed, setAuthed] = useState<boolean | null>(null)
-  const items = isAdmin
-    ? [
-        'Dashboard',
-        'Users',
-        'Outlets',
-        'Coupons',
-        'Memberships',
-        'Redemptions',
-        'Payments',
-        'Settings',
-      ]
-    : [
-        'Dashboard',
-        'Redeem',
-        "Today's Redemptions",
-        'History',
-        'Profile',
-      ]
-  const [active, setActive] = useState(items[0])
+  const adminItems = [
+    'Dashboard',
+    'Users',
+    'Outlets',
+    'Coupons',
+    'Memberships',
+    'Redemptions',
+    'Payments',
+    'Settings',
+  ]
+  const outletItems = [
+    'Dashboard',
+    'Offers',
+    'Redeem',
+    "Today's Redemptions",
+    'History',
+    'Profile',
+  ]
+  const items = isAdmin ? adminItems : outletItems
+  const initialAdmin =
+    path === '/admin/outlet-requests' || path === '/admin/outlets'
+      ? 'Outlets'
+      : items[0]
+  const [active, setActive] = useState(initialAdmin)
+
+  useEffect(() => {
+    if (
+      isAdmin &&
+      (path === '/admin/outlet-requests' || path === '/admin/outlets')
+    ) {
+      setActive('Outlets')
+    }
+  }, [isAdmin, path])
 
   useEffect(() => {
     let cancelled = false
-    const path = isAdmin ? '/admin/auth/me' : '/outlet/auth/me'
-    fetch(`/api/v1${path}`, { credentials: 'include' })
+    const mePath = isAdmin ? '/admin/auth/me' : '/outlet/auth/me'
+    fetch(`/api/v1${mePath}`, { credentials: 'include' })
       .then(async (res) => {
         if (cancelled) return
         setAuthed(res.ok)
@@ -198,7 +215,6 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
     }
   }, [isAdmin])
 
-  // If APIs start returning 401 after login, kick back to StaffLogin
   useEffect(() => {
     if (!authed) return
     const onUnauthorized = (event: Event) => {
@@ -209,6 +225,34 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
     return () => window.removeEventListener('loji:unauthorized', onUnauthorized)
   }, [authed])
 
+  // Outlet login route: never show dashboard chrome until authed success redirect
+  if (!isAdmin && path === '/outlet/login') {
+    if (authed === null) {
+      return (
+        <div className="grid min-h-screen place-items-center bg-[#07090c] text-slate-400">
+          Checking session…
+        </div>
+      )
+    }
+    if (authed) {
+      router.replace('/outlet/dashboard')
+      return (
+        <div className="grid min-h-screen place-items-center bg-[#07090c] text-slate-400">
+          Opening dashboard…
+        </div>
+      )
+    }
+    return (
+      <StaffLogin
+        kind="outlet"
+        onSuccess={() => {
+          setAuthed(true)
+          router.replace('/outlet/dashboard')
+        }}
+      />
+    )
+  }
+
   if (authed === null) {
     return (
       <div className="grid min-h-screen place-items-center bg-[#07090c] text-slate-400">
@@ -218,9 +262,17 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
   }
 
   if (!authed) {
+    if (!isAdmin) {
+      router.replace('/outlet/login')
+      return (
+        <div className="grid min-h-screen place-items-center bg-[#07090c] text-slate-400">
+          Redirecting to login…
+        </div>
+      )
+    }
     return (
       <StaffLogin
-        kind={isAdmin ? 'admin' : 'outlet'}
+        kind="admin"
         onSuccess={() => setAuthed(true)}
       />
     )
@@ -235,7 +287,18 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
             <button
               key={item}
               type="button"
-              onClick={() => setActive(item)}
+              onClick={() => {
+                setActive(item)
+                if (isAdmin && item === 'Outlets') {
+                  router.replace('/admin/outlet-requests')
+                } else if (
+                  isAdmin &&
+                  (path === '/admin/outlet-requests' ||
+                    path === '/admin/outlets')
+                ) {
+                  router.replace('/admin')
+                }
+              }}
               className={`flex items-center gap-3 rounded-xl px-4 py-3 text-left text-sm ${
                 active === item
                   ? 'bg-[var(--redeem-red)] font-bold'

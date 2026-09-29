@@ -49,7 +49,8 @@ export async function requireCustomer(req: Request): Promise<AuthUser> {
   const cookieStore = await cookies();
   const token = pickToken(req.headers.get('authorization'), env.cookieName, cookieStore);
   if (!token) throw new AppError('Authentication required', 401, ErrorCodes.UNAUTHORIZED);
-  return loadUser(token);
+  // Customer cookie only — do not allow outlet/admin roles on customer APIs
+  return loadUser(token, [UserRole.CUSTOMER]);
 }
 
 export async function optionalCustomer(req: Request): Promise<AuthUser | null> {

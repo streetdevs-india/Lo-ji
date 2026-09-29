@@ -11,17 +11,66 @@ import { sendWhatsAppMessage } from '../integrations/whatsapp/client';
 import { Prisma, WebhookProvider } from '@prisma/client';
 import { env } from '../config/env';
 
+export async function ensureLojiYearlyLinksAllActiveOutlets() {
+  const { LOJI_MEMBERSHIP_SLUG } = await import('@/lib/membership-pricing');
+  const yearly = await prisma.membershipPlan.findUnique({
+    where: { slug: LOJI_MEMBERSHIP_SLUG },
+    select: { id: true },
+  });
+  if (!yearly) return;
+  const activeOutlets = await prisma.outlet.findMany({
+    where: { status: 'ACTIVE' },
+    select: { id: true },
+  });
+  if (activeOutlets.length === 0) return;
+  await prisma.membershipPlanOutlet.createMany({
+    data: activeOutlets.map((o) => ({
+      planId: yearly.id,
+      outletId: o.id,
+    })),
+    skipDuplicates: true,
+  });
+}
+
 export async function listMembershipPlans() {
+  const now = new Date();
+  await ensureLojiYearlyLinksAllActiveOutlets();
+
   const plans = await prisma.membershipPlan.findMany({
     where: { status: 'ACTIVE' },
     include: {
       benefitItems: { where: { status: 'ACTIVE' } },
       planOutlets: {
+        where: { outlet: { status: 'ACTIVE' } },
         include: {
           outlet: {
             include: {
               category: { select: { name: true, slug: true } },
               brand: { select: { name: true } },
+              coupons: {
+                where: {
+                  status: 'ACTIVE',
+                  validFrom: { lte: now },
+                  validUntil: { gte: now },
+                },
+                select: {
+                  id: true,
+                  title: true,
+                  shortDescription: true,
+                  description: true,
+                  discountValue: true,
+                  couponType: true,
+                  validFrom: true,
+                  validUntil: true,
+                  membershipRequired: true,
+                  perUserLimit: true,
+                  usageLimit: true,
+                  termsConditions: true,
+                  offerRules: true,
+                  image: true,
+                },
+                orderBy: { createdAt: 'desc' },
+              },
             },
           },
         },
@@ -30,10 +79,51 @@ export async function listMembershipPlans() {
     orderBy: { price: 'asc' },
   });
 
-  return plans.map((plan) => ({
-    ...plan,
-    outlets: plan.planOutlets.map((po) => po.outlet),
-  }));
+  const { parsePlanGst } = await import('@/lib/membership-pricing');
+  const { parseOfferRules, summarizeOfferRules } = await import(
+    '@/lib/offer-rules'
+  );
+  return plans.map((plan) => {
+    const gst = parsePlanGst(plan.benefits);
+    return {
+      ...plan,
+      outlets: plan.planOutlets.map((po) => ({
+        ...po.outlet,
+        coupons: (po.outlet.coupons ?? []).map((c) => {
+          const rules = parseOfferRules(c.offerRules);
+          const unlimited =
+            rules.perUserQuota == null && (c.perUserLimit ?? 0) >= 900;
+          const brochureCount = unlimited
+            ? null
+            : Number(rules.perUserQuota ?? c.perUserLimit ?? c.usageLimit ?? 0) ||
+              null;
+          const pack = unlimited
+            ? 'Unlimited brochures / year'
+            : `${brochureCount ?? c.perUserLimit} brochures milenge`;
+          const day =
+            rules.perDayLimit != null ? ` · max ${rules.perDayLimit}/day` : '';
+          const ruleSummary = summarizeOfferRules(rules);
+          return {
+            ...c,
+            brochureCount,
+            brochurePack: pack + day,
+            offerRules: rules,
+            ruleSummary,
+            redemptionRules:
+              typeof rules.redemptionRules === 'string'
+                ? rules.redemptionRules
+                : null,
+            notes: typeof rules.notes === 'string' ? rules.notes : null,
+          };
+        }),
+      })),
+      gst,
+      basePrice: gst?.basePrice ?? null,
+      gstPercent: gst?.gstPercent ?? null,
+      gstAmount: gst?.gstAmount ?? null,
+      totalPayable: gst?.totalPayable ?? Number(plan.price),
+    };
+  });
 }
 
 const planOutletInclude = {
@@ -202,16 +292,30 @@ export async function createMembershipOrder(userId: string, planId: string) {
     throw new AppError('You already have an active membership', 409, ErrorCodes.CONFLICT);
   }
 
-  const amountPaise = Math.round(Number(plan.price) * 100);
+  // `plan.price` is TOTAL payable (base + GST). Breakdown lives in benefits JSON.
+  const { parsePlanGst, computeMembershipGst } = await import('@/lib/membership-pricing');
+  const gst =
+    parsePlanGst(plan.benefits) ??
+    computeMembershipGst(Number(plan.price));
+  const chargeAmount = Number(plan.price);
+  const amountPaise = Math.round(chargeAmount * 100);
 
   return prisma.$transaction(async (tx) => {
     const payment = await tx.payment.create({
       data: {
         userId,
-        amount: plan.price,
+        amount: chargeAmount,
         currency: plan.currency,
         gateway: 'RAZORPAY',
         status: 'CREATED',
+        metadata: {
+          basePrice: gst.basePrice,
+          gstPercent: gst.gstPercent,
+          gstAmount: gst.gstAmount,
+          totalPayable: chargeAmount,
+          planId: plan.id,
+          planSlug: plan.slug,
+        },
       },
     });
 
@@ -382,6 +486,16 @@ export async function activateMembershipFromPayment(input: {
       body: `${result.membership.plan.name} is now active.`,
       data: { membershipId: result.membership.id },
     });
+
+    try {
+      const { grantMembershipBrochurePacks } = await import('./coupon.service');
+      await grantMembershipBrochurePacks(
+        result.payment.userId,
+        result.membership.planId,
+      );
+    } catch {
+      /* brochure grant is best-effort */
+    }
 
     const user = await prisma.user.findUnique({ where: { id: result.payment.userId } });
     if (user) {

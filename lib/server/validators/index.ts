@@ -19,11 +19,34 @@ export const verifyOtpSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
 });
 
+export const customerEmailRegisterSchema = z.object({
+  fullName: z.string().min(2).max(120),
+  email: z.string().email(),
+  password: z.string().min(8).max(72),
+});
+
+export const customerEmailLoginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8).max(128),
+});
+
 export const adminLoginSchema = z.object({
   email: z.string().email().optional(),
   mobile: mobileSchema.optional(),
   password: z.string().min(8).max(128),
 }).refine((d) => d.email || d.mobile, { message: 'Email or mobile is required' });
+
+/** Outlet login: email, mobile, or public Outlet ID (e.g. LJ-PDD001) */
+export const outletLoginSchema = z
+  .object({
+    email: z.string().min(2).max(160).optional(),
+    outletId: z.string().min(2).max(40).optional(),
+    mobile: mobileSchema.optional(),
+    password: z.string().min(8).max(128),
+  })
+  .refine((d) => d.email || d.outletId || d.mobile, {
+    message: 'Outlet ID, email, or mobile is required',
+  });
 
 export const updateProfileSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
@@ -46,6 +69,9 @@ export const redeemCouponSchema = z
   .object({
     couponClaimId: z.string().uuid().optional(),
     qrToken: z.string().min(16).optional(),
+    billAmount: z.number().nonnegative().optional(),
+    vouchersToUse: z.number().int().positive().optional(),
+    selectedItem: z.string().max(120).optional(),
     deviceInfo: z.record(z.string(), z.unknown()).optional(),
   })
   .refine((d) => d.couponClaimId || d.qrToken, {
@@ -66,20 +92,32 @@ export const createCouponSchema = z.object({
   title: z.string().min(2).max(200),
   shortDescription: z.string().max(300).optional(),
   description: z.string().optional(),
-  couponType: z.enum(['PERCENTAGE', 'FIXED_AMOUNT', 'SPECIAL_OFFER']),
+  couponType: z.enum([
+    'PERCENTAGE',
+    'FIXED_AMOUNT',
+    'SPECIAL_OFFER',
+    'BOGO',
+    'FREE_ITEM',
+    'COMPLIMENTARY_VALUE',
+    'GIFT_CERTIFICATE',
+    'PACKAGE',
+    'PICK_ONE_FREE',
+    'CUSTOM',
+  ]),
   discountValue: z.number().nonnegative(),
   brandId: z.string().uuid().optional().nullable(),
   outletId: z.string().uuid().optional().nullable(),
   categoryId: z.string().uuid().optional().nullable(),
   couponCode: z.string().min(3).max(40).optional(),
-  image: z.string().url().optional().nullable(),
-  bannerImage: z.string().url().optional().nullable(),
+  image: z.string().max(800_000).optional().nullable(),
+  bannerImage: z.string().max(800_000).optional().nullable(),
   validFrom: z.coerce.date(),
   validUntil: z.coerce.date(),
   usageLimit: z.number().int().positive().optional().nullable(),
   perUserLimit: z.number().int().positive().default(1),
   membershipRequired: z.boolean().default(false),
   termsConditions: z.string().optional().nullable(),
+  offerRules: z.record(z.string(), z.unknown()).optional().nullable(),
   status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'EXPIRED', 'DISABLED']).default('DRAFT'),
   isWelcomeCoupon: z.boolean().optional(),
 });
@@ -106,7 +144,9 @@ export const createOutletApplicationSchema = z.object({
   ownerName: z.string().min(2).max(120),
   mobile: z.string().min(10).max(20),
   email: z.string().email(),
-  password: z.string().min(8).max(72),
+  password: z.string().min(8).max(72).optional().nullable(),
+  category: z.string().min(2).max(80).optional().nullable(),
+  categoryId: z.string().uuid().optional().nullable(),
   city: z.string().min(2).max(80),
   address: z.string().min(5).max(400),
   description: z.string().max(2000).optional().nullable(),
@@ -115,13 +155,25 @@ export const createOutletApplicationSchema = z.object({
   specialDiscountUntil: z.string().max(40).optional().nullable(),
   state: z.string().max(80).optional().nullable(),
   pincode: z.string().max(12).optional().nullable(),
+  capacityMin: z.union([z.string(), z.number()]).optional().nullable(),
+  capacityMax: z.union([z.string(), z.number()]).optional().nullable(),
+  capacity: z.union([z.string(), z.number()]).optional().nullable(),
+  serviceRange: z.string().max(200).optional().nullable(),
+  offerOn: z.array(z.string().max(80)).max(24).optional().nullable(),
+  logo: z.string().max(800_000).optional().nullable(),
+  coverImage: z.string().max(800_000).optional().nullable(),
+  googleMapsUrl: z.string().max(2000).optional().nullable(),
   images: z
     .array(
-      z.object({
-        name: z.string().max(200),
-        type: z.string().max(80).optional(),
-        size: z.number().optional(),
-      }),
+      z.union([
+        z.string().max(800_000),
+        z.object({
+          name: z.string().max(200),
+          type: z.string().max(80).optional(),
+          size: z.number().optional(),
+          dataUrl: z.string().max(800_000).optional(),
+        }),
+      ]),
     )
     .max(8)
     .optional()
@@ -135,6 +187,25 @@ export const createOutletApplicationSchema = z.object({
       discountPercent: z.union([z.string(), z.number()]).optional(),
       specialDiscount: z.union([z.string(), z.number()]).optional(),
       specialDiscountUntil: z.string().max(40).optional(),
+      capacityMin: z.union([z.string(), z.number()]).optional(),
+      capacityMax: z.union([z.string(), z.number()]).optional(),
+      capacity: z.union([z.string(), z.number()]).optional(),
+      serviceRange: z.string().max(200).optional(),
+      offerOn: z.array(z.string().max(80)).max(24).optional(),
+      category: z.string().max(80).optional(),
+      googleMapsUrl: z.string().max(2000).optional(),
+      coverImage: z.string().max(800_000).optional(),
+      schedule: z
+        .array(
+          z.object({
+            day: z.string().max(20),
+            open: z.string().max(20).optional(),
+            close: z.string().max(20).optional(),
+            closed: z.boolean().optional(),
+          }),
+        )
+        .max(7)
+        .optional(),
     })
     .optional()
     .nullable(),

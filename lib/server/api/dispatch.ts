@@ -31,9 +31,12 @@ import {
   createMembershipPlanSchema,
   createOutletApplicationSchema,
   membershipSubscribeSchema,
+  outletLoginSchema,
   razorpayVerifySchema,
   redeemCouponSchema,
   rejectApplicationSchema,
+  customerEmailLoginSchema,
+  customerEmailRegisterSchema,
   requestOtpSchema,
   updateCouponSchema,
   updateMembershipPlanSchema,
@@ -112,6 +115,46 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
       return jsonOk(data, 'OTP resent successfully');
     }
 
+    if (method === 'POST' && match(parts, 'auth/register-email')) {
+      rateLimit(`email-reg:${clientIp(req)}`, 10, 15 * 60_000);
+      const body = parseOrThrow<{
+        fullName: string;
+        email: string;
+        password: string;
+      }>(customerEmailRegisterSchema, await readJson(req));
+      const data = await authService.customerRegisterWithEmail(body);
+      await setAuthCookie('customer', data.token);
+      return jsonOk(
+        {
+          user: data.user,
+          isNewUser: data.isNewUser,
+          welcomeCoupon: data.welcomeCoupon,
+          whatsapp: data.whatsapp,
+        },
+        'Account created successfully',
+        201,
+      );
+    }
+
+    if (method === 'POST' && match(parts, 'auth/login-email')) {
+      rateLimit(`email-login:${clientIp(req)}`, 20, 15 * 60_000);
+      const body = parseOrThrow<{ email: string; password: string }>(
+        customerEmailLoginSchema,
+        await readJson(req),
+      );
+      const data = await authService.customerLoginWithEmail(body);
+      await setAuthCookie('customer', data.token);
+      return jsonOk(
+        {
+          user: data.user,
+          isNewUser: data.isNewUser,
+          welcomeCoupon: data.welcomeCoupon,
+          whatsapp: data.whatsapp,
+        },
+        'Authenticated successfully',
+      );
+    }
+
     if (method === 'POST' && match(parts, 'auth/logout')) {
       await clearAuthCookie('customer');
       return jsonOk(null, 'Logged out');
@@ -162,6 +205,17 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
     if (method === 'GET' && match(parts, 'coupons')) {
       const result = await couponService.listCoupons(queryObject(req));
       return jsonPaginated(result.items, result);
+    }
+
+    if (method === 'GET' && match(parts, 'coupons/welcome')) {
+      const preview = await couponService.getWelcomeOfferPreview();
+      return jsonOk(preview);
+    }
+
+    if (method === 'POST' && match(parts, 'coupons/welcome/claim')) {
+      const user = await requireCustomer(req);
+      const claim = await couponService.claimWelcomeCouponOrThrow(user.id);
+      return jsonOk(claim, 'Welcome coupon claimed', 201);
     }
 
     {
@@ -258,7 +312,10 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
       (match(parts, 'outlet-applications') ||
         match(parts, 'outlets/applications'))
     ) {
-      const body = parseOrThrow(createOutletApplicationSchema, await readJson(req));
+      const body = parseOrThrow<Parameters<typeof adminService.createOutletApplication>[0]>(
+        createOutletApplicationSchema,
+        await readJson(req),
+      );
       const app = await adminService.createOutletApplication(body);
       return jsonOk(app, 'Application submitted successfully', 201);
     }
@@ -352,7 +409,12 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
     // ── Outlet admin ──
     if (method === 'POST' && match(parts, 'outlet/auth/login')) {
       rateLimit(`login:${clientIp(req)}`, 20, 15 * 60_000);
-      const body = parseOrThrow(adminLoginSchema, await readJson(req));
+      const body = parseOrThrow<{
+        email?: string;
+        outletId?: string;
+        mobile?: string;
+        password: string;
+      }>(outletLoginSchema, await readJson(req));
       const data = await authService.outletLogin(body);
       await setAuthCookie('outlet', data.token);
       return jsonOk({ user: data.user, outlet: data.outlet }, 'Outlet logged in');
@@ -365,10 +427,22 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
 
     if (method === 'GET' && match(parts, 'outlet/auth/me')) {
       const user = await requireOutlet(req);
+      const outlet = user.outletId
+        ? await prisma.outlet.findUnique({
+            where: { id: user.outletId },
+            select: {
+              id: true,
+              businessName: true,
+              codePrefix: true,
+              status: true,
+            },
+          })
+        : null;
       return jsonOk({
         user: await authService.getMe(user.id),
         outletId: user.outletId,
         outletAdminId: user.outletAdminId,
+        outlet,
       });
     }
 
@@ -376,6 +450,20 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
       const user = await requireOutlet(req);
       if (!user.outletId) throw new AppError('Outlet context missing', 403, ErrorCodes.FORBIDDEN);
       return jsonOk(await adminService.getOutletDashboard(user.outletId));
+    }
+
+    if (method === 'GET' && match(parts, 'outlet/coupons')) {
+      const user = await requireOutlet(req);
+      if (!user.outletId) throw new AppError('Outlet context missing', 403, ErrorCodes.FORBIDDEN);
+      return jsonOk(await couponService.listOutletOffers(user.outletId));
+    }
+
+    if (method === 'GET' && match(parts, 'outlet/claims/ready')) {
+      const user = await requireOutlet(req);
+      if (!user.outletId) throw new AppError('Outlet context missing', 403, ErrorCodes.FORBIDDEN);
+      const q = queryObject(req);
+      const limit = typeof q.limit === 'string' ? Number(q.limit) : 40;
+      return jsonOk(await couponService.listOutletReadyClaims(user.outletId, limit));
     }
 
     if (method === 'POST' && match(parts, 'outlet/coupons/validate')) {
@@ -399,6 +487,9 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
         outletAdminId: user.outletAdminId,
         couponClaimId: body.couponClaimId,
         qrToken: body.qrToken,
+        billAmount: body.billAmount,
+        vouchersToUse: body.vouchersToUse,
+        selectedItem: body.selectedItem,
         deviceInfo: body.deviceInfo as Record<string, unknown> | undefined,
       });
       return jsonOk(result, 'Coupon redeemed successfully');
@@ -667,12 +758,14 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
               documents: true,
               images: true,
               logo: true,
+              openingInfo: true,
               status: true,
               rejectionReason: true,
               reviewedById: true,
               reviewedAt: true,
               createdAt: true,
               updatedAt: true,
+              category: { select: { id: true, name: true, slug: true } },
             },
           }),
           prisma.outletApplication.count({ where }),
@@ -789,11 +882,28 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
         if (m && method === 'PATCH') {
           await requirePermission(admin, 'coupons');
           const body = parseOrThrow(updateStatusSchema, await readJson(req));
-          const coupon = await prisma.coupon.update({
-            where: { id: m.id },
-            data: { status: body.status as never },
-          });
+          const coupon = await couponService.adminSetOfferStatus(
+            m.id,
+            body.status as 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'EXPIRED' | 'DISABLED',
+          );
           return jsonOk(coupon);
+        }
+      }
+
+      {
+        const m = match(parts, 'admin/coupons/:id/welcome');
+        if (m && method === 'POST') {
+          await requirePermission(admin, 'coupons');
+          const coupon = await couponService.linkAsWelcomeOffer(m.id);
+          await adminService.writeAuditLog({
+            adminId: admin.id,
+            action: 'WELCOME_COUPON_LINKED',
+            module: 'COUPONS',
+            entityType: 'Coupon',
+            entityId: m.id,
+            description: `Linked free welcome offer ${coupon.title}`,
+          });
+          return jsonOk(coupon, 'Free welcome offer linked');
         }
       }
 

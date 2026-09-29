@@ -2,6 +2,7 @@ import { prisma } from '../models/prisma';
 import { AppError, ErrorCodes } from '../utils/errors';
 import { hashSecret, normalizeMobile, parsePagination, slugify } from '../utils/crypto';
 import { Prisma, OutletStatus } from '@prisma/client';
+import { env } from '../config/env';
 
 export async function writeAuditLog(input: {
   adminId?: string;
@@ -210,6 +211,30 @@ export async function listOutletsAdmin(query: Record<string, unknown>) {
   return { items, page, limit, total };
 }
 
+async function linkOutletToYearlyMembership(
+  tx: Prisma.TransactionClient | typeof prisma,
+  outletId: string,
+) {
+  const { LOJI_MEMBERSHIP_SLUG } = await import('@/lib/membership-pricing')
+  const yearlyPlan =
+    (await tx.membershipPlan.findUnique({
+      where: { slug: LOJI_MEMBERSHIP_SLUG },
+    })) ??
+    (await tx.membershipPlan.findFirst({
+      where: { status: 'ACTIVE' },
+      orderBy: { createdAt: 'desc' },
+    }))
+  if (!yearlyPlan) return null
+  await tx.membershipPlanOutlet.upsert({
+    where: {
+      planId_outletId: { planId: yearlyPlan.id, outletId },
+    },
+    create: { planId: yearlyPlan.id, outletId },
+    update: {},
+  })
+  return yearlyPlan.id
+}
+
 export async function updateOutletStatus(
   adminId: string,
   outletId: string,
@@ -219,6 +244,10 @@ export async function updateOutletStatus(
     where: { id: outletId },
     data: { status },
   });
+
+  if (status === 'ACTIVE') {
+    await linkOutletToYearlyMembership(prisma, outletId)
+  }
 
   await writeAuditLog({
     adminId,
@@ -237,7 +266,9 @@ export async function createOutletApplication(input: {
   ownerName: string
   mobile: string
   email: string
-  password: string
+  password?: string | null
+  category?: string | null
+  categoryId?: string | null
   city: string
   address: string
   description?: string | null
@@ -246,7 +277,18 @@ export async function createOutletApplication(input: {
   specialDiscountUntil?: string | null
   state?: string | null
   pincode?: string | null
-  images?: Array<{ name: string; type?: string; size?: number }> | null
+  capacityMin?: string | number | null
+  capacityMax?: string | number | null
+  capacity?: string | number | null
+  serviceRange?: string | null
+  offerOn?: string[] | null
+  logo?: string | null
+  coverImage?: string | null
+  googleMapsUrl?: string | null
+  images?: Array<
+    | string
+    | { name: string; type?: string; size?: number; dataUrl?: string }
+  > | null
   openingInfo?: {
     days?: string
     open?: string
@@ -255,20 +297,63 @@ export async function createOutletApplication(input: {
     discountPercent?: string | number
     specialDiscount?: string | number
     specialDiscountUntil?: string
+    capacityMin?: string | number
+    capacityMax?: string | number
+    capacity?: string | number
+    serviceRange?: string
+    offerOn?: string[]
+    category?: string
+    googleMapsUrl?: string
+    coverImage?: string
+    schedule?: Array<{
+      day: string
+      open?: string
+      close?: string
+      closed?: boolean
+    }>
   } | null
 }) {
   const mobile = input.mobile.replace(/\D/g, '')
   const email = String(input.email).trim().toLowerCase()
   if (!email) {
-    throw new AppError('Email is required for outlet login', 400, ErrorCodes.INVALID_REQUEST)
-  }
-  if (!input.password || input.password.length < 8) {
-    throw new AppError('Password must be at least 8 characters', 400, ErrorCodes.INVALID_REQUEST)
+    throw new AppError(
+      'Email is required — login credentials will be sent here after approval',
+      400,
+      ErrorCodes.INVALID_REQUEST,
+    )
   }
 
   const existingEmail = await prisma.user.findUnique({ where: { email } })
   if (existingEmail && existingEmail.role === 'OUTLET_ADMIN') {
-    throw new AppError('This email is already registered as an outlet', 409, ErrorCodes.CONFLICT)
+    throw new AppError(
+      'This email is already registered as an outlet',
+      409,
+      ErrorCodes.CONFLICT,
+    )
+  }
+
+  const categoryLabel = (
+    input.category?.trim() ||
+    input.openingInfo?.category?.trim() ||
+    ''
+  ).trim()
+
+  let categoryId = input.categoryId?.trim() || null
+  if (!categoryId && categoryLabel) {
+    const catSlug = slugify(categoryLabel)
+    const existing = await prisma.category.findUnique({ where: { slug: catSlug } })
+    if (existing) {
+      categoryId = existing.id
+    } else {
+      const created = await prisma.category.create({
+        data: {
+          name: categoryLabel,
+          slug: catSlug,
+          status: 'ACTIVE',
+        },
+      })
+      categoryId = created.id
+    }
   }
 
   const discountRaw =
@@ -280,22 +365,41 @@ export async function createOutletApplication(input: {
     input.openingInfo?.specialDiscountUntil?.trim() ||
     null
 
-  const discountNote =
-    discountRaw != null && String(discountRaw).trim()
-      ? `Regular discount: ${String(discountRaw).trim()}%`
-      : null
-  const specialNote =
-    specialRaw != null && String(specialRaw).trim()
-      ? `Special discount: ${String(specialRaw).trim()}%${
-          specialUntil ? ` (valid until ${specialUntil})` : ''
-        }`
-      : null
+  const capacitySingle =
+    input.capacity ?? input.openingInfo?.capacity ?? null
+  const capacityMin =
+    input.capacityMin ?? input.openingInfo?.capacityMin ?? capacitySingle
+  const capacityMax =
+    input.capacityMax ?? input.openingInfo?.capacityMax ?? capacitySingle
+  const serviceRange =
+    input.serviceRange?.trim() ||
+    input.openingInfo?.serviceRange?.trim() ||
+    null
+  const offerOn = Array.from(
+    new Set(
+      [...(input.offerOn ?? []), ...(input.openingInfo?.offerOn ?? [])]
+        .map((x) => String(x).trim())
+        .filter(Boolean),
+    ),
+  )
 
-  const description = [input.description?.trim(), discountNote, specialNote]
-    .filter(Boolean)
-    .join('\n')
+  const googleMapsUrl =
+    input.googleMapsUrl?.trim() ||
+    input.openingInfo?.googleMapsUrl?.trim() ||
+    null
+  const coverImage =
+    input.coverImage?.trim() ||
+    input.openingInfo?.coverImage?.trim() ||
+    null
+  const logo = input.logo?.trim() || null
+  const schedule = input.openingInfo?.schedule
 
-  const passwordHash = await hashSecret(input.password)
+  const description = input.description?.trim() || null
+
+  const passwordHash =
+    input.password && input.password.length >= 8
+      ? await hashSecret(input.password)
+      : null
 
   const openingInfo = {
     days: input.openingInfo?.days?.trim() || undefined,
@@ -311,15 +415,37 @@ export async function createOutletApplication(input: {
         ? String(specialRaw).trim()
         : undefined,
     specialDiscountUntil: specialUntil || undefined,
+    capacityMin:
+      capacityMin != null && String(capacityMin).trim()
+        ? String(capacityMin).trim()
+        : undefined,
+    capacityMax:
+      capacityMax != null && String(capacityMax).trim()
+        ? String(capacityMax).trim()
+        : undefined,
+    capacity:
+      capacitySingle != null && String(capacitySingle).trim()
+        ? String(capacitySingle).trim()
+        : undefined,
+    serviceRange: serviceRange || undefined,
+    offerOn: offerOn.length > 0 ? offerOn : undefined,
+    category: categoryLabel || undefined,
+    googleMapsUrl: googleMapsUrl || undefined,
+    coverImage: coverImage || undefined,
+    schedule: schedule?.length ? schedule : undefined,
   }
 
   const images =
     input.images && input.images.length > 0
-      ? input.images.map((img) => ({
-          name: img.name,
-          type: img.type,
-          size: img.size,
-        }))
+      ? input.images.map((img) => {
+          if (typeof img === 'string') return img
+          return {
+            name: img.name,
+            type: img.type,
+            size: img.size,
+            dataUrl: img.dataUrl,
+          }
+        })
       : undefined
 
   return prisma.outletApplication.create({
@@ -329,11 +455,13 @@ export async function createOutletApplication(input: {
       mobile,
       email,
       passwordHash,
+      categoryId,
       city: input.city.trim(),
       address: input.address.trim(),
       state: input.state?.trim() || null,
       pincode: input.pincode?.trim() || null,
-      description: description || null,
+      description,
+      logo,
       images: images ? (images as Prisma.InputJsonValue) : undefined,
       openingInfo: openingInfo as Prisma.InputJsonValue,
       status: 'PENDING',
@@ -348,27 +476,75 @@ export async function createOutletApplication(input: {
   })
 }
 
+async function allocateOutletPublicId(
+  tx: Prisma.TransactionClient,
+  businessName: string,
+): Promise<string> {
+  const { outletCodePrefix } = await import('@/lib/offer-rules')
+  const prefix = (outletCodePrefix(businessName) || 'OUT').slice(0, 3)
+  for (let n = 1; n <= 999; n++) {
+    const code = `LJ-${prefix}${String(n).padStart(3, '0')}`
+    const exists = await tx.outlet.findFirst({
+      where: { codePrefix: code },
+      select: { id: true },
+    })
+    if (!exists) return code
+  }
+  return `LJ-${prefix}${Date.now().toString(36).toUpperCase().slice(-4)}`
+}
+
+function extractCoverFromApplication(app: {
+  images: unknown
+  openingInfo: unknown
+  logo: string | null
+}): string | null {
+  const oi = (app.openingInfo ?? {}) as Record<string, unknown>
+  if (typeof oi.coverImage === 'string' && oi.coverImage.trim()) {
+    return oi.coverImage.trim()
+  }
+  if (Array.isArray(app.images)) {
+    for (const item of app.images) {
+      if (typeof item === 'string' && item.startsWith('data:')) return item
+      if (
+        item &&
+        typeof item === 'object' &&
+        'dataUrl' in item &&
+        typeof (item as { dataUrl?: string }).dataUrl === 'string'
+      ) {
+        return (item as { dataUrl: string }).dataUrl
+      }
+    }
+  }
+  return null
+}
+
 export async function approveOutletApplication(adminId: string, applicationId: string) {
-  return prisma.$transaction(async (tx) => {
-    const app = await tx.outletApplication.findUnique({ where: { id: applicationId } });
-    if (!app) throw new AppError('Application not found', 404, ErrorCodes.NOT_FOUND);
+  const {
+    generateOutletPassword,
+    sendOutletLoginCredentials,
+  } = await import('../integrations/email/client')
+
+  const plainPassword = generateOutletPassword()
+  const passwordHash = await hashSecret(plainPassword)
+
+  const result = await prisma.$transaction(async (tx) => {
+    const app = await tx.outletApplication.findUnique({
+      where: { id: applicationId },
+    })
+    if (!app) throw new AppError('Application not found', 404, ErrorCodes.NOT_FOUND)
     if (app.status !== 'PENDING') {
-      throw new AppError('Application already reviewed', 409, ErrorCodes.CONFLICT);
+      throw new AppError('Application already reviewed', 409, ErrorCodes.CONFLICT)
     }
 
-    const mobile = normalizeMobile(app.mobile);
+    const mobile = normalizeMobile(app.mobile)
     const loginEmail = (
       app.email?.trim() ||
       `outlet${mobile.slice(-10)}@loji.app`
-    ).toLowerCase();
-    const usedFallbackEmail = !app.email?.trim();
-    const usedFallbackPassword = !app.passwordHash;
-    const passwordHash =
-      app.passwordHash || (await hashSecret(`Outlet@${mobile.slice(-4)}`));
+    ).toLowerCase()
+    const usedFallbackEmail = !app.email?.trim()
 
-    const imageList = Array.isArray(app.images)
-      ? (app.images as unknown[]).filter((x): x is string => typeof x === 'string')
-      : [];
+    const publicOutletId = await allocateOutletPublicId(tx, app.businessName)
+    const coverImage = extractCoverFromApplication(app)
 
     const outlet = await tx.outlet.create({
       data: {
@@ -383,18 +559,18 @@ export async function approveOutletApplication(adminId: string, applicationId: s
         pincode: app.pincode,
         description: app.description,
         logo: app.logo,
-        coverImage: imageList[0] ?? null,
+        coverImage,
+        codePrefix: publicOutletId,
         openingInfo: (app.openingInfo as Prisma.InputJsonValue) ?? undefined,
         status: 'ACTIVE',
       },
-    });
+    })
 
-    // Reuse existing user by email or mobile (avoid unique constraint crashes)
     let adminUser = await tx.user.findFirst({
       where: {
         OR: [{ email: loginEmail }, { mobile }],
       },
-    });
+    })
 
     if (adminUser) {
       adminUser = await tx.user.update({
@@ -409,7 +585,7 @@ export async function approveOutletApplication(adminId: string, applicationId: s
           isMobileVerified: true,
           isEmailVerified: true,
         },
-      });
+      })
     } else {
       adminUser = await tx.user.create({
         data: {
@@ -422,7 +598,7 @@ export async function approveOutletApplication(adminId: string, applicationId: s
           isMobileVerified: true,
           isEmailVerified: true,
         },
-      });
+      })
     }
 
     await tx.outletAdmin.upsert({
@@ -435,9 +611,10 @@ export async function approveOutletApplication(adminId: string, applicationId: s
         status: 'ACTIVE',
       },
       update: { status: 'ACTIVE' },
-    });
+    })
 
-    // Persist email on application if it was missing
+    await linkOutletToYearlyMembership(tx, outlet.id)
+
     const updated = await tx.outletApplication.update({
       where: { id: applicationId },
       data: {
@@ -447,7 +624,7 @@ export async function approveOutletApplication(adminId: string, applicationId: s
         email: loginEmail,
         passwordHash: null,
       },
-    });
+    })
 
     await tx.auditLog.create({
       data: {
@@ -459,31 +636,55 @@ export async function approveOutletApplication(adminId: string, applicationId: s
         description: `Approved application for ${app.businessName}`,
         metadata: {
           outletId: outlet.id,
+          publicOutletId,
           outletAdminUserId: adminUser.id,
           loginEmail,
           usedFallbackEmail,
-          usedFallbackPassword,
+          credentialsGenerated: true,
         },
       },
-    });
+    })
 
     return {
       application: updated,
       outlet,
+      publicOutletId,
       outletAdminUserId: adminUser.id,
-      login: {
-        email: loginEmail,
-        temporaryPassword: usedFallbackPassword
-          ? `Outlet@${mobile.slice(-4)}`
-          : null,
-        note: usedFallbackEmail
-          ? 'Application had no email — generated login email. Share credentials with the partner.'
-          : usedFallbackPassword
-            ? 'No password was set on join — temporary password generated.'
-            : 'Partner can login with the email and password from join form.',
-      },
-    };
-  });
+      loginEmail,
+      usedFallbackEmail,
+      businessName: app.businessName,
+    }
+  })
+
+  const loginUrl = `${env.frontendUrl.replace(/\/$/, '')}/outlet/login`
+
+  // Receiver = email from application details; sender = nidhikalpana555@gmail.com (email client From)
+  const mail = await sendOutletLoginCredentials({
+    to: result.loginEmail,
+    businessName: result.businessName,
+    email: result.loginEmail,
+    password: plainPassword,
+    loginUrl,
+    outletId: result.publicOutletId,
+  })
+
+  return {
+    application: result.application,
+    outlet: result.outlet,
+    outletId: result.publicOutletId,
+    outletAdminUserId: result.outletAdminUserId,
+    login: {
+      outletId: result.publicOutletId,
+      email: result.loginEmail,
+      temporaryPassword: plainPassword,
+      note: mail.emailed
+        ? `Outlet ID & password emailed to ${result.loginEmail} (from nidhikalpana555@gmail.com).`
+        : `Credentials generated but email NOT sent to ${result.loginEmail}. ${mail.error || 'Set GMAIL_APP_PASSWORD in .env (Google App Password), then restart the server.'}`,
+      emailed: mail.emailed,
+      emailProvider: mail.provider,
+      emailError: mail.error,
+    },
+  }
 }
 
 export async function rejectOutletApplication(
@@ -557,6 +758,15 @@ export async function updateSettings(
       }),
     ),
   );
+
+  // Keep Coupon.isWelcomeCoupon in sync when admin sets welcome_coupon_id
+  if (
+    typeof updates.welcome_coupon_id === 'string' &&
+    updates.welcome_coupon_id.trim()
+  ) {
+    const { linkAsWelcomeOffer } = await import('./coupon.service')
+    await linkAsWelcomeOffer(String(updates.welcome_coupon_id).trim())
+  }
 
   await writeAuditLog({
     adminId,

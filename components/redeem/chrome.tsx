@@ -191,8 +191,10 @@ export function CityPicker({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex items-center gap-1 text-white transition hover:opacity-90 ${
-          compact ? '' : 'rounded-full border border-white/15 bg-white/5 px-2.5 py-1.5'
+        className={`inline-flex min-h-10 items-center gap-1 text-white transition hover:opacity-90 ${
+          compact
+            ? 'rounded-full px-2.5 py-2'
+            : 'rounded-full border border-white/15 bg-white/5 px-2.5 py-1.5'
         }`}
         aria-label="Select city"
         aria-expanded={open}
@@ -383,13 +385,13 @@ export function CustomerNav({
       </div>
       {open && (
         <div className="border-t border-white/10 bg-[#080b0d] px-4 py-3 md:hidden">
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-1">
             {links.map((l) => (
               <a
                 key={l.href}
                 href={l.href}
                 onClick={() => setOpen(false)}
-                className="text-sm text-slate-200"
+                className="flex min-h-11 items-center text-base text-slate-200"
               >
                 {l.label}
               </a>
@@ -399,7 +401,7 @@ export function CustomerNav({
                 <a
                   href="/profile"
                   onClick={() => setOpen(false)}
-                  className="inline-flex items-center gap-2 text-sm font-bold text-white"
+                  className="inline-flex min-h-11 items-center gap-2 text-base font-bold text-white"
                 >
                   <UserRound className="size-4 text-[var(--redeem-red)]" />
                   My profile
@@ -407,14 +409,14 @@ export function CustomerNav({
                 <a
                   href="/my-coupons"
                   onClick={() => setOpen(false)}
-                  className="text-sm text-slate-200"
+                  className="flex min-h-11 items-center text-base text-slate-200"
                 >
                   My coupons
                 </a>
                 <button
                   type="button"
                   onClick={() => void logout()}
-                  className="inline-flex items-center gap-2 text-left text-sm text-slate-400"
+                  className="inline-flex min-h-11 items-center gap-2 text-left text-base text-slate-400"
                 >
                   <LogOut className="size-4" />
                   Log out
@@ -428,7 +430,7 @@ export function CustomerNav({
                     setOpen(false)
                     onLogin?.()
                   }}
-                  className="text-left text-sm text-slate-200"
+                  className="min-h-11 text-left text-base text-slate-200"
                 >
                   Log in
                 </button>
@@ -438,16 +440,16 @@ export function CustomerNav({
                     setOpen(false)
                     onSignup?.()
                   }}
-                  className="text-left text-sm font-bold text-[var(--redeem-red)]"
+                  className="min-h-11 text-left text-base font-bold text-[var(--redeem-red)]"
                 >
                   Sign up free
                 </button>
               </>
             )}
             <a
-              href="/outlet"
+              href="/outlet/login"
               onClick={() => setOpen(false)}
-              className="text-sm font-bold text-[var(--redeem-red)]"
+              className="flex min-h-11 items-center text-base font-bold text-[var(--redeem-red)]"
             >
               Outlet login
             </a>
@@ -460,15 +462,20 @@ export function CustomerNav({
   )
 }
 
-/** Mobile sticky bottom tabs — hide on hero + footer, show after scroll */
+/** Mobile sticky bottom tabs — always on inner pages; on home after hero scroll */
 function MobileBottomNav() {
   const pathname = usePathname() || '/'
-  const [visible, setVisible] = useState(false)
+  const isHome = pathname === '/'
+  const [visible, setVisible] = useState(!isHome)
 
   useEffect(() => {
+    if (!isHome) {
+      setVisible(true)
+      return
+    }
+
     function update() {
       const y = window.scrollY
-      // Stay hidden through hero / top of page
       const pastHero = y > Math.min(window.innerHeight * 0.55, 420)
 
       const footer = document.getElementById('stay-connected')
@@ -488,7 +495,7 @@ function MobileBottomNav() {
       window.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }
-  }, [pathname])
+  }, [pathname, isHome])
 
   const items = [
     {
@@ -625,7 +632,7 @@ export function SiteFooter() {
         </div>
 
         {/* Nav links */}
-        <nav className="mt-7 flex flex-nowrap items-center justify-center whitespace-nowrap text-[12px] font-medium text-white sm:mt-8 sm:text-[15px]">
+        <nav className="mt-7 flex flex-wrap items-center justify-center gap-x-1 gap-y-2 text-[13px] font-medium text-white sm:mt-8 sm:text-[15px]">
           {[
             { href: '/how-it-works', label: 'About' },
             { href: '/join-outlet', label: 'For Outlets' },
@@ -633,11 +640,11 @@ export function SiteFooter() {
             { href: '/help', label: 'Contact' },
           ].map((l, i, arr) => (
             <span key={l.label} className="inline-flex items-center">
-              <a href={l.href} className="px-1.5 transition hover:opacity-80 sm:px-3">
+              <a href={l.href} className="px-2 py-1 transition hover:opacity-80 sm:px-3">
                 {l.label}
               </a>
               {i < arr.length - 1 ? (
-                <span className="select-none text-white/50" aria-hidden>
+                <span className="hidden select-none text-white/50 sm:inline" aria-hidden>
                   |
                 </span>
               ) : null}

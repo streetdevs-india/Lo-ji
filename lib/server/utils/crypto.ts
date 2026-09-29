@@ -1,5 +1,6 @@
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'crypto';
 import argon2 from 'argon2';
+import { buildRedeemQrPayload as buildQr } from '@/lib/offer-rules';
 
 function randomFromAlphabet(alphabet: string, length: number): string {
   const bytes = randomBytes(length);
@@ -35,11 +36,34 @@ export function generateQrToken(): string {
 }
 
 export function generateCustomerCouponCode(prefix = 'RD'): string {
-  return `${prefix}-${randomFromAlphabet(COUPON_ALPHABET, 10)}`;
+  const clean = prefix
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '')
+    .slice(0, 8) || 'RD';
+  return `${clean}-${randomFromAlphabet(COUPON_ALPHABET, 8)}`;
 }
 
 export function generateCouponCode(prefix = 'OFFER'): string {
-  return `${prefix}${randomFromAlphabet(COUPON_ALPHABET, 8)}`;
+  const clean =
+    prefix
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '')
+      .slice(0, 8) || 'OFFER';
+  return `${clean}-${randomFromAlphabet(COUPON_ALPHABET, 6)}`;
+}
+
+export const buildRedeemQrPayload = buildQr;
+
+export function extractQrToken(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{')) return trimmed;
+  try {
+    const parsed = JSON.parse(trimmed) as { t?: string };
+    if (parsed?.t && typeof parsed.t === 'string') return parsed.t;
+  } catch {
+    /* fall through */
+  }
+  return trimmed;
 }
 
 export function sha256(value: string): string {

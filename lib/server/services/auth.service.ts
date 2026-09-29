@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { OtpPurpose, UserRole } from '@prisma/client';
 import { prisma } from '../models/prisma';
 import { requestOtp, verifyOtp } from './otp.service';
@@ -10,6 +11,26 @@ import { hashSecret, normalizeMobile, verifySecret } from '../utils/crypto';
 import { AppError, ErrorCodes } from '../utils/errors';
 import { signToken } from '../utils/jwt';
 import { createInAppNotification } from './notification.service';
+
+/** Unique placeholder mobile for email-only customers (DB requires mobile). */
+function syntheticMobileFromEmail(email: string, salt = 0): string {
+  const hex = createHash('sha256')
+    .update(`${email.toLowerCase()}:${salt}`)
+    .digest('hex');
+  const n = BigInt('0x' + hex.slice(0, 12)) % BigInt(10_000_000_000);
+  let s = n.toString().padStart(10, '0');
+  if (s[0] < '6') s = `6${s.slice(1)}`;
+  return normalizeMobile(s);
+}
+
+async function allocateEmailMobile(email: string): Promise<string> {
+  for (let salt = 0; salt < 20; salt++) {
+    const mobile = syntheticMobileFromEmail(email, salt);
+    const taken = await prisma.user.findUnique({ where: { mobile } });
+    if (!taken) return mobile;
+  }
+  throw new AppError('Could not allocate account id', 500, ErrorCodes.INTERNAL_SERVER_ERROR);
+}
 
 export async function customerRequestOtp(input: {
   mobile: string;
@@ -121,6 +142,100 @@ export async function customerVerifyOtp(input: {
   };
 }
 
+export async function customerRegisterWithEmail(input: {
+  fullName: string;
+  email: string;
+  password: string;
+}) {
+  const email = input.email.trim().toLowerCase();
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    throw new AppError('Email already registered', 409, ErrorCodes.CONFLICT);
+  }
+
+  const mobile = await allocateEmailMobile(email);
+  const passwordHash = await hashSecret(input.password);
+
+  const user = await prisma.user.create({
+    data: {
+      mobile,
+      email,
+      fullName: input.fullName.trim(),
+      passwordHash,
+      role: UserRole.CUSTOMER,
+      status: 'ACTIVE',
+      isEmailVerified: true,
+      isMobileVerified: false,
+      lastLoginAt: new Date(),
+    },
+  });
+
+  const welcomeClaim = await claimWelcomeCoupon(user.id);
+
+  await createInAppNotification({
+    userId: user.id,
+    type: 'SYSTEM',
+    title: 'Welcome to Lo-ji',
+    body: 'Your email account is ready. Explore coupons and save more.',
+  });
+
+  const token = signToken({ sub: user.id, role: user.role });
+  return {
+    token,
+    user: sanitizeUser(user),
+    isNewUser: true,
+    welcomeCoupon: welcomeClaim,
+    whatsapp: null,
+  };
+}
+
+export async function customerLoginWithEmail(input: {
+  email: string;
+  password: string;
+}) {
+  const email = input.email.trim().toLowerCase();
+  const user = await prisma.user.findFirst({
+    where: {
+      email,
+      role: UserRole.CUSTOMER,
+    },
+  });
+
+  if (!user || !user.passwordHash) {
+    throw new AppError('Invalid email or password', 401, ErrorCodes.UNAUTHORIZED);
+  }
+
+  const ok = await verifySecret(user.passwordHash, input.password);
+  if (!ok) {
+    throw new AppError('Invalid email or password', 401, ErrorCodes.UNAUTHORIZED);
+  }
+
+  if (user.status === 'BLOCKED' || user.status === 'DISABLED') {
+    throw new AppError('Account is not active', 403, ErrorCodes.FORBIDDEN);
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { lastLoginAt: new Date() },
+  });
+
+  await createInAppNotification({
+    userId: user.id,
+    type: 'SYSTEM',
+    title: 'Signed in successfully',
+    body: 'Welcome back to Lo-ji.',
+  });
+
+  const token = signToken({ sub: user.id, role: user.role });
+  return {
+    token,
+    user: sanitizeUser(user),
+    isNewUser: false,
+    welcomeCoupon: null,
+    whatsapp: null,
+  };
+}
+
 export async function adminLogin(input: {
   email?: string;
   mobile?: string;
@@ -160,18 +275,73 @@ export async function adminLogin(input: {
 
 export async function outletLogin(input: {
   email?: string;
+  outletId?: string;
   mobile?: string;
   password: string;
 }) {
-  const user = await prisma.user.findFirst({
-    where: {
-      OR: [
-        input.email ? { email: input.email.toLowerCase() } : undefined,
-        input.mobile ? { mobile: normalizeMobile(input.mobile) } : undefined,
-      ].filter(Boolean) as Array<{ email: string } | { mobile: string }>,
-      role: UserRole.OUTLET_ADMIN,
-    },
-  });
+  const outletIdRaw = (input.outletId || '').trim();
+  const emailRaw = (input.email || '').trim();
+  const looksLikeEmail = emailRaw.includes('@');
+  // Prefer explicit Outlet ID (codePrefix). Do not treat outlet codes as email.
+  const codePrefixLogin =
+    outletIdRaw && !outletIdRaw.includes('@')
+      ? outletIdRaw
+      : !looksLikeEmail && emailRaw && !emailRaw.includes('@')
+        ? emailRaw
+        : '';
+
+  let user =
+    looksLikeEmail || input.mobile
+      ? await prisma.user.findFirst({
+          where: {
+            OR: [
+              looksLikeEmail
+                ? { email: emailRaw.toLowerCase() }
+                : undefined,
+              input.mobile
+                ? { mobile: normalizeMobile(input.mobile) }
+                : undefined,
+            ].filter(Boolean) as Array<{ email: string } | { mobile: string }>,
+            role: UserRole.OUTLET_ADMIN,
+          },
+        })
+      : null;
+
+  let preferredOutletId: string | undefined;
+
+  // Login with public Outlet ID (codePrefix), e.g. LJ-PDD001 / LJ-VA001
+  if (codePrefixLogin) {
+    const outlet = await prisma.outlet.findFirst({
+      where: {
+        codePrefix: { equals: codePrefixLogin, mode: 'insensitive' },
+      },
+    });
+    if (!outlet) {
+      throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
+    }
+    if (outlet.status !== 'ACTIVE') {
+      throw new AppError(
+        outlet.status === 'REJECTED'
+          ? 'Outlet application was rejected'
+          : outlet.status === 'PENDING'
+            ? 'Outlet is still pending approval'
+            : 'Outlet is not active',
+        403,
+        ErrorCodes.FORBIDDEN,
+      );
+    }
+    preferredOutletId = outlet.id;
+    const linkForOutlet = await prisma.outletAdmin.findFirst({
+      where: { outletId: outlet.id, status: 'ACTIVE' },
+      include: { user: true },
+    });
+    if (!linkForOutlet?.user || linkForOutlet.user.role !== UserRole.OUTLET_ADMIN) {
+      throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
+    }
+    // When logging in with Outlet ID, always bind that outlet — even if the
+    // same email also admins other outlets (email login would otherwise pick first).
+    user = linkForOutlet.user;
+  }
 
   if (!user || !user.passwordHash) {
     throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
@@ -182,10 +352,24 @@ export async function outletLogin(input: {
     throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
   }
 
-  const link = await prisma.outletAdmin.findFirst({
-    where: { userId: user.id, status: 'ACTIVE' },
-    include: { outlet: true },
-  });
+  if (user.status !== 'ACTIVE') {
+    throw new AppError('Account is not active', 403, ErrorCodes.FORBIDDEN);
+  }
+
+  const link = preferredOutletId
+    ? await prisma.outletAdmin.findFirst({
+        where: {
+          userId: user.id,
+          outletId: preferredOutletId,
+          status: 'ACTIVE',
+        },
+        include: { outlet: true },
+      })
+    : await prisma.outletAdmin.findFirst({
+        where: { userId: user.id, status: 'ACTIVE' },
+        include: { outlet: true },
+        orderBy: { createdAt: 'asc' },
+      });
 
   if (!link) {
     throw new AppError('No active outlet assignment', 403, ErrorCodes.FORBIDDEN);
@@ -193,6 +377,14 @@ export async function outletLogin(input: {
 
   if (link.outlet.status === 'SUSPENDED') {
     throw new AppError('Outlet is suspended', 403, ErrorCodes.OUTLET_SUSPENDED);
+  }
+
+  if (link.outlet.status !== 'ACTIVE') {
+    throw new AppError(
+      'Outlet is not active — pending or rejected outlets cannot login',
+      403,
+      ErrorCodes.FORBIDDEN,
+    );
   }
 
   await prisma.user.update({
@@ -214,6 +406,7 @@ export async function outletLogin(input: {
       id: link.outlet.id,
       businessName: link.outlet.businessName,
       status: link.outlet.status,
+      codePrefix: link.outlet.codePrefix,
     },
   };
 }

@@ -19,6 +19,8 @@ import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { AuthModal } from '@/components/redeem/auth-modal'
 import { CustomerNav, SiteFooter } from '@/components/redeem/chrome'
+import { CouponPassModal } from '@/components/redeem/coupon-pass'
+import { buildRedeemQrPayload } from '@/lib/offer-rules'
 import {
   api,
   MEMBERSHIP_PLANS,
@@ -44,6 +46,11 @@ type Plan = {
   discountPercentage?: string | number | null
   planKey?: MembershipPlanKey
   outlets?: PartnerOutlet[]
+  benefits?: unknown
+  basePrice?: number | null
+  gstPercent?: number | null
+  gstAmount?: number | null
+  totalPayable?: number | null
 }
 
 type OpeningInfo = {
@@ -61,6 +68,17 @@ type OutletCoupon = {
   validFrom?: string
   validUntil?: string
   membershipRequired?: boolean
+  shortDescription?: string | null
+  description?: string | null
+  brochurePack?: string
+  brochureCount?: number | null
+  perUserLimit?: number
+  usageLimit?: number | null
+  termsConditions?: string | null
+  redemptionRules?: string | null
+  notes?: string | null
+  offerRules?: unknown
+  ruleSummary?: string[]
 }
 
 type PartnerOutlet = {
@@ -114,56 +132,64 @@ function formatPrice(price: string | number) {
   return `₹${n % 1 === 0 ? n.toFixed(0) : n.toFixed(2)}`
 }
 
+function formatMemDate(iso?: string | null) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
 function detectPlanKey(p: Plan): MembershipPlanKey {
-  const slug = (p.slug ?? '').toLowerCase()
-  const name = (p.name ?? '').toLowerCase()
-  if (
-    slug.includes('yearly') ||
-    name.includes('yearly') ||
-    p.durationUnit === 'YEAR' ||
-    (p.durationValue ?? 0) >= 12
-  ) {
-    return 'yearly'
-  }
-  return 'monthly'
+  return 'yearly'
 }
 
 function periodLabel(plan: Plan) {
   if (plan.period) return plan.period
-  return detectPlanKey(plan) === 'yearly' ? '/ year' : '/ month'
+  return '/ year'
 }
 
 function enrichPlan(p: Plan): Plan {
   const planKey = detectPlanKey(p)
   const meta = MEMBERSHIP_PLANS.find((m) => m.key === planKey)
   const fromBenefits = p.benefitItems?.map((b) => b.title).filter(Boolean)
-  const disc =
-    p.discountPercentage != null ? Number(p.discountPercentage) : null
-  const fallbackPoints =
-    disc != null && !Number.isNaN(disc)
+  const benefits =
+    p.benefits && typeof p.benefits === 'object'
+      ? (p.benefits as Record<string, unknown>)
+      : null
+  const num = (v: unknown) => {
+    const n = Number(v)
+    return Number.isFinite(n) ? n : null
+  }
+  const gstPoints =
+    benefits?.basePrice != null
       ? [
-          `Extra ${disc}% member discount at listed outlets`,
-          'Exclusive member coupons',
-          'OTP + QR redemption support',
+          `₹${benefits.basePrice} + ${benefits.gstPercent ?? 18}% GST`,
+          `Total payable ₹${benefits.totalPayable ?? p.price}`,
+          'Valid for 1 full year from activation',
+          'Partner outlets + outlet-wise coupons included',
         ]
-      : ['Member benefits at partner outlets']
+      : null
   return {
     ...p,
     planKey,
     name: p.name.replace(/REDEEM/gi, 'Lo-ji'),
-    tag:
-      meta?.tag ??
-      (planKey === 'yearly' || (p.durationValue ?? 0) >= 12
-        ? 'Best value'
-        : 'Popular'),
+    tag: meta?.tag ?? '1 year access',
     period: periodLabel(p),
     points:
       fromBenefits && fromBenefits.length > 0
         ? fromBenefits
-        : meta
-          ? [...meta.points]
-          : fallbackPoints,
+        : gstPoints ?? (meta ? [...meta.points] : ['Member benefits at partner outlets']),
     outlets: p.outlets,
+    benefits: p.benefits,
+    basePrice: (p as Plan).basePrice ?? num(benefits?.basePrice),
+    gstPercent: (p as Plan).gstPercent ?? num(benefits?.gstPercent),
+    gstAmount: (p as Plan).gstAmount ?? num(benefits?.gstAmount),
+    totalPayable:
+      (p as Plan).totalPayable ??
+      num(benefits?.totalPayable) ??
+      Number(p.price),
   }
 }
 
@@ -262,10 +288,11 @@ const FALLBACK: Plan[] = MEMBERSHIP_PLANS.map((p) => ({
 }))
 
 function parsePlanKey(raw: string | null): MembershipPlanKey | null {
-  if (raw === 'monthly' || raw === 'yearly') return raw
-  if (raw === 'redeem-plus-monthly') return 'monthly'
-  if (raw === 'redeem-plus-yearly') return 'yearly'
-  return null
+  if (!raw) return null
+  if (raw === 'yearly' || raw === 'lo-ji-yearly' || raw === 'redeem-plus-yearly')
+    return 'yearly'
+  if (raw === 'monthly' || raw === 'redeem-plus-monthly') return 'yearly'
+  return 'yearly'
 }
 
 export function MembershipPage() {
@@ -279,7 +306,9 @@ export function MembershipPage() {
   )
 
   const [plans, setPlans] = useState<Plan[]>(FALLBACK)
+  const [plansFromApi, setPlansFromApi] = useState(false)
   const [outlets, setOutlets] = useState<PartnerOutlet[]>(FALLBACK_OUTLETS)
+  const [outletsFromApi, setOutletsFromApi] = useState(false)
   const [loading, setLoading] = useState(true)
   const [buyingId, setBuyingId] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -287,6 +316,24 @@ export function MembershipPage() {
   const [authOpen, setAuthOpen] = useState(false)
   const [pendingPlanId, setPendingPlanId] = useState<string | null>(null)
   const [outletQuery, setOutletQuery] = useState('')
+  const [hasMembership, setHasMembership] = useState(false)
+  const [myMembership, setMyMembership] = useState<{
+    status: string
+    plan: string
+    planId?: string
+    startDate?: string
+    expiryDate?: string
+  } | null>(null)
+  const [claimingId, setClaimingId] = useState<string | null>(null)
+  const [activePass, setActivePass] = useState<{
+    title: string
+    code: string
+    qr: string
+    subtitle?: string
+    brochureNote?: string
+    status?: string
+    validUntil?: string | null
+  } | null>(null)
   const detailRoot = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -299,11 +346,17 @@ export function MembershipPage() {
       try {
         const [plansRes, outletsRes] = await Promise.all([
           api<Plan[]>('/membership-plans'),
-          api<{ items: PartnerOutlet[] }>('/outlets?limit=20'),
+          api<{ items: PartnerOutlet[] }>('/outlets?limit=100'),
         ])
         if (cancelled) return
-        if (plansRes.data?.length) setPlans(plansRes.data.map(enrichPlan))
-        if (outletsRes.data?.items?.length) setOutlets(outletsRes.data.items)
+        if (plansRes.data?.length) {
+          setPlans(plansRes.data.map(enrichPlan))
+          setPlansFromApi(true)
+        }
+        if (outletsRes.data?.items?.length) {
+          setOutlets(outletsRes.data.items)
+          setOutletsFromApi(true)
+        }
       } catch {
         /* keep fallbacks */
       } finally {
@@ -314,6 +367,90 @@ export function MembershipPage() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const act = await api<{
+          hasMembership?: boolean
+          membership?: {
+            status: string
+            plan: string
+            planId?: string
+            startDate?: string
+            expiryDate?: string
+          } | null
+        }>('/users/me/activity')
+        if (!cancelled) {
+          const mem = act.data?.membership ?? null
+          setMyMembership(mem)
+          setHasMembership(
+            Boolean(act.data?.hasMembership) || Boolean(mem),
+          )
+        }
+      } catch {
+        if (!cancelled) {
+          setHasMembership(false)
+          setMyMembership(null)
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [success, authOpen])
+
+  async function claimOffer(
+    couponId: string,
+    title: string,
+    outletName: string,
+    outletId: string,
+    brochurePack?: string,
+  ) {
+    if (claimingId) return
+    setError('')
+    setClaimingId(couponId)
+    try {
+      const res = await api<{
+        uniqueCustomerCouponCode: string
+        qrToken: string
+        expiresAt?: string
+        status?: string
+        coupon?: { title?: string; couponType?: string }
+      }>(`/coupons/${couponId}/claim`, { method: 'POST' })
+      const code = res.data?.uniqueCustomerCouponCode
+      const qr = res.data?.qrToken
+      if (!code || !qr) throw new Error('Claim failed')
+      setActivePass({
+        title: res.data?.coupon?.title || title,
+        code,
+        qr: buildRedeemQrPayload({
+          qrToken: qr,
+          code,
+          couponTitle: res.data?.coupon?.title || title,
+          couponType: res.data?.coupon?.couponType,
+          outletId,
+          outletName,
+          expiresAt: res.data?.expiresAt,
+        }),
+        subtitle: `${outletName} · show at counter`,
+        brochureNote: brochurePack,
+        status: res.data?.status || 'ACTIVE',
+        validUntil: res.data?.expiresAt ?? null,
+      })
+      setSuccess('Coupon claimed — show QR / code at the outlet.')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not claim'
+      if (/membership/i.test(msg)) {
+        setError('Membership required — buy a plan first.')
+      } else {
+        setError(msg)
+      }
+    } finally {
+      setClaimingId(null)
+    }
+  }
 
   const activeMeta = selectedKey
     ? MEMBERSHIP_PLANS.find((p) => p.key === selectedKey)!
@@ -332,16 +469,16 @@ export function MembershipPage() {
     if (activePlan?.outlets && activePlan.outlets.length > 0) {
       return activePlan.outlets
     }
+    if (outletsFromApi && outlets.length > 0) return outlets
     if (!activeMeta) return outlets
-    const keys = [...activeMeta.outletKeys]
-    const matched = outlets.filter((o) =>
-      keys.some((k) => outletMatchesKey(o, k)),
-    )
-    if (matched.length > 0) return matched
-    return FALLBACK_OUTLETS.filter((o) =>
-      keys.some((k) => outletMatchesKey(o, k)),
-    )
-  }, [activeMeta, activePlan, outlets])
+    if (!plansFromApi && !outletsFromApi) {
+      const keys = [...activeMeta.outletKeys]
+      return FALLBACK_OUTLETS.filter((o) =>
+        keys.some((k) => outletMatchesKey(o, k)),
+      )
+    }
+    return outlets
+  }, [activeMeta, activePlan, outlets, outletsFromApi, plansFromApi])
 
   const filteredOutlets = useMemo(() => {
     const q = outletQuery.trim().toLowerCase()
@@ -416,6 +553,20 @@ export function MembershipPage() {
   async function startPurchase(planId: string) {
     setError('')
     setSuccess('')
+    if (hasMembership || myMembership) {
+      setError(
+        `You already purchased ${myMembership?.plan ?? 'a membership'} — it is active until ${
+          myMembership?.expiryDate
+            ? new Date(myMembership.expiryDate).toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })
+            : 'your plan ends'
+        }.`,
+      )
+      return
+    }
     if (planId.startsWith('fallback-')) {
       setError('Membership plans are still syncing. Please refresh and try again.')
       return
@@ -506,12 +657,12 @@ export function MembershipPage() {
           setAuthOpen(true)
         }}
       />
-      <main className="relative min-h-screen overflow-hidden bg-[#f6f7f9] pt-16 pb-24 sm:pt-20 sm:pb-28">
+      <main className="relative min-h-screen overflow-x-hidden bg-[#f6f7f9] pt-16 pb-[calc(9rem+env(safe-area-inset-bottom))] sm:pt-20 lg:pb-28">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_at_top,rgba(255,48,56,.07),transparent_55%)]"
         />
-        <div className="relative mx-auto max-w-xl px-3 md:max-w-5xl md:px-5 lg:max-w-6xl">
+        <div className="relative mx-auto max-w-xl px-4 md:max-w-5xl md:px-5 lg:max-w-6xl">
           {(error || success) && (
             <p
               className={`mb-6 rounded-xl px-4 py-3 text-sm ${
@@ -560,7 +711,7 @@ export function MembershipPage() {
                           : 'text-slate-500 hover:text-slate-950'
                       }`}
                     >
-                      {p.key === 'monthly' ? 'Monthly' : 'Yearly'}
+                      Yearly
                     </a>
                   ))}
                 </div>
@@ -587,15 +738,44 @@ export function MembershipPage() {
                     <div className="relative mt-5 flex flex-wrap items-end gap-2 sm:mt-6 sm:gap-3">
                       <p className="flex items-end gap-1.5">
                         <span className="font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
-                          {formatPrice(activePlan.price)}
+                          {formatPrice(
+                            activePlan.basePrice ??
+                              activeMeta.price ??
+                              activePlan.price,
+                          )}
                         </span>
                         <span className="pb-1 text-xs font-medium text-slate-400 sm:pb-1.5 sm:text-sm">
                           {activeMeta.period}
                         </span>
                       </p>
                       <span className="mb-1 rounded-full bg-[var(--redeem-red)] px-2 py-0.5 text-[10px] font-bold text-white sm:mb-1.5 sm:px-2.5 sm:py-1 sm:text-[11px]">
-                        {activeMeta.discount}
+                        +{activePlan.gstPercent ?? 18}% GST
                       </span>
+                    </div>
+                    <div className="relative mt-3 rounded-xl bg-slate-50 px-3.5 py-3 text-xs text-slate-600 ring-1 ring-slate-100">
+                      <p className="flex justify-between gap-3">
+                        <span>Base</span>
+                        <span className="font-semibold text-slate-900">
+                          {formatPrice(activePlan.basePrice ?? 999)}
+                        </span>
+                      </p>
+                      <p className="mt-1 flex justify-between gap-3">
+                        <span>GST ({activePlan.gstPercent ?? 18}%)</span>
+                        <span className="font-semibold text-slate-900">
+                          {formatPrice(activePlan.gstAmount ?? 179.82)}
+                        </span>
+                      </p>
+                      <p className="mt-2 flex justify-between gap-3 border-t border-slate-200/80 pt-2 font-bold text-slate-950">
+                        <span>Total payable</span>
+                        <span>
+                          {formatPrice(
+                            activePlan.totalPayable ?? activePlan.price,
+                          )}
+                        </span>
+                      </p>
+                      <p className="mt-1.5 text-[11px] text-slate-400">
+                        Valid 1 year from payment activation
+                      </p>
                     </div>
 
                     <ul className="relative mt-5 space-y-2.5 border-t border-slate-100 pt-4 sm:mt-6 sm:space-y-3 sm:pt-5">
@@ -612,26 +792,53 @@ export function MembershipPage() {
                       ))}
                     </ul>
 
-                    <button
-                      type="button"
-                      disabled={buyingId === activePlan.id || loading}
-                      onClick={() => startPurchase(activePlan.id)}
-                      className="relative mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.3)] transition hover:bg-[#e3212a] hover:shadow-[0_14px_32px_rgba(255,48,56,.36)] disabled:opacity-60 sm:mt-7 sm:h-12 sm:text-sm"
-                    >
-                      {buyingId === activePlan.id ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        <>
-                          Get {activeMeta.name} ·{' '}
-                          {formatPrice(activePlan.price)}
+                    {hasMembership && myMembership ? (
+                      <div className="relative mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900 sm:mt-7">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                          Purchased · {myMembership.status}
+                        </p>
+                        <p className="mt-1 font-display text-lg font-black text-slate-950">
+                          {myMembership.plan}
+                        </p>
+                        <p className="mt-1 text-sm">
+                          Valid {formatMemDate(myMembership.startDate)} →{' '}
+                          {formatMemDate(myMembership.expiryDate)}
+                        </p>
+                        <a
+                          href="/profile"
+                          className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 text-sm font-bold text-white"
+                        >
+                          View in profile
                           <ArrowRight className="size-4" />
-                        </>
-                      )}
-                    </button>
-                    <p className="relative mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-400">
-                      <ShieldCheck className="size-3.5 text-emerald-500" />
-                      Secure checkout via Razorpay
-                    </p>
+                        </a>
+                        <p className="mt-2 text-center text-xs text-emerald-800/80">
+                          Claim offers below — no need to buy again.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={buyingId === activePlan.id || loading}
+                          onClick={() => startPurchase(activePlan.id)}
+                          className="relative mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.3)] transition hover:bg-[#e3212a] hover:shadow-[0_14px_32px_rgba(255,48,56,.36)] disabled:opacity-60 sm:mt-7 sm:h-12 sm:text-sm"
+                        >
+                          {buyingId === activePlan.id ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <>
+                              Get {activeMeta.name} ·{' '}
+                              {formatPrice(activePlan.price)}
+                              <ArrowRight className="size-4" />
+                            </>
+                          )}
+                        </button>
+                        <p className="relative mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+                          <ShieldCheck className="size-3.5 text-emerald-500" />
+                          Secure checkout via Razorpay
+                        </p>
+                      </>
+                    )}
                   </div>
                 </aside>
 
@@ -689,40 +896,105 @@ export function MembershipPage() {
                       </button>
                     </div>
                   ) : (
-                    <OutletList outlets={filteredOutlets} compact />
+                    <OutletList
+                      outlets={filteredOutlets}
+                      compact
+                      hasMembership={hasMembership}
+                      claimingId={claimingId}
+                      onClaim={(c, outlet) =>
+                        void claimOffer(
+                          c.id,
+                          c.title,
+                          outlet.businessName,
+                          outlet.id,
+                          c.brochurePack,
+                        )
+                      }
+                      onNeedMembership={() => setAuthOpen(true)}
+                    />
                   )}
                 </section>
               </div>
 
-              {/* Mobile sticky buy bar */}
-              <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+              {/* Mobile sticky buy / owned bar — sits above bottom tabs */}
+              <div className="fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-40 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
                 <div className="mx-auto flex max-w-xl items-center gap-3 md:max-w-5xl lg:max-w-6xl">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-slate-950">
-                      {activeMeta.name}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {formatPrice(activePlan.price)}
-                      {activeMeta.period}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={buyingId === activePlan.id || loading}
-                    onClick={() => startPurchase(activePlan.id)}
-                    className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(255,48,56,.25)] disabled:opacity-60"
-                  >
-                    {buyingId === activePlan.id ? (
-                      <Loader2 className="size-4 animate-spin" />
-                    ) : (
-                      'Buy now'
-                    )}
-                  </button>
+                  {hasMembership && myMembership ? (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-emerald-800">
+                          Purchased · {myMembership.plan}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Active till {formatMemDate(myMembership.expiryDate)}
+                        </p>
+                      </div>
+                      <a
+                        href="/profile"
+                        className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white"
+                      >
+                        Profile
+                      </a>
+                    </>
+                  ) : (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-slate-950">
+                          {activeMeta.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {formatPrice(activePlan.price)}
+                          {activeMeta.period}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={buyingId === activePlan.id || loading}
+                        onClick={() => startPurchase(activePlan.id)}
+                        className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(255,48,56,.25)] disabled:opacity-60"
+                      >
+                        {buyingId === activePlan.id ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          'Buy now'
+                        )}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
           ) : (
             <>
+              {hasMembership && myMembership ? (
+                <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-900 sm:mb-8">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                    Already purchased
+                  </p>
+                  <p className="mt-1 font-display text-xl font-black text-slate-950">
+                    {myMembership.plan}
+                  </p>
+                  <p className="mt-1 text-sm">
+                    Status: {myMembership.status.toLowerCase()} · Valid{' '}
+                    {formatMemDate(myMembership.startDate)} →{' '}
+                    {formatMemDate(myMembership.expiryDate)}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <a
+                      href="/profile"
+                      className="inline-flex h-10 items-center rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white"
+                    >
+                      Open profile
+                    </a>
+                    <a
+                      href="/membership?plan=yearly"
+                      className="inline-flex h-10 items-center rounded-xl border border-emerald-300 bg-white px-4 text-sm font-bold text-emerald-800"
+                    >
+                      See included outlets
+                    </a>
+                  </div>
+                </div>
+              ) : null}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
                 <div>
                   <p className="flex items-center gap-2.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)] sm:text-[11px] sm:tracking-[0.24em]">
@@ -730,12 +1002,27 @@ export function MembershipPage() {
                     Membership
                   </p>
                   <h1 className="mt-2 max-w-2xl font-display text-[1.5rem] font-extrabold tracking-tight text-slate-950 sm:mt-3 sm:text-3xl lg:text-4xl">
-                    Unlock more with{' '}
-                    <span className="text-[var(--redeem-red)]">Lo-ji Plus</span>
+                    {hasMembership ? (
+                      <>
+                        Your{' '}
+                        <span className="text-[var(--redeem-red)]">
+                          Lo-ji Membership
+                        </span>{' '}
+                        is active
+                      </>
+                    ) : (
+                      <>
+                        Unlock partners with{' '}
+                        <span className="text-[var(--redeem-red)]">
+                          Lo-ji Membership
+                        </span>
+                      </>
+                    )}
                   </h1>
                   <p className="mt-2 max-w-md text-[13px] leading-relaxed text-slate-500 sm:mt-2.5 sm:text-sm sm:leading-6">
-                    Monthly and yearly unlock different outlet sets. Pick a plan
-                    to see full details.
+                    {hasMembership
+                      ? 'Claim outlet offers from your profile or plan details — no second purchase needed.'
+                      : '₹999 + 18% GST · valid 1 year · outlet-wise coupons included.'}
                   </p>
                 </div>
                 <div className="inline-flex self-start rounded-xl bg-white p-1 ring-1 ring-slate-200 sm:self-auto">
@@ -745,7 +1032,7 @@ export function MembershipPage() {
                       href={`/membership?plan=${p.key}`}
                       className="rounded-lg px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:text-slate-950 sm:px-4 sm:py-2 sm:text-sm"
                     >
-                      {p.key === 'monthly' ? 'Monthly' : 'Yearly'}
+                      Yearly plan
                     </a>
                   ))}
                 </div>
@@ -812,9 +1099,15 @@ export function MembershipPage() {
                           </p>
                           <a
                             href={`/membership?plan=${meta.key}`}
-                            className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white transition hover:bg-[#e3212a] sm:mt-5 sm:h-11 sm:text-sm"
+                            className={`mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition sm:mt-5 sm:h-11 sm:text-sm ${
+                              hasMembership
+                                ? 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                : 'bg-[var(--redeem-red)] text-white hover:bg-[#e3212a]'
+                            }`}
                           >
-                            View {meta.key} details
+                            {hasMembership
+                              ? 'View your plan · claim offers'
+                              : `View ${meta.key} details`}
                             <ArrowRight className="size-3.5 sm:size-4" />
                           </a>
                         </article>
@@ -860,6 +1153,20 @@ export function MembershipPage() {
       </main>
       <SiteFooter />
 
+      {activePass ? (
+        <CouponPassModal
+          open
+          onClose={() => setActivePass(null)}
+          title={activePass.title}
+          code={activePass.code}
+          qrValue={activePass.qr}
+          subtitle={activePass.subtitle}
+          brochureNote={activePass.brochureNote}
+          status={activePass.status}
+          validUntil={activePass.validUntil}
+        />
+      ) : null}
+
       <AuthModal
         open={authOpen}
         mode="signup"
@@ -882,9 +1189,20 @@ export function MembershipPage() {
 function OutletList({
   outlets,
   compact = false,
+  hasMembership = false,
+  claimingId = null,
+  onClaim,
+  onNeedMembership,
 }: {
   outlets: PartnerOutlet[]
   compact?: boolean
+  hasMembership?: boolean
+  claimingId?: string | null
+  onClaim?: (
+    coupon: NonNullable<PartnerOutlet['coupons']>[number],
+    outlet: PartnerOutlet,
+  ) => void
+  onNeedMembership?: () => void
 }) {
   return (
     <div className={`space-y-3.5 ${compact ? 'mt-5' : 'mt-8'}`}>
@@ -930,39 +1248,128 @@ function OutletList({
               </p>
             </div>
 
-            <div className="min-w-0 rounded-xl bg-[#f8f9fb] p-4 ring-1 ring-slate-100 sm:max-w-[280px] sm:flex-1">
+            <div className="min-w-0 rounded-xl bg-[#f8f9fb] p-4 ring-1 ring-slate-100 sm:max-w-[320px] sm:flex-1">
               <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <Ticket className="size-3.5 text-[var(--redeem-red)]" />
-                Coupons
+                Offer types
               </p>
               {(o.coupons?.length ?? 0) > 0 ? (
-                <ul className="mt-2.5 space-y-2">
-                  {o.coupons!.map((c) => (
-                    <li
-                      key={c.id}
-                      className="flex items-start justify-between gap-2 text-sm"
-                    >
-                      <span className="font-medium text-slate-800">
-                        {c.title}
-                        {c.membershipRequired ? (
-                          <span className="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-[var(--redeem-red)]">
-                            Members
-                          </span>
-                        ) : null}
-                      </span>
-                      {formatValidUntil(c.validUntil) && (
-                        <span className="shrink-0 text-xs text-slate-400">
-                          till {formatValidUntil(c.validUntil)}
-                        </span>
-                      )}
-                    </li>
-                  ))}
+                <ul className="mt-2.5 space-y-3">
+                  {o.coupons!.map((c) => {
+                    const discount =
+                      c.couponType === 'PERCENTAGE'
+                        ? `${c.discountValue}% off`
+                        : c.couponType === 'BOGO'
+                          ? 'Buy 1 Get 1'
+                          : c.discountValue != null && Number(c.discountValue) > 0
+                            ? `₹${c.discountValue}`
+                            : null
+                    const until = c.validUntil
+                      ? new Date(c.validUntil).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : null
+                    return (
+                      <li
+                        key={c.id}
+                        className="rounded-xl border border-slate-200/80 bg-white p-3 text-sm"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <span className="font-semibold text-slate-800">
+                              {c.title}
+                              {c.membershipRequired ? (
+                                <span className="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-[var(--redeem-red)]">
+                                  Members
+                                </span>
+                              ) : null}
+                            </span>
+                            <span className="mt-1 block text-[11px] font-bold text-[var(--redeem-red)]">
+                              {[c.couponType, discount].filter(Boolean).join(' · ')}
+                            </span>
+                            <span className="mt-1 block text-[11px] font-semibold text-slate-700">
+                              {c.brochurePack ||
+                                (c.brochureCount != null
+                                  ? `${c.brochureCount} brochures milenge`
+                                  : c.perUserLimit
+                                    ? `${c.perUserLimit} brochures milenge`
+                                    : 'Brochure pack from membership')}
+                            </span>
+                            {until ? (
+                              <span className="mt-0.5 block text-[10px] text-slate-400">
+                                Valid until {until}
+                              </span>
+                            ) : null}
+                            {c.shortDescription ? (
+                              <span className="mt-1 block text-[11px] text-slate-500">
+                                {c.shortDescription}
+                              </span>
+                            ) : null}
+                            {(c.ruleSummary?.length ?? 0) > 0 ? (
+                              <ul className="mt-1.5 space-y-0.5 text-[10px] leading-4 text-slate-500">
+                                {c.ruleSummary!.map((r) => (
+                                  <li key={r}>• {r}</li>
+                                ))}
+                              </ul>
+                            ) : null}
+                            {c.redemptionRules ? (
+                              <p className="mt-1.5 text-[10px] leading-4 text-slate-500">
+                                <span className="font-bold">Redemption: </span>
+                                {c.redemptionRules}
+                              </p>
+                            ) : null}
+                            {c.termsConditions ? (
+                              <p className="mt-1.5 text-[10px] leading-4 text-slate-400">
+                                <span className="font-bold text-slate-500">
+                                  Terms:{' '}
+                                </span>
+                                {c.termsConditions}
+                              </p>
+                            ) : null}
+                            {c.notes ? (
+                              <p className="mt-1 text-[10px] text-slate-400">
+                                Note: {c.notes}
+                              </p>
+                            ) : null}
+                          </div>
+                          {hasMembership ? (
+                            <button
+                              type="button"
+                              disabled={claimingId === c.id}
+                              onClick={() => onClaim?.(c, o)}
+                              className="inline-flex h-11 shrink-0 items-center gap-1 rounded-lg bg-[var(--redeem-red)] px-3 text-xs font-bold uppercase tracking-wide text-white disabled:opacity-60"
+                            >
+                              {claimingId === c.id ? (
+                                <Loader2 className="size-3 animate-spin" />
+                              ) : null}
+                              Claim
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onNeedMembership?.()}
+                              className="inline-flex h-11 shrink-0 items-center rounded-lg border border-[var(--redeem-red)]/30 bg-red-50 px-3 text-xs font-bold uppercase tracking-wide text-[var(--redeem-red)]"
+                            >
+                              Members
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
               ) : (
                 <p className="mt-2.5 text-sm leading-6 text-slate-500">
-                  Member offers refresh weekly.
+                  Offers appear once admin creates coupons for this outlet.
                 </p>
               )}
+              <p className="mt-3 text-[10px] font-medium text-slate-400">
+                {hasMembership
+                  ? 'Claim issues one unique coupon + QR from this offer type.'
+                  : 'Buy membership to claim brochures. All offer types & terms listed above.'}
+              </p>
             </div>
           </div>
         </article>

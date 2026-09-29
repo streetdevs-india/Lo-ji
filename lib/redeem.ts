@@ -66,44 +66,31 @@ export function buildWhatsAppVerifyUrl(input: {
   return `https://wa.me/${BRAND.whatsapp}?text=${encodeURIComponent(text)}`
 }
 
-export type MembershipPlanKey = 'monthly' | 'yearly'
+export type MembershipPlanKey = 'yearly'
 
 export const MEMBERSHIP_PLANS = [
   {
-    key: 'monthly' as const,
-    slug: 'redeem-plus-monthly',
-    name: 'Lo-ji Plus',
-    price: '₹199',
-    period: '/ month',
-    tag: 'Most popular',
-    discount: '10% extra',
-    points: [
-      'Extra 10% member discount at listed outlets',
-      'Access to core partner outlets in major cities',
-      'Exclusive monthly member coupons',
-      'OTP + QR redemption support',
-    ],
-    outletKeys: ['zest-kitchen', 'glow-studio'] as const,
-    detailBlurb:
-      'Best for regular savers who visit cafes and salons a few times a month.',
-  },
-  {
     key: 'yearly' as const,
-    slug: 'redeem-plus-yearly',
-    name: 'Lo-ji Plus Yearly',
-    price: '₹1,499',
+    slug: 'lo-ji-yearly',
+    name: 'Lo-ji Membership',
+    price: '₹999',
     period: '/ year',
-    tag: 'Best value',
-    discount: '15% extra',
+    tag: '1 year access',
+    discount: '+18% GST',
     points: [
-      'Extra 15% member discount at all partner outlets',
-      'Full outlet network — food, fashion, beauty & more',
-      'All monthly benefits + priority support',
-      '2 months free vs paying monthly',
+      '₹999 + 18% GST — pay once for the full year',
+      'Access all linked partner outlets',
+      'Outlet-wise coupons & vouchers included',
+      'OTP + QR redemption at partner counters',
     ],
-    outletKeys: ['zest-kitchen', 'urban-thread', 'glow-studio'] as const,
+    outletKeys: [
+      'chai-nagri',
+      'mohalla-restaurant',
+      'velora-lux',
+      'punjab-da-dhaba',
+    ] as const,
     detailBlurb:
-      'Best value if you redeem often — unlock the complete partner outlet list.',
+      'One yearly membership unlocks partner outlets — each with its own offers.',
   },
 ] as const
 
@@ -112,6 +99,22 @@ export const PLAN_OUTLET_META: Record<
   string,
   { key: string; name: string; city: string }
 > = {
+  'chai-nagri': { key: 'chai-nagri', name: 'Chai Nagri', city: 'Rohtak' },
+  'mohalla-restaurant': {
+    key: 'mohalla-restaurant',
+    name: 'Mohalla Restaurant',
+    city: 'Rohtak',
+  },
+  'velora-lux': {
+    key: 'velora-lux',
+    name: 'Velora Lux Unisex Aesthetic Salon',
+    city: 'Rohtak',
+  },
+  'punjab-da-dhaba': {
+    key: 'punjab-da-dhaba',
+    name: 'Punjab Da Dhaba',
+    city: 'Noida',
+  },
   'zest-kitchen': { key: 'zest-kitchen', name: 'Zest Kitchen', city: 'Bengaluru' },
   'urban-thread': {
     key: 'urban-thread',

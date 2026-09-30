@@ -25,6 +25,8 @@ function brevoApiKey(): string {
 function brevoSenderEmail(): string {
   return (
     process.env.BREVO_SENDER_EMAIL?.trim() ||
+    // common typo seen in env files
+    process.env.BREVO_SENDER_EMAIl?.trim() ||
     process.env.EMAIL_FROM?.match(/<([^>]+)>/)?.[1]?.trim() ||
     process.env.GMAIL_USER?.trim() ||
     DEFAULT_GMAIL_USER
@@ -99,6 +101,10 @@ async function sendViaBrevo(input: SendEmailInput): Promise<SendResult> {
 
     if (!res.ok) {
       const body = await res.text()
+      console.error('[brevo] send failed', res.status, body.slice(0, 300), {
+        sender: senderEmail,
+        to: input.to,
+      })
       return {
         emailed: false,
         provider: 'brevo',
@@ -106,6 +112,7 @@ async function sendViaBrevo(input: SendEmailInput): Promise<SendResult> {
       }
     }
 
+    console.info('[brevo] sent', { to: input.to, sender: senderEmail })
     return { emailed: true, provider: 'brevo' }
   } catch (e) {
     return {

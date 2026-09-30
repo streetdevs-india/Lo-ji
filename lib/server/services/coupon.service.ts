@@ -190,28 +190,84 @@ export async function claimCoupon(
         FOR UPDATE SKIP LOCKED
         LIMIT 1
       `
-      const row = locked[0]
+      let row = locked[0]
+
+      // Recover stock left CLAIMED/REDEEMED without a live claim (e.g. after user wipe)
       if (!row) {
-        throw new AppError(
-          'Coupon usage limit reached',
-          409,
-          ErrorCodes.COUPON_LIMIT_REACHED,
-        )
+        const orphan = await tx.couponUnit.findFirst({
+          where: {
+            couponId,
+            status: { in: ['CLAIMED', 'REDEEMED'] },
+            claim: null,
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true },
+        })
+        if (orphan) {
+          await tx.couponUnit.update({
+            where: { id: orphan.id },
+            data: {
+              status: 'AVAILABLE',
+              claimedByUserId: null,
+              claimedAt: null,
+              redeemedAt: null,
+            },
+          })
+          const again = await tx.$queryRaw<
+            Array<{
+              id: string
+              code: string
+              qr_token: string
+              expires_at: Date | null
+            }>
+          >`
+            SELECT id, code, qr_token, expires_at
+            FROM coupon_units
+            WHERE id = ${orphan.id}::uuid
+              AND status = 'AVAILABLE'
+            FOR UPDATE SKIP LOCKED
+            LIMIT 1
+          `
+          row = again[0]
+        }
       }
-      unit = await tx.couponUnit.update({
-        where: { id: row.id },
-        data: {
-          status: 'CLAIMED',
-          claimedByUserId: userId,
-          claimedAt: now,
-        },
-        select: {
-          id: true,
-          code: true,
-          qrToken: true,
-          expiresAt: true,
-        },
-      })
+
+      if (!row) {
+        // Last resort: if usageLimit still has room, mint claim without unit
+        if (coupon.usageLimit != null) {
+          const totalClaims = await tx.couponClaim.count({
+            where: { couponId, status: { in: ['ACTIVE', 'REDEEMED'] } },
+          })
+          if (totalClaims >= coupon.usageLimit) {
+            throw new AppError(
+              'Coupon usage limit reached',
+              409,
+              ErrorCodes.COUPON_LIMIT_REACHED,
+            )
+          }
+        } else {
+          throw new AppError(
+            'No coupons left to claim right now',
+            409,
+            ErrorCodes.COUPON_LIMIT_REACHED,
+          )
+        }
+      } else {
+        unit = await tx.couponUnit.update({
+          where: { id: row.id },
+          data: {
+            status: 'CLAIMED',
+            claimedByUserId: userId,
+            claimedAt: now,
+          },
+          select: {
+            id: true,
+            code: true,
+            qrToken: true,
+            expiresAt: true,
+          },
+        })
+      }
     } else if (coupon.usageLimit != null) {
       const totalClaims = await tx.couponClaim.count({
         where: { couponId, status: { in: ['ACTIVE', 'REDEEMED'] } },

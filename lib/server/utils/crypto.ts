@@ -66,6 +66,24 @@ export function extractQrToken(raw: string): string {
   return trimmed;
 }
 
+/** Marketing / poster QR — not a customer claim token */
+export function isOutletOfferQr(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{')) return false;
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      kind?: string
+      t?: string
+      code?: string
+    };
+    if (parsed?.kind === 'outlet_offer') return true;
+    if (!parsed?.t && typeof parsed?.code === 'string') return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }

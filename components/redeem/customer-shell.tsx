@@ -66,7 +66,7 @@ export function CustomerPageShell({
   return (
     <>
       <CustomerNav onLogin={onLogin} onSignup={onSignup} />
-      <main className="min-h-screen bg-[#f7f8fa] pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main className="min-h-screen bg-[#f7f8fa] pb-[calc(8rem+env(safe-area-inset-bottom))] md:pb-0">
         <section
           ref={hero}
           className="relative overflow-hidden border-b border-slate-200/80 bg-white pt-14"
@@ -80,16 +80,16 @@ export function CustomerPageShell({
             className="pointer-events-none absolute -left-16 bottom-0 size-56 rounded-full bg-[var(--redeem-red)]/[0.04] blur-3xl"
           />
 
-          <div className={`relative mx-auto px-4 pb-5 pt-5 sm:px-5 sm:pb-8 sm:pt-8 ${width}`}>
+          <div className={`relative mx-auto w-full px-3.5 pb-5 pt-5 sm:px-5 sm:pb-8 sm:pt-8 ${width}`}>
             <p className="cps-line flex items-center gap-2.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)] sm:text-[11px] sm:tracking-[0.24em]">
               <span className="h-px w-5 bg-[var(--redeem-red)] sm:w-7" />
               {eyebrow}
             </p>
-            <h1 className="cps-title mt-2 font-display text-[1.65rem] font-extrabold leading-[1.15] tracking-tight text-slate-950 sm:mt-3 sm:text-3xl">
+            <h1 className="cps-title mt-2 font-display text-[1.55rem] font-extrabold leading-[1.15] tracking-tight text-slate-950 sm:mt-3 sm:text-3xl">
               {title}
             </h1>
             {subtitle ? (
-              <p className="cps-sub mt-2 max-w-xl text-sm leading-relaxed text-slate-500 sm:mt-2.5 sm:text-sm sm:leading-6">
+              <p className="cps-sub mt-1.5 max-w-xl text-[13px] leading-relaxed text-slate-500 sm:mt-2.5 sm:text-sm sm:leading-6">
                 {subtitle}
               </p>
             ) : null}
@@ -99,7 +99,7 @@ export function CustomerPageShell({
           </div>
         </section>
 
-        <div className={`relative mx-auto px-4 py-4 sm:px-5 sm:py-7 ${width}`}>
+        <div className={`relative mx-auto w-full px-3.5 py-4 sm:px-5 sm:py-7 ${width}`}>
           {children}
         </div>
       </main>

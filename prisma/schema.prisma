@@ -342,13 +342,15 @@ model Outlet {
   city         String?
   state        String?
   pincode      String?
-  codePrefix   String?      @map("code_prefix")
-  latitude     Decimal?     @db.Decimal(10, 7)
-  longitude    Decimal?     @db.Decimal(10, 7)
-  status       OutletStatus @default(PENDING)
-  openingInfo  Json?        @map("opening_info")
-  createdAt    DateTime     @default(now()) @map("created_at")
-  updatedAt    DateTime     @updatedAt @map("updated_at")
+  codePrefix    String?      @map("code_prefix")
+  /** Admin-visible outlet login password (auth still uses User.passwordHash). */
+  loginPassword String?      @map("login_password")
+  latitude      Decimal?     @db.Decimal(10, 7)
+  longitude     Decimal?     @db.Decimal(10, 7)
+  status        OutletStatus @default(PENDING)
+  openingInfo   Json?        @map("opening_info")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
 
   category         Category?         @relation(fields: [categoryId], references: [id])
   brand            Brand?            @relation(fields: [brandId], references: [id])

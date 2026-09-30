@@ -40,6 +40,7 @@ const publicCouponSelect = {
       businessName: true,
       city: true,
       logo: true,
+      coverImage: true,
       status: true,
       codePrefix: true,
     },
@@ -143,25 +144,24 @@ export async function claimCoupon(
     const unlimited = quotaRaw == null || Number(quotaRaw) >= 900;
     const perUserCap = unlimited ? null : Number(quotaRaw);
 
+    // Manual claim: one unused QR at a time. Brochure pack may pre-issue many.
+    // Return existing ACTIVE so "Claim offer" opens Show QR instead of 409.
+    if (!opts?.allowMultipleActive) {
+      const existingActive = await tx.couponClaim.findFirst({
+        where: { couponId, userId, status: 'ACTIVE' },
+        include: { coupon: { select: publicCouponSelect } },
+        orderBy: { claimedAt: 'desc' },
+      });
+      if (existingActive) {
+        return { claim: existingActive, created: false as const };
+      }
+    }
+
     const userClaims = await tx.couponClaim.count({
       where: { couponId, userId, status: { in: ['ACTIVE', 'REDEEMED'] } },
     });
     if (perUserCap != null && userClaims >= perUserCap) {
       throw new AppError('Coupon claim limit reached', 409, ErrorCodes.COUPON_LIMIT_REACHED);
-    }
-
-    // Manual claim: one unused QR at a time. Brochure pack grant may pre-issue many.
-    if (!opts?.allowMultipleActive) {
-      const activeHeld = await tx.couponClaim.count({
-        where: { couponId, userId, status: 'ACTIVE' },
-      });
-      if (activeHeld > 0) {
-        throw new AppError(
-          'You already have an unused coupon for this offer — show QR at the outlet first',
-          409,
-          ErrorCodes.COUPON_LIMIT_REACHED,
-        );
-      }
     }
 
     // Prefer pre-generated inventory units (AVAILABLE → CLAIMED) — atomic
@@ -248,8 +248,12 @@ export async function claimCoupon(
       },
     });
 
-    return claim;
-  }).then(async (claim) => {
+    return { claim, created: true as const };
+  }).then(async ({ claim, created }) => {
+    if (!created) {
+      return sanitizeClaim(claim);
+    }
+
     await createInAppNotification({
       userId,
       type: 'COUPON_CLAIMED',
@@ -315,6 +319,8 @@ export async function getWelcomeOfferPreview() {
       description: true,
       couponType: true,
       discountValue: true,
+      image: true,
+      bannerImage: true,
       validFrom: true,
       validUntil: true,
       termsConditions: true,
@@ -327,6 +333,8 @@ export async function getWelcomeOfferPreview() {
           businessName: true,
           city: true,
           address: true,
+          logo: true,
+          coverImage: true,
         },
       },
     },
@@ -355,6 +363,12 @@ export async function getWelcomeOfferPreview() {
     couponType: coupon.couponType,
     discountValue: coupon.discountValue,
     benefit,
+    image:
+      coupon.image ||
+      coupon.bannerImage ||
+      coupon.outlet?.coverImage ||
+      coupon.outlet?.logo ||
+      null,
     validFrom: coupon.validFrom,
     validUntil: coupon.validUntil,
     termsConditions: coupon.termsConditions,

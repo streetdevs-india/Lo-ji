@@ -732,6 +732,17 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
         }
       }
 
+      {
+        const m = match(parts, 'admin/outlets/:id/reset-password');
+        if (m && method === 'POST') {
+          await requirePermission(admin, 'outlets');
+          return jsonOk(
+            await adminService.resetOutletPassword(admin.id, m.id),
+            'Outlet password reset',
+          );
+        }
+      }
+
       if (method === 'GET' && match(parts, 'admin/outlet-applications')) {
         await requirePermission(admin, 'outlets');
         const q = queryObject(req);

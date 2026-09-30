@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'react-qr-code'
-import { Check, Copy, Download, Ticket, X } from 'lucide-react'
+import { Check, Copy, Download, X } from 'lucide-react'
 import { BRAND } from '@/lib/redeem'
 
 export function CouponPass({
@@ -54,70 +54,72 @@ export function CouponPass({
   return (
     <div
       ref={cardRef}
-      className="overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_20px_60px_rgba(15,23,42,.08)]"
+      className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_16px_40px_rgba(15,23,42,.12)]"
     >
-      <div className="relative overflow-hidden bg-[#090c0f] px-6 py-8 text-white sm:px-8">
+      <div className="relative overflow-hidden bg-[#090c0f] px-4 py-4 text-white">
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-8 -top-8 size-36 rounded-full bg-[var(--redeem-red)]/30 blur-3xl"
+          className="pointer-events-none absolute -right-6 -top-6 size-24 rounded-full bg-[var(--redeem-red)]/25 blur-2xl"
         />
         <div className="relative flex flex-wrap items-center gap-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--redeem-red)]">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--redeem-red)]">
             Your Lo-ji coupon
           </p>
           {status ? (
-            <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/80">
+            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/80">
               {status}
             </span>
           ) : null}
         </div>
-        <h2 className="relative mt-3 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <h2 className="relative mt-1.5 font-display text-xl font-extrabold tracking-tight sm:text-2xl">
           {title}
         </h2>
-        <p className="relative mt-2 text-sm text-slate-400">{subtitle}</p>
-        {untilLabel ? (
-          <p className="relative mt-2 text-xs font-medium text-white/55">
-            Valid until {untilLabel}
-          </p>
-        ) : null}
+        <p className="relative mt-1 text-xs text-slate-400 line-clamp-1">
+          {subtitle}
+          {untilLabel ? ` · till ${untilLabel}` : ''}
+        </p>
         {brochureNote ? (
-          <p className="relative mt-3 inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white">
+          <p className="relative mt-2 inline-flex rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-white">
             {brochureNote}
           </p>
         ) : null}
       </div>
 
-      <div className="grid gap-8 p-6 sm:p-8 md:grid-cols-[1fr_auto] md:items-center">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+      {/* Code + QR side by side — keeps height short */}
+      <div className="flex items-center gap-3 p-3.5 sm:gap-4 sm:p-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
             Coupon code
           </p>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <p className="font-mono text-2xl font-black tracking-wide text-slate-950 sm:text-3xl">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <p className="font-mono text-lg font-black tracking-wide text-slate-950 sm:text-xl">
               {code}
             </p>
             <button
               type="button"
               onClick={copy}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:border-[var(--redeem-red)] hover:text-[var(--redeem-red)]"
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 text-[10px] font-bold text-slate-600"
             >
-              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copied ? (
+                <Check className="size-3" />
+              ) : (
+                <Copy className="size-3" />
+              )}
               {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
-          <p className="mt-5 flex items-center gap-2 text-sm text-slate-500">
-            <Ticket className="size-4 text-[var(--redeem-red)]" />
-            Show this QR or code at the outlet billing counter.
+          <p className="mt-2 text-[11px] leading-4 text-slate-500">
+            Show QR or code at the counter.
           </p>
           {actions}
         </div>
-        <div className="mx-auto shrink-0 rounded-2xl border border-slate-100 bg-[#fafafb] p-4">
+        <div className="shrink-0 rounded-xl border border-slate-100 bg-[#fafafb] p-2">
           <QRCode
             value={qrValue}
-            size={136}
+            size={108}
             bgColor="#fafafb"
             fgColor={BRAND.ink}
-            style={{ width: 136, height: 136, display: 'block' }}
+            style={{ width: 108, height: 108, display: 'block' }}
           />
         </div>
       </div>
@@ -176,43 +178,43 @@ export function CouponPassModal({
 
       const canvas = document.createElement('canvas')
       canvas.width = 720
-      canvas.height = 960
+      canvas.height = 720
       const ctx = canvas.getContext('2d')
       if (!ctx) throw new Error('Canvas unavailable')
 
       ctx.fillStyle = '#090c0f'
-      ctx.fillRect(0, 0, canvas.width, 320)
+      ctx.fillRect(0, 0, canvas.width, 220)
       ctx.fillStyle = '#ffffff'
-      ctx.fillRect(0, 320, canvas.width, canvas.height - 320)
+      ctx.fillRect(0, 220, canvas.width, canvas.height - 220)
 
       ctx.fillStyle = '#ff2d6f'
-      ctx.font = 'bold 18px sans-serif'
-      ctx.fillText('YOUR LO-JI COUPON', 48, 64)
+      ctx.font = 'bold 16px sans-serif'
+      ctx.fillText('YOUR LO-JI COUPON', 40, 48)
       ctx.fillStyle = '#ffffff'
-      ctx.font = 'bold 42px sans-serif'
-      wrapText(ctx, title, 48, 130, 620, 48)
+      ctx.font = 'bold 34px sans-serif'
+      wrapText(ctx, title, 40, 100, 640, 40)
       ctx.fillStyle = '#94a3b8'
-      ctx.font = '20px sans-serif'
-      ctx.fillText(subtitle || '', 48, 260)
+      ctx.font = '16px sans-serif'
+      ctx.fillText(subtitle || '', 40, 170)
       if (brochureNote) {
         ctx.fillStyle = 'rgba(255,255,255,0.85)'
-        ctx.font = 'bold 16px sans-serif'
-        ctx.fillText(brochureNote, 48, 292)
+        ctx.font = 'bold 14px sans-serif'
+        ctx.fillText(brochureNote, 40, 198)
       }
 
       ctx.fillStyle = '#94a3b8'
-      ctx.font = 'bold 14px sans-serif'
-      ctx.fillText('COUPON CODE', 48, 380)
+      ctx.font = 'bold 12px sans-serif'
+      ctx.fillText('COUPON CODE', 40, 280)
       ctx.fillStyle = '#0f172a'
-      ctx.font = 'bold 40px monospace'
-      ctx.fillText(code, 48, 440)
+      ctx.font = 'bold 32px monospace'
+      ctx.fillText(code, 40, 330)
 
-      const qrSize = 220
-      ctx.drawImage(img, canvas.width - qrSize - 48, 360, qrSize, qrSize)
+      const qrSize = 200
+      ctx.drawImage(img, canvas.width - qrSize - 40, 250, qrSize, qrSize)
 
       ctx.fillStyle = '#64748b'
-      ctx.font = '18px sans-serif'
-      ctx.fillText('Show this QR or code at the outlet counter.', 48, 540)
+      ctx.font = '15px sans-serif'
+      ctx.fillText('Show QR or code at the outlet counter.', 40, 420)
 
       URL.revokeObjectURL(url)
 
@@ -221,7 +223,7 @@ export function CouponPassModal({
       a.href = png
       a.download = `loji-${code.replace(/[^a-zA-Z0-9-]/g, '')}.png`
       a.click()
-      setMsg('Saved to downloads')
+      setMsg('Saved')
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not save')
     } finally {
@@ -231,19 +233,19 @@ export function CouponPassModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-y-auto bg-black/70 px-4 py-8 backdrop-blur-sm"
+      className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="relative my-auto w-full max-w-lg">
+      <div className="relative w-full max-w-md px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-0 sm:pb-0 sm:pt-0">
         <button
           type="button"
           aria-label="Close"
           onClick={onClose}
-          className="absolute -right-1 -top-1 z-10 rounded-full bg-white p-2 text-slate-600 shadow ring-1 ring-slate-200"
+          className="absolute right-5 top-4 z-10 rounded-full bg-white p-2 text-slate-600 shadow ring-1 ring-slate-200 sm:right-1 sm:top-1"
         >
           <X className="size-4" />
         </button>
@@ -257,18 +259,18 @@ export function CouponPassModal({
           status={status}
           validUntil={validUntil}
           actions={
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-2.5 flex items-center gap-2">
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => void downloadPass()}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-4 text-xs font-bold text-white disabled:opacity-60"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[var(--redeem-red)] px-3 text-[11px] font-bold text-white disabled:opacity-60"
               >
                 <Download className="size-3.5" />
-                {saving ? 'Saving…' : 'Save / Download'}
+                {saving ? 'Saving…' : 'Save'}
               </button>
               {msg ? (
-                <span className="self-center text-xs text-slate-500">{msg}</span>
+                <span className="text-[11px] text-slate-500">{msg}</span>
               ) : null}
             </div>
           }

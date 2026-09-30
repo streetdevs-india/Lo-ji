@@ -5,14 +5,16 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowRight,
   Check,
+  ChevronRight,
   Clock3,
+  Crown,
   Loader2,
   MapPin,
   Search,
   ShieldCheck,
-  Sparkles,
   Store,
   Ticket,
+  UserRound,
   X,
 } from 'lucide-react'
 import gsap from 'gsap'
@@ -89,6 +91,8 @@ type PartnerOutlet = {
   city?: string | null
   state?: string | null
   pincode?: string | null
+  coverImage?: string | null
+  logo?: string | null
   openingInfo?: OpeningInfo | null
   category?: { name: string } | null
   brand?: { name: string } | null
@@ -139,6 +143,13 @@ function formatMemDate(iso?: string | null) {
     month: 'short',
     year: 'numeric',
   })
+}
+
+function daysUntil(iso?: string | null) {
+  if (!iso) return null
+  const end = new Date(iso).getTime()
+  if (Number.isNaN(end)) return null
+  return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000))
 }
 
 function detectPlanKey(p: Plan): MembershipPlanKey {
@@ -287,8 +298,8 @@ const FALLBACK: Plan[] = MEMBERSHIP_PLANS.map((p) => ({
   slug: p.slug,
 }))
 
-function parsePlanKey(raw: string | null): MembershipPlanKey | null {
-  if (!raw) return null
+function parsePlanKey(raw: string | null): MembershipPlanKey {
+  if (!raw) return 'yearly'
   if (raw === 'yearly' || raw === 'lo-ji-yearly' || raw === 'redeem-plus-yearly')
     return 'yearly'
   if (raw === 'monthly' || raw === 'redeem-plus-monthly') return 'yearly'
@@ -334,11 +345,21 @@ export function MembershipPage() {
     status?: string
     validUntil?: string | null
   } | null>(null)
+  const [detailOutlet, setDetailOutlet] = useState<PartnerOutlet | null>(null)
+  const [detailOffer, setDetailOffer] = useState<OutletCoupon | null>(null)
+  const [showStickyBuy, setShowStickyBuy] = useState(false)
+  const buyCtaRef = useRef<HTMLButtonElement | null>(null)
   const detailRoot = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setOutletQuery('')
   }, [selectedKey])
+
+  useEffect(() => {
+    if (detailOutlet) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }, [detailOutlet, detailOffer])
 
   useEffect(() => {
     let cancelled = false
@@ -439,11 +460,15 @@ export function MembershipPage() {
         status: res.data?.status || 'ACTIVE',
         validUntil: res.data?.expiresAt ?? null,
       })
+      setDetailOutlet(null)
+      setDetailOffer(null)
       setSuccess('Coupon claimed — show QR / code at the outlet.')
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not claim'
       if (/membership/i.test(msg)) {
         setError('Membership required — buy a plan first.')
+      } else if (/already|unused|show QR/i.test(msg)) {
+        setError('You already have this coupon — open Profile → Coupons for QR.')
       } else {
         setError(msg)
       }
@@ -452,33 +477,43 @@ export function MembershipPage() {
     }
   }
 
-  const activeMeta = selectedKey
-    ? MEMBERSHIP_PLANS.find((p) => p.key === selectedKey)!
-    : null
+  const activeMeta =
+    MEMBERSHIP_PLANS.find((p) => p.key === selectedKey) ?? MEMBERSHIP_PLANS[0]
 
   const activePlan = useMemo(() => {
-    if (!selectedKey) return null
     return (
       plans.find((p) => p.planKey === selectedKey) ??
       FALLBACK.find((p) => p.planKey === selectedKey) ??
-      null
+      plans[0] ??
+      FALLBACK[0]
     )
   }, [plans, selectedKey])
+
+  useEffect(() => {
+    if (hasMembership || detailOutlet) {
+      setShowStickyBuy(false)
+      return
+    }
+    const el = buyCtaRef.current
+    if (!el) return
+    const io = new IntersectionObserver(
+      ([entry]) => setShowStickyBuy(!entry.isIntersecting),
+      { root: null, rootMargin: '-64px 0px 0px 0px', threshold: 0.15 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [hasMembership, detailOutlet, loading, activePlan?.id])
 
   const planOutlets = useMemo(() => {
     if (activePlan?.outlets && activePlan.outlets.length > 0) {
       return activePlan.outlets
     }
     if (outletsFromApi && outlets.length > 0) return outlets
-    if (!activeMeta) return outlets
-    if (!plansFromApi && !outletsFromApi) {
-      const keys = [...activeMeta.outletKeys]
-      return FALLBACK_OUTLETS.filter((o) =>
-        keys.some((k) => outletMatchesKey(o, k)),
-      )
-    }
-    return outlets
-  }, [activeMeta, activePlan, outlets, outletsFromApi, plansFromApi])
+    const keys = [...activeMeta.outletKeys]
+    return FALLBACK_OUTLETS.filter((o) =>
+      keys.some((k) => outletMatchesKey(o, k)),
+    )
+  }, [activeMeta, activePlan, outlets, outletsFromApi])
 
   const filteredOutlets = useMemo(() => {
     const q = outletQuery.trim().toLowerCase()
@@ -502,7 +537,7 @@ export function MembershipPage() {
 
   useGSAP(
     () => {
-      if (!selectedKey || !activeMeta || !activePlan) return
+      if (!activePlan) return
       const mm = gsap.matchMedia()
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         const targets = gsap.utils.toArray<HTMLElement>(
@@ -535,7 +570,7 @@ export function MembershipPage() {
         gsap.from('.mem-outlet-card', {
           y: 20,
           duration: 0.5,
-          stagger: 0.1,
+          stagger: 0.08,
           delay: 0.22,
           ease: 'power2.out',
           clearProps: 'transform',
@@ -657,12 +692,12 @@ export function MembershipPage() {
           setAuthOpen(true)
         }}
       />
-      <main className="relative min-h-screen overflow-x-hidden bg-[#f6f7f9] pt-16 pb-[calc(9rem+env(safe-area-inset-bottom))] sm:pt-20 lg:pb-28">
+      <main className="relative min-h-screen overflow-x-hidden bg-[#f6f7f9] pt-16 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pt-20 lg:pb-28">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_at_top,rgba(255,48,56,.07),transparent_55%)]"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[320px] bg-[radial-gradient(ellipse_at_top,rgba(255,48,56,.07),transparent_55%)]"
         />
-        <div className="relative mx-auto max-w-xl px-4 md:max-w-5xl md:px-5 lg:max-w-6xl">
+        <div className="relative mx-auto w-full max-w-lg px-3.5 sm:max-w-xl sm:px-4 md:max-w-5xl md:px-5 lg:max-w-6xl">
           {(error || success) && (
             <p
               className={`mb-6 rounded-xl px-4 py-3 text-sm ${
@@ -675,480 +710,455 @@ export function MembershipPage() {
             </p>
           )}
 
-          {selectedKey && activeMeta && activePlan ? (
-            <div ref={detailRoot} className="relative">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -left-20 -top-16 h-72 w-72 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.12),transparent_70%)]"
-              />
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -right-10 top-40 h-64 w-64 rounded-full bg-[radial-gradient(circle,rgba(15,23,42,.06),transparent_70%)]"
-              />
-
-              {/* Header band: eyebrow + segmented switcher */}
-              <div className="mem-detail-head relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                  <a
-                    href="/membership"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-slate-600 shadow-[0_4px_14px_rgba(15,23,42,.05)] ring-1 ring-slate-200/80 transition hover:text-slate-950"
-                  >
-                    ← All plans
-                  </a>
-                  <span className="hidden h-4 w-px bg-slate-200 sm:block" />
-                  <p className="hidden items-center gap-2 text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--redeem-red)] sm:flex">
-                    Membership
-                  </p>
-                </div>
-                <div className="inline-flex rounded-2xl bg-white p-1 shadow-[0_6px_20px_rgba(15,23,42,.04)] ring-1 ring-slate-200/80">
-                  {MEMBERSHIP_PLANS.map((p) => (
-                    <a
-                      key={p.key}
-                      href={`/membership?plan=${p.key}`}
-                      className={`rounded-xl px-5 py-2.5 text-sm font-bold transition ${
-                        selectedKey === p.key
-                          ? 'bg-[#0a0d10] text-white shadow-sm'
-                          : 'text-slate-500 hover:text-slate-950'
-                      }`}
-                    >
-                      Yearly
-                    </a>
-                  ))}
-                </div>
-              </div>
-
-              {/* Product grid: sticky purchase rail + outlets */}
-              <div className="relative mt-6 grid gap-5 lg:mt-8 lg:grid-cols-[minmax(280px,360px)_1fr] lg:items-start lg:gap-8">
-                <aside className="lg:sticky lg:top-24">
-                  <div className="mem-plan-card relative overflow-hidden rounded-[1.25rem] border border-slate-200/90 bg-white p-4 shadow-[0_14px_36px_rgba(15,23,42,.06)] sm:rounded-[1.5rem] sm:p-6">
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.14),transparent_68%)]"
-                    />
-                    <span className="relative inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--redeem-red)] sm:px-3 sm:py-1 sm:text-[10px]">
-                      {activeMeta.tag}
-                    </span>
-                    <h1 className="relative mt-3 font-display text-[1.35rem] font-extrabold tracking-tight text-slate-950 sm:mt-4 sm:text-2xl">
-                      {activeMeta.name}
-                    </h1>
-                    <p className="relative mt-2 text-[13px] leading-5 text-slate-500 sm:text-sm sm:leading-6">
-                      {activeMeta.detailBlurb}
-                    </p>
-
-                    <div className="relative mt-5 flex flex-wrap items-end gap-2 sm:mt-6 sm:gap-3">
-                      <p className="flex items-end gap-1.5">
-                        <span className="font-display text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">
-                          {formatPrice(
-                            activePlan.basePrice ??
-                              activeMeta.price ??
-                              activePlan.price,
-                          )}
-                        </span>
-                        <span className="pb-1 text-xs font-medium text-slate-400 sm:pb-1.5 sm:text-sm">
-                          {activeMeta.period}
-                        </span>
-                      </p>
-                      <span className="mb-1 rounded-full bg-[var(--redeem-red)] px-2 py-0.5 text-[10px] font-bold text-white sm:mb-1.5 sm:px-2.5 sm:py-1 sm:text-[11px]">
-                        +{activePlan.gstPercent ?? 18}% GST
-                      </span>
-                    </div>
-                    <div className="relative mt-3 rounded-xl bg-slate-50 px-3.5 py-3 text-xs text-slate-600 ring-1 ring-slate-100">
-                      <p className="flex justify-between gap-3">
-                        <span>Base</span>
-                        <span className="font-semibold text-slate-900">
-                          {formatPrice(activePlan.basePrice ?? 999)}
-                        </span>
-                      </p>
-                      <p className="mt-1 flex justify-between gap-3">
-                        <span>GST ({activePlan.gstPercent ?? 18}%)</span>
-                        <span className="font-semibold text-slate-900">
-                          {formatPrice(activePlan.gstAmount ?? 179.82)}
-                        </span>
-                      </p>
-                      <p className="mt-2 flex justify-between gap-3 border-t border-slate-200/80 pt-2 font-bold text-slate-950">
-                        <span>Total payable</span>
-                        <span>
-                          {formatPrice(
-                            activePlan.totalPayable ?? activePlan.price,
-                          )}
-                        </span>
-                      </p>
-                      <p className="mt-1.5 text-[11px] text-slate-400">
-                        Valid 1 year from payment activation
-                      </p>
-                    </div>
-
-                    <ul className="relative mt-5 space-y-2.5 border-t border-slate-100 pt-4 sm:mt-6 sm:space-y-3 sm:pt-5">
-                      {activeMeta.points.map((p) => (
-                        <li
-                          key={p}
-                          className="flex items-start gap-2.5 text-[13px] leading-5 text-slate-600 sm:gap-3 sm:text-sm sm:leading-6"
-                        >
-                          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-red-50 sm:size-5">
-                            <Check className="size-2.5 text-[var(--redeem-red)] sm:size-3" strokeWidth={3} />
-                          </span>
-                          {p}
-                        </li>
-                      ))}
-                    </ul>
-
-                    {hasMembership && myMembership ? (
-                      <div className="relative mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900 sm:mt-7">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                          Purchased · {myMembership.status}
-                        </p>
-                        <p className="mt-1 font-display text-lg font-black text-slate-950">
-                          {myMembership.plan}
-                        </p>
-                        <p className="mt-1 text-sm">
-                          Valid {formatMemDate(myMembership.startDate)} →{' '}
-                          {formatMemDate(myMembership.expiryDate)}
-                        </p>
-                        <a
-                          href="/profile"
-                          className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 text-sm font-bold text-white"
-                        >
-                          View in profile
-                          <ArrowRight className="size-4" />
-                        </a>
-                        <p className="mt-2 text-center text-xs text-emerald-800/80">
-                          Claim offers below — no need to buy again.
-                        </p>
-                      </div>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          disabled={buyingId === activePlan.id || loading}
-                          onClick={() => startPurchase(activePlan.id)}
-                          className="relative mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.3)] transition hover:bg-[#e3212a] hover:shadow-[0_14px_32px_rgba(255,48,56,.36)] disabled:opacity-60 sm:mt-7 sm:h-12 sm:text-sm"
-                        >
-                          {buyingId === activePlan.id ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <>
-                              Get {activeMeta.name} ·{' '}
-                              {formatPrice(activePlan.price)}
-                              <ArrowRight className="size-4" />
-                            </>
-                          )}
-                        </button>
-                        <p className="relative mt-3 flex items-center justify-center gap-1.5 text-xs text-slate-400">
-                          <ShieldCheck className="size-3.5 text-emerald-500" />
-                          Secure checkout via Razorpay
-                        </p>
-                      </>
-                    )}
-                  </div>
-                </aside>
-
-                <section className="min-w-0">
-                  <div className="mem-outlet-head flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div>
-                      <h2 className="font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-[1.75rem]">
-                        Outlets included
-                        <span className="ml-2 text-[var(--redeem-red)]">
-                          · {filteredOutlets.length}
-                        </span>
-                      </h2>
-                      <p className="mt-1.5 text-sm text-slate-500">
-                        Search by city, area or outlet — see timings and coupons.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mem-outlet-head relative mt-5">
-                    <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="search"
-                      value={outletQuery}
-                      onChange={(e) => setOutletQuery(e.target.value)}
-                      placeholder="Search by location, outlet or category…"
-                      className="h-12 w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-10 text-sm text-slate-900 shadow-[0_6px_20px_rgba(15,23,42,.04)] outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)]/40 focus:ring-2 focus:ring-[var(--redeem-red)]/15"
-                    />
-                    {outletQuery ? (
-                      <button
-                        type="button"
-                        onClick={() => setOutletQuery('')}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                        aria-label="Clear search"
-                      >
-                        <X className="size-4" />
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {filteredOutlets.length === 0 ? (
-                    <div className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-white/70 px-6 py-12 text-center">
-                      <MapPin className="mx-auto size-8 text-slate-300" />
-                      <p className="mt-3 font-display text-lg font-bold text-slate-800">
-                        No outlets match “{outletQuery.trim()}”
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Try another city or clear the search.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setOutletQuery('')}
-                        className="mt-4 text-sm font-bold text-[var(--redeem-red)] hover:underline"
-                      >
-                        Clear search
-                      </button>
-                    </div>
-                  ) : (
-                    <OutletList
-                      outlets={filteredOutlets}
-                      compact
-                      hasMembership={hasMembership}
-                      claimingId={claimingId}
-                      onClaim={(c, outlet) =>
-                        void claimOffer(
-                          c.id,
-                          c.title,
-                          outlet.businessName,
-                          outlet.id,
-                          c.brochurePack,
-                        )
-                      }
-                      onNeedMembership={() => setAuthOpen(true)}
-                    />
-                  )}
-                </section>
-              </div>
-
-              {/* Mobile sticky buy / owned bar — sits above bottom tabs */}
-              <div className="fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-40 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
-                <div className="mx-auto flex max-w-xl items-center gap-3 md:max-w-5xl lg:max-w-6xl">
-                  {hasMembership && myMembership ? (
-                    <>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-emerald-800">
-                          Purchased · {myMembership.plan}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Active till {formatMemDate(myMembership.expiryDate)}
-                        </p>
-                      </div>
-                      <a
-                        href="/profile"
-                        className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white"
-                      >
-                        Profile
-                      </a>
-                    </>
-                  ) : (
-                    <>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-slate-950">
-                          {activeMeta.name}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {formatPrice(activePlan.price)}
-                          {activeMeta.period}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={buyingId === activePlan.id || loading}
-                        onClick={() => startPurchase(activePlan.id)}
-                        className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(255,48,56,.25)] disabled:opacity-60"
-                      >
-                        {buyingId === activePlan.id ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          'Buy now'
-                        )}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
+          {detailOutlet ? (
+            <OutletDetailsPage
+              outlet={detailOutlet}
+              offer={detailOffer}
+              hasMembership={hasMembership}
+              claimingId={claimingId}
+              onBack={() => {
+                if (detailOffer) {
+                  setDetailOffer(null)
+                  return
+                }
+                setDetailOutlet(null)
+              }}
+              onSelectOffer={(c) => {
+                setDetailOffer(c)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              onClaim={(c) =>
+                void claimOffer(
+                  c.id,
+                  c.title,
+                  detailOutlet.businessName,
+                  detailOutlet.id,
+                  c.brochurePack,
+                )
+              }
+              onNeedMembership={() => setAuthOpen(true)}
+            />
           ) : (
-            <>
-              {hasMembership && myMembership ? (
-                <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-900 sm:mb-8">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                    Already purchased
+          <div ref={detailRoot} className="relative">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -left-20 -top-16 h-72 w-72 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.12),transparent_70%)]"
+            />
+
+            {hasMembership && myMembership ? (
+              <>
+                {/* Active member hub */}
+                <div className="mem-detail-head relative">
+                  <p className="flex items-center gap-2.5 text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-600">
+                    <span className="h-px w-6 bg-emerald-500" />
+                    Your membership
                   </p>
-                  <p className="mt-1 font-display text-xl font-black text-slate-950">
-                    {myMembership.plan}
+                  <h1 className="mt-2 font-display text-[1.65rem] font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+                    You&apos;re in
+                  </h1>
+                  <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">
+                    Claim offers at partner outlets below. Show QR at the counter.
                   </p>
-                  <p className="mt-1 text-sm">
-                    Status: {myMembership.status.toLowerCase()} · Valid{' '}
-                    {formatMemDate(myMembership.startDate)} →{' '}
-                    {formatMemDate(myMembership.expiryDate)}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                </div>
+
+                <div className="mem-plan-card relative mt-5 overflow-hidden rounded-[1.35rem] border border-emerald-200/80 bg-gradient-to-br from-[#0a0d10] via-[#12161c] to-[#1a222c] p-4 text-white shadow-[0_16px_40px_rgba(15,23,42,.18)] sm:mt-6 sm:rounded-[1.5rem] sm:p-6">
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-emerald-400/20 blur-2xl"
+                  />
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -bottom-12 -left-8 h-36 w-36 rounded-full bg-[var(--redeem-red)]/20 blur-2xl"
+                  />
+
+                  <div className="relative flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="grid size-11 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/30">
+                        <Crown className="size-5" />
+                      </span>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300/90">
+                          Active member
+                        </p>
+                        <p className="mt-0.5 font-display text-lg font-extrabold tracking-tight sm:text-xl">
+                          {myMembership.plan || activeMeta.name}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-emerald-400/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300 ring-1 ring-emerald-400/25">
+                      {myMembership.status || 'ACTIVE'}
+                    </span>
+                  </div>
+
+                  <div className="relative mt-5 grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-white/5 px-3 py-3 ring-1 ring-white/10">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-white/45">
+                        Valid from
+                      </p>
+                      <p className="mt-1 text-sm font-bold">
+                        {formatMemDate(myMembership.startDate)}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-white/5 px-3 py-3 ring-1 ring-white/10">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-white/45">
+                        Valid till
+                      </p>
+                      <p className="mt-1 text-sm font-bold">
+                        {formatMemDate(myMembership.expiryDate)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const left = daysUntil(myMembership.expiryDate)
+                    if (left == null) return null
+                    const total = (() => {
+                      if (!myMembership.startDate || !myMembership.expiryDate)
+                        return null
+                      const a = new Date(myMembership.startDate).getTime()
+                      const b = new Date(myMembership.expiryDate).getTime()
+                      if (Number.isNaN(a) || Number.isNaN(b) || b <= a) return null
+                      return Math.ceil((b - a) / 86_400_000)
+                    })()
+                    const pct =
+                      total && total > 0
+                        ? Math.min(100, Math.max(4, Math.round(((total - left) / total) * 100)))
+                        : null
+                    return (
+                      <div className="relative mt-4">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-white/55">Membership progress</span>
+                          <span className="font-bold text-emerald-300">
+                            {left} day{left === 1 ? '' : 's'} left
+                          </span>
+                        </div>
+                        {pct != null ? (
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-emerald-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    )
+                  })()}
+
+                  <div className="relative mt-5 grid grid-cols-3 gap-2">
+                    <a
+                      href="#member-outlets"
+                      className="flex flex-col items-center gap-1.5 rounded-xl bg-white/8 px-2 py-3 text-center ring-1 ring-white/10 transition hover:bg-white/12"
+                    >
+                      <Store className="size-4 text-[var(--redeem-red)]" />
+                      <span className="text-[11px] font-bold">Outlets</span>
+                    </a>
+                    <a
+                      href="/my-coupons"
+                      className="flex flex-col items-center gap-1.5 rounded-xl bg-white/8 px-2 py-3 text-center ring-1 ring-white/10 transition hover:bg-white/12"
+                    >
+                      <Ticket className="size-4 text-[var(--redeem-red)]" />
+                      <span className="text-[11px] font-bold">Coupons</span>
+                    </a>
                     <a
                       href="/profile"
-                      className="inline-flex h-10 items-center rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white"
+                      className="flex flex-col items-center gap-1.5 rounded-xl bg-white/8 px-2 py-3 text-center ring-1 ring-white/10 transition hover:bg-white/12"
                     >
-                      Open profile
-                    </a>
-                    <a
-                      href="/membership?plan=yearly"
-                      className="inline-flex h-10 items-center rounded-xl border border-emerald-300 bg-white px-4 text-sm font-bold text-emerald-800"
-                    >
-                      See included outlets
+                      <UserRound className="size-4 text-[var(--redeem-red)]" />
+                      <span className="text-[11px] font-bold">Profile</span>
                     </a>
                   </div>
                 </div>
-              ) : null}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
-                <div>
-                  <p className="flex items-center gap-2.5 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)] sm:text-[11px] sm:tracking-[0.24em]">
-                    <span className="h-px w-5 bg-[var(--redeem-red)] sm:w-7" />
-                    Membership
-                  </p>
-                  <h1 className="mt-2 max-w-2xl font-display text-[1.5rem] font-extrabold tracking-tight text-slate-950 sm:mt-3 sm:text-3xl lg:text-4xl">
-                    {hasMembership ? (
-                      <>
-                        Your{' '}
-                        <span className="text-[var(--redeem-red)]">
-                          Lo-ji Membership
-                        </span>{' '}
-                        is active
-                      </>
-                    ) : (
-                      <>
-                        Unlock partners with{' '}
-                        <span className="text-[var(--redeem-red)]">
-                          Lo-ji Membership
-                        </span>
-                      </>
-                    )}
-                  </h1>
-                  <p className="mt-2 max-w-md text-[13px] leading-relaxed text-slate-500 sm:mt-2.5 sm:text-sm sm:leading-6">
-                    {hasMembership
-                      ? 'Claim outlet offers from your profile or plan details — no second purchase needed.'
-                      : '₹999 + 18% GST · valid 1 year · outlet-wise coupons included.'}
-                  </p>
-                </div>
-                <div className="inline-flex self-start rounded-xl bg-white p-1 ring-1 ring-slate-200 sm:self-auto">
-                  {MEMBERSHIP_PLANS.map((p) => (
-                    <a
-                      key={p.key}
-                      href={`/membership?plan=${p.key}`}
-                      className="rounded-lg px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:text-slate-950 sm:px-4 sm:py-2 sm:text-sm"
+
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  {[
+                    { label: 'Outlets', value: String(planOutlets.length) },
+                    {
+                      label: 'Offers',
+                      value: String(
+                        planOutlets.reduce(
+                          (n, o) => n + (o.coupons?.length ?? 0),
+                          0,
+                        ),
+                      ),
+                    },
+                    { label: 'Access', value: '1 year' },
+                  ].map((s) => (
+                    <div
+                      key={s.label}
+                      className="rounded-2xl border border-slate-200 bg-white px-3 py-3 text-center shadow-sm"
                     >
-                      Yearly plan
-                    </a>
+                      <p className="font-display text-lg font-extrabold text-slate-950">
+                        {s.value}
+                      </p>
+                      <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {s.label}
+                      </p>
+                    </div>
                   ))}
                 </div>
-              </div>
-
-              <div className="mt-6 grid gap-3 sm:mt-8 sm:gap-4 sm:grid-cols-2">
-                {loading
-                  ? [0, 1].map((i) => (
-                      <div
-                        key={i}
-                        className="h-56 animate-pulse rounded-[1.25rem] border border-slate-200 bg-white sm:h-64"
-                      />
-                    ))
-                  : MEMBERSHIP_PLANS.map((meta) => {
-                      const plan =
-                        plans.find((p) => p.planKey === meta.key) ??
-                        FALLBACK.find((p) => p.planKey === meta.key)!
-                      return (
-                        <article
-                          key={meta.key}
-                          className="group flex flex-col rounded-[1.25rem] border border-slate-200/90 bg-white p-4 shadow-[0_10px_28px_rgba(15,23,42,.05)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(15,23,42,.08)] sm:rounded-[1.5rem] sm:p-5"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--redeem-red)] sm:px-2.5 sm:py-1 sm:text-[10px]">
-                              {meta.tag}
-                            </span>
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-500 sm:px-2.5 sm:py-1 sm:text-[10px]">
-                              {(plan.outlets?.length ?? meta.outletKeys.length)}{' '}
-                              outlets
-                            </span>
-                          </div>
-                          <h2 className="mt-3 font-display text-lg font-extrabold tracking-tight text-slate-950 sm:mt-4 sm:text-xl">
-                            {meta.name}
-                          </h2>
-                          <p className="mt-1.5 text-[13px] leading-5 text-slate-500 sm:mt-2 sm:text-sm sm:leading-6">
-                            {meta.detailBlurb}
-                          </p>
-                          <p className="mt-4 flex items-end gap-1 sm:mt-5">
-                            <span className="font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-                              {formatPrice(plan.price)}
-                            </span>
-                            <span className="pb-0.5 text-xs text-slate-400 sm:pb-1 sm:text-sm">
-                              {meta.period}
-                            </span>
-                          </p>
-                          <ul className="mt-4 flex-1 space-y-1.5 sm:mt-5 sm:space-y-2">
-                            {meta.points.slice(0, 3).map((p) => (
-                              <li
-                                key={p}
-                                className="flex items-start gap-2 text-[13px] text-slate-600 sm:gap-2.5 sm:text-sm"
-                              >
-                                <Check className="mt-0.5 size-3.5 shrink-0 text-[var(--redeem-red)] sm:size-4" />
-                                {p}
-                              </li>
-                            ))}
-                          </ul>
-                          <p className="mt-3 text-[11px] leading-4 text-slate-400 sm:mt-4 sm:text-xs sm:leading-5">
-                            Unlocks{' '}
-                            {plan.outlets && plan.outlets.length > 0
-                              ? plan.outlets.map((o) => o.businessName).join(' · ')
-                              : meta.outletKeys
-                                  .map((k) => PLAN_OUTLET_META[k]?.name ?? k)
-                                  .join(' · ')}
-                          </p>
-                          <a
-                            href={`/membership?plan=${meta.key}`}
-                            className={`mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition sm:mt-5 sm:h-11 sm:text-sm ${
-                              hasMembership
-                                ? 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                                : 'bg-[var(--redeem-red)] text-white hover:bg-[#e3212a]'
-                            }`}
-                          >
-                            {hasMembership
-                              ? 'View your plan · claim offers'
-                              : `View ${meta.key} details`}
-                            <ArrowRight className="size-3.5 sm:size-4" />
-                          </a>
-                        </article>
-                      )
-                    })}
-              </div>
-
-              <div className="mt-10 grid gap-3 sm:grid-cols-3">
-                {[
-                  {
-                    icon: Store,
-                    title: 'Plan-specific outlets',
-                    desc: 'Different stores per plan',
-                  },
-                  {
-                    icon: Sparkles,
-                    title: 'Member-only deals',
-                    desc: 'Extra discounts daily',
-                  },
-                  {
-                    icon: ShieldCheck,
-                    title: 'Secure payments',
-                    desc: 'Powered by Razorpay',
-                  },
-                ].map(({ icon: Icon, title, desc }) => (
+              </>
+            ) : (
+              <>
+                <div className="mem-plan-card relative mt-1 overflow-hidden rounded-[1.4rem] bg-[#0a0d10] p-4 text-white shadow-[0_20px_48px_rgba(15,23,42,.22)] sm:mt-2 sm:rounded-[1.6rem] sm:p-6">
                   <div
-                    key={title}
-                    className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5"
-                  >
-                    <span className="grid size-9 place-items-center rounded-lg bg-red-50 text-[var(--redeem-red)]">
-                      <Icon className="size-4" />
-                    </span>
+                    aria-hidden
+                    className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.35),transparent_68%)]"
+                  />
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,.08),transparent_70%)]"
+                  />
+
+                  <div className="relative flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-bold text-slate-950">{title}</p>
-                      <p className="text-xs text-slate-500">{desc}</p>
+                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/45">
+                        Annual pass
+                      </p>
+                      <h1 className="mt-1.5 font-display text-[1.55rem] font-extrabold tracking-tight sm:text-3xl">
+                        {activeMeta.name}
+                      </h1>
                     </div>
+                    <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/80 ring-1 ring-white/15">
+                      {activeMeta.tag}
+                    </span>
                   </div>
-                ))}
+
+                  <div className="relative mt-5 flex items-end gap-2">
+                    <p className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
+                      {formatPrice(
+                        activePlan.basePrice ??
+                          activeMeta.price ??
+                          activePlan.price,
+                      )}
+                    </p>
+                    <span className="pb-1.5 text-sm text-white/50">
+                      {activeMeta.period}
+                    </span>
+                  </div>
+                  <p className="relative mt-1.5 text-xs text-white/45">
+                    +{activePlan.gstPercent ?? 18}% GST · total{' '}
+                    <span className="font-semibold text-white/80">
+                      {formatPrice(
+                        activePlan.totalPayable ?? activePlan.price,
+                      )}
+                    </span>
+                  </p>
+
+                  <ul className="relative mt-5 space-y-2.5 border-t border-white/10 pt-4">
+                    {activeMeta.points.map((pt) => (
+                      <li
+                        key={pt}
+                        className="flex items-start gap-2.5 text-[13px] leading-5 text-white/75"
+                      >
+                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--redeem-red)]/20">
+                          <Check
+                            className="size-3 text-[var(--redeem-red)]"
+                            strokeWidth={3}
+                          />
+                        </span>
+                        {pt}
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="relative mt-5">
+                    <button
+                      ref={buyCtaRef}
+                      type="button"
+                      disabled={buyingId === activePlan.id || loading}
+                      onClick={() => startPurchase(activePlan.id)}
+                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.35)] transition hover:bg-[#e3212a] disabled:opacity-60"
+                    >
+                      {buyingId === activePlan.id ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <>
+                          Get membership · {formatPrice(activePlan.price)}
+                          <ArrowRight className="size-4" />
+                        </>
+                      )}
+                    </button>
+                    <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-white/45">
+                      <ShieldCheck className="size-3.5 text-emerald-400" />
+                      Secure checkout via Razorpay
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <section id="member-outlets" className="relative mt-8 scroll-mt-24 sm:mt-10">
+              <div className="mem-outlet-head flex items-end justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
+                    {hasMembership ? 'Claim at outlets' : 'Partner outlets'}
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {hasMembership
+                      ? 'Pick an outlet → open offer → claim QR'
+                      : planOutlets.length > 0
+                        ? `${planOutlets.length} places included with membership`
+                        : 'Partners go live with your city soon'}
+                  </p>
+                </div>
+                {filteredOutlets.length > 0 ? (
+                  <span className="mb-0.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+                    {filteredOutlets.length}
+                  </span>
+                ) : null}
               </div>
-            </>
+
+              {planOutlets.length > 0 ? (
+                <div className="mem-outlet-head relative mt-4">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={outletQuery}
+                    onChange={(e) => setOutletQuery(e.target.value)}
+                    placeholder="Search city, outlet or category"
+                    className="h-12 w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-10 text-sm text-slate-900 shadow-[0_6px_20px_rgba(15,23,42,.04)] outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)]/40 focus:ring-2 focus:ring-[var(--redeem-red)]/15"
+                  />
+                  {outletQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => setOutletQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                      aria-label="Clear search"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {loading ? (
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white"
+                    />
+                  ))}
+                </div>
+              ) : planOutlets.length === 0 ? (
+                <div className="mt-5 rounded-2xl border border-slate-200 bg-white px-5 py-10 text-center shadow-sm">
+                  <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-50 text-slate-400">
+                    <Store className="size-6" />
+                  </span>
+                  <p className="mt-3 font-display text-lg font-extrabold text-slate-900">
+                    Outlets coming soon
+                  </p>
+                  <p className="mx-auto mt-1.5 max-w-xs text-sm text-slate-500">
+                    Membership still unlocks every partner as they join your city.
+                  </p>
+                </div>
+              ) : filteredOutlets.length === 0 ? (
+                <div className="mt-6 rounded-2xl border border-dashed border-slate-200 bg-white/70 px-6 py-12 text-center">
+                  <MapPin className="mx-auto size-8 text-slate-300" />
+                  <p className="mt-3 font-display text-lg font-bold text-slate-800">
+                    No outlets match “{outletQuery.trim()}”
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setOutletQuery('')}
+                    className="mt-4 text-sm font-bold text-[var(--redeem-red)] hover:underline"
+                  >
+                    Clear search
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  {filteredOutlets.map((o) => {
+                    const offerCount = o.coupons?.length ?? 0
+                    const location = [o.city, o.state].filter(Boolean).join(', ')
+                    const thumb = o.coverImage || o.logo || null
+                    return (
+                      <article
+                        key={o.id}
+                        className="mem-outlet-card group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_8px_24px_rgba(15,23,42,.04)] transition duration-300 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_16px_40px_rgba(15,23,42,.08)]"
+                      >
+                        <div className="relative h-28 overflow-hidden bg-slate-100 sm:h-32">
+                          {thumb ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={thumb}
+                              alt=""
+                              className="size-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                            />
+                          ) : (
+                            <div className="flex size-full items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
+                              <Store className="size-8 text-slate-300" />
+                            </div>
+                          )}
+                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent px-3 pb-2.5 pt-8">
+                            <p className="truncate font-display text-base font-extrabold text-white">
+                              {o.businessName}
+                            </p>
+                          </div>
+                          {o.category?.name ? (
+                            <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)] shadow-sm">
+                              {o.category.name}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="flex flex-1 flex-col p-3.5 sm:p-4">
+                          <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                            <MapPin className="size-3.5 shrink-0 text-[var(--redeem-red)]" />
+                            <span className="truncate">
+                              {location || o.address || 'Location TBA'}
+                            </span>
+                          </p>
+                          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
+                            <Ticket className="size-3.5 shrink-0 text-[var(--redeem-red)]" />
+                            {offerCount > 0
+                              ? `${offerCount} offer${offerCount === 1 ? '' : 's'}`
+                              : 'No offers yet'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDetailOffer(null)
+                              setDetailOutlet(o)
+                            }}
+                            className="mt-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white transition hover:bg-[#e3212a]"
+                          >
+                            {hasMembership ? 'Claim offers' : 'View details'}
+                            <ChevronRight className="size-4" />
+                          </button>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            <div
+              className={`fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-40 px-3.5 transition duration-300 lg:hidden ${
+                showStickyBuy
+                  ? 'translate-y-0 opacity-100'
+                  : 'pointer-events-none translate-y-3 opacity-0'
+              }`}
+            >
+              <button
+                type="button"
+                disabled={buyingId === activePlan.id || loading || !showStickyBuy}
+                onClick={() => startPurchase(activePlan.id)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_12px_32px_rgba(255,48,56,.4)] disabled:opacity-60"
+              >
+                {buyingId === activePlan.id ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <>
+                    Get membership · {formatPrice(activePlan.price)}
+                    <ArrowRight className="size-4" />
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
           )}
+
         </div>
       </main>
       <SiteFooter />
@@ -1186,194 +1196,333 @@ export function MembershipPage() {
   )
 }
 
-function OutletList({
-  outlets,
-  compact = false,
-  hasMembership = false,
-  claimingId = null,
+function offerDiscountLabel(c: OutletCoupon) {
+  if (c.couponType === 'PERCENTAGE') return `${c.discountValue}% off`
+  if (c.couponType === 'BOGO') return 'Buy 1 Get 1'
+  if (c.discountValue != null && Number(c.discountValue) > 0) {
+    return `₹${c.discountValue} off`
+  }
+  return c.couponType || 'Special offer'
+}
+
+function OutletDetailsPage({
+  outlet,
+  offer,
+  hasMembership,
+  claimingId,
+  onBack,
+  onSelectOffer,
   onClaim,
   onNeedMembership,
 }: {
-  outlets: PartnerOutlet[]
-  compact?: boolean
-  hasMembership?: boolean
-  claimingId?: string | null
-  onClaim?: (
-    coupon: NonNullable<PartnerOutlet['coupons']>[number],
-    outlet: PartnerOutlet,
-  ) => void
-  onNeedMembership?: () => void
+  outlet: PartnerOutlet
+  offer: OutletCoupon | null
+  hasMembership: boolean
+  claimingId: string | null
+  onBack: () => void
+  onSelectOffer: (c: OutletCoupon) => void
+  onClaim: (c: OutletCoupon) => void
+  onNeedMembership: () => void
 }) {
+  const coupons = outlet.coupons ?? []
+  const thumb = outlet.coverImage || outlet.logo || null
+  const location = [outlet.address, outlet.city, outlet.state, outlet.pincode]
+    .filter(Boolean)
+    .join(', ')
+
   return (
-    <div className={`space-y-3.5 ${compact ? 'mt-5' : 'mt-8'}`}>
-      {outlets.map((o) => (
-        <article
-          key={o.id}
-          className="mem-outlet-card group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,.04)] transition duration-300 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_16px_40px_rgba(15,23,42,.08)] sm:p-6"
-        >
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h3 className="font-display text-lg font-bold tracking-tight text-slate-950 sm:text-xl">
-                  {o.businessName}
-                </h3>
-                {o.category?.name && (
-                  <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
-                    {o.category.name}
-                  </span>
-                )}
-              </div>
-              <p className="mt-3 flex items-start gap-2.5 text-sm leading-6 text-slate-600">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-[var(--redeem-red)] ring-1 ring-slate-100 transition group-hover:bg-red-50">
-                  <MapPin className="size-3.5" />
+    <div className="relative pb-8">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-slate-600 shadow-[0_4px_14px_rgba(15,23,42,.05)] ring-1 ring-slate-200/80 transition hover:text-slate-950"
+      >
+        ← {offer ? 'Back to offers' : 'Back to membership'}
+      </button>
+
+      {!offer ? (
+        <>
+          <div className="relative mt-5 overflow-hidden rounded-[1.35rem] border border-slate-200/90 bg-[#0a0d10] text-white shadow-[0_14px_36px_rgba(15,23,42,.08)] sm:rounded-[1.5rem]">
+            <div className="relative aspect-[16/9] max-h-56 overflow-hidden sm:max-h-72 sm:aspect-[21/9]">
+              {thumb ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={thumb}
+                  alt=""
+                  className="size-full object-cover opacity-80"
+                />
+              ) : (
+                <div className="flex size-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950">
+                  <Store className="size-12 text-white/25" />
+                </div>
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0d10] via-[#0a0d10]/35 to-transparent" />
+            </div>
+            <div className="relative -mt-16 px-4 pb-5 sm:px-6 sm:pb-6">
+              {outlet.category?.name ? (
+                <span className="inline-flex rounded-full bg-[var(--redeem-red)]/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#ff8a95]">
+                  {outlet.category.name}
                 </span>
-                <span>
-                  {[o.address, o.city, o.state, o.pincode]
-                    .filter(Boolean)
-                    .join(', ')}
-                </span>
+              ) : null}
+              <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+                {outlet.businessName}
+              </h1>
+              <p className="mt-3 flex items-start gap-2 text-sm text-white/70">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-[var(--redeem-red)]" />
+                {location || 'Address coming soon'}
               </p>
-              <p className="mt-2.5 flex items-start gap-2.5 text-sm leading-6 text-slate-600">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-[var(--redeem-red)] ring-1 ring-slate-100 transition group-hover:bg-red-50">
-                  <Clock3 className="size-3.5" />
-                </span>
+              <p className="mt-2 flex items-start gap-2 text-sm text-white/70">
+                <Clock3 className="mt-0.5 size-4 shrink-0 text-[var(--redeem-red)]" />
                 <span>
-                  {formatHours(o.openingInfo)}
-                  {o.openingInfo?.note ? (
-                    <span className="mt-0.5 block text-xs text-slate-400">
-                      {o.openingInfo.note}
+                  {formatHours(outlet.openingInfo)}
+                  {outlet.openingInfo?.note ? (
+                    <span className="mt-0.5 block text-xs text-white/45">
+                      {outlet.openingInfo.note}
                     </span>
                   ) : null}
                 </span>
               </p>
             </div>
-
-            <div className="min-w-0 rounded-xl bg-[#f8f9fb] p-4 ring-1 ring-slate-100 sm:max-w-[320px] sm:flex-1">
-              <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                <Ticket className="size-3.5 text-[var(--redeem-red)]" />
-                Offer types
-              </p>
-              {(o.coupons?.length ?? 0) > 0 ? (
-                <ul className="mt-2.5 space-y-3">
-                  {o.coupons!.map((c) => {
-                    const discount =
-                      c.couponType === 'PERCENTAGE'
-                        ? `${c.discountValue}% off`
-                        : c.couponType === 'BOGO'
-                          ? 'Buy 1 Get 1'
-                          : c.discountValue != null && Number(c.discountValue) > 0
-                            ? `₹${c.discountValue}`
-                            : null
-                    const until = c.validUntil
-                      ? new Date(c.validUntil).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })
-                      : null
-                    return (
-                      <li
-                        key={c.id}
-                        className="rounded-xl border border-slate-200/80 bg-white p-3 text-sm"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <span className="font-semibold text-slate-800">
-                              {c.title}
-                              {c.membershipRequired ? (
-                                <span className="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-[var(--redeem-red)]">
-                                  Members
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="mt-1 block text-[11px] font-bold text-[var(--redeem-red)]">
-                              {[c.couponType, discount].filter(Boolean).join(' · ')}
-                            </span>
-                            <span className="mt-1 block text-[11px] font-semibold text-slate-700">
-                              {c.brochurePack ||
-                                (c.brochureCount != null
-                                  ? `${c.brochureCount} brochures milenge`
-                                  : c.perUserLimit
-                                    ? `${c.perUserLimit} brochures milenge`
-                                    : 'Brochure pack from membership')}
-                            </span>
-                            {until ? (
-                              <span className="mt-0.5 block text-[10px] text-slate-400">
-                                Valid until {until}
-                              </span>
-                            ) : null}
-                            {c.shortDescription ? (
-                              <span className="mt-1 block text-[11px] text-slate-500">
-                                {c.shortDescription}
-                              </span>
-                            ) : null}
-                            {(c.ruleSummary?.length ?? 0) > 0 ? (
-                              <ul className="mt-1.5 space-y-0.5 text-[10px] leading-4 text-slate-500">
-                                {c.ruleSummary!.map((r) => (
-                                  <li key={r}>• {r}</li>
-                                ))}
-                              </ul>
-                            ) : null}
-                            {c.redemptionRules ? (
-                              <p className="mt-1.5 text-[10px] leading-4 text-slate-500">
-                                <span className="font-bold">Redemption: </span>
-                                {c.redemptionRules}
-                              </p>
-                            ) : null}
-                            {c.termsConditions ? (
-                              <p className="mt-1.5 text-[10px] leading-4 text-slate-400">
-                                <span className="font-bold text-slate-500">
-                                  Terms:{' '}
-                                </span>
-                                {c.termsConditions}
-                              </p>
-                            ) : null}
-                            {c.notes ? (
-                              <p className="mt-1 text-[10px] text-slate-400">
-                                Note: {c.notes}
-                              </p>
-                            ) : null}
-                          </div>
-                          {hasMembership ? (
-                            <button
-                              type="button"
-                              disabled={claimingId === c.id}
-                              onClick={() => onClaim?.(c, o)}
-                              className="inline-flex h-11 shrink-0 items-center gap-1 rounded-lg bg-[var(--redeem-red)] px-3 text-xs font-bold uppercase tracking-wide text-white disabled:opacity-60"
-                            >
-                              {claimingId === c.id ? (
-                                <Loader2 className="size-3 animate-spin" />
-                              ) : null}
-                              Claim
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onNeedMembership?.()}
-                              className="inline-flex h-11 shrink-0 items-center rounded-lg border border-[var(--redeem-red)]/30 bg-red-50 px-3 text-xs font-bold uppercase tracking-wide text-[var(--redeem-red)]"
-                            >
-                              Members
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <p className="mt-2.5 text-sm leading-6 text-slate-500">
-                  Offers appear once admin creates coupons for this outlet.
-                </p>
-              )}
-              <p className="mt-3 text-[10px] font-medium text-slate-400">
-                {hasMembership
-                  ? 'Claim issues one unique coupon + QR from this offer type.'
-                  : 'Buy membership to claim brochures. All offer types & terms listed above.'}
-              </p>
-            </div>
           </div>
-        </article>
-      ))}
+
+          <div className="mt-6 flex items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl font-extrabold text-slate-950 sm:text-2xl">
+                Offers
+              </h2>
+            </div>
+            <span className="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
+              {coupons.length} offers
+            </span>
+          </div>
+
+          {coupons.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-500">
+              No offers published for this outlet yet.
+            </div>
+          ) : (
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+              {coupons.map((c) => {
+                const until = c.validUntil
+                  ? new Date(c.validUntil).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : null
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectOffer(c)}
+                      className="group flex h-full w-full flex-col rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-[0_8px_24px_rgba(15,23,42,.04)] transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_14px_32px_rgba(15,23,42,.08)]"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-display text-base font-extrabold text-slate-950">
+                          {c.title}
+                        </p>
+                        <ChevronRight className="mt-0.5 size-4 shrink-0 text-slate-300 transition group-hover:text-[var(--redeem-red)]" />
+                      </div>
+                      <p className="mt-1.5 text-sm font-bold text-[var(--redeem-red)]">
+                        {offerDiscountLabel(c)}
+                      </p>
+                      {c.shortDescription ? (
+                        <p className="mt-2 line-clamp-2 flex-1 text-xs leading-5 text-slate-500">
+                          {c.shortDescription}
+                        </p>
+                      ) : (
+                        <span className="flex-1" />
+                      )}
+                      <p className="mt-3 text-[11px] font-semibold text-slate-600">
+                        {c.brochurePack ||
+                          (c.brochureCount != null
+                            ? `${c.brochureCount} uses / member`
+                            : 'Included with membership')}
+                        {until ? ` · till ${until}` : ''}
+                      </p>
+                      <span className="mt-3 inline-flex h-10 items-center justify-center rounded-xl bg-[#0a0d10] text-xs font-bold text-white">
+                        View details
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </>
+      ) : (
+        <div className="mt-5">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)]">
+            Offer details
+          </p>
+          <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+            {offer.title}
+          </h1>
+          <p className="mt-2 text-sm text-slate-500">
+            at{' '}
+            <span className="font-semibold text-slate-800">
+              {outlet.businessName}
+            </span>
+          </p>
+
+          <div className="mt-5">
+            <OfferDetailBody
+              offer={offer}
+              hasMembership={hasMembership}
+              claimingId={claimingId}
+              onClaim={() => onClaim(offer)}
+              onNeedMembership={onNeedMembership}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function OfferDetailBody({
+  offer,
+  hasMembership,
+  claimingId,
+  onClaim,
+  onNeedMembership,
+}: {
+  offer: OutletCoupon
+  hasMembership: boolean
+  claimingId: string | null
+  onClaim: () => void
+  onNeedMembership: () => void
+}) {
+  const until = offer.validUntil
+    ? new Date(offer.validUntil).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : null
+  const from = offer.validFrom
+    ? new Date(offer.validFrom).toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : null
+
+  const usesLabel =
+    offer.brochurePack ||
+    (offer.brochureCount != null
+      ? `${offer.brochureCount} uses`
+      : offer.perUserLimit
+        ? `${offer.perUserLimit} uses`
+        : '—')
+
+  return (
+    <div className="space-y-3 pb-24 sm:space-y-4 sm:pb-4">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <p className="font-display text-2xl font-extrabold text-[var(--redeem-red)]">
+          {offerDiscountLabel(offer)}
+        </p>
+        {offer.shortDescription || offer.description ? (
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            {offer.shortDescription || offer.description}
+          </p>
+        ) : null}
+      </div>
+
+      <dl className="grid grid-cols-2 gap-2 text-xs">
+        <div className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-100">
+          <dt className="font-bold uppercase tracking-wider text-slate-400">
+            Per member
+          </dt>
+          <dd className="mt-1 font-semibold text-slate-900">{usesLabel}</dd>
+        </div>
+        <div className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-100">
+          <dt className="font-bold uppercase tracking-wider text-slate-400">
+            Valid till
+          </dt>
+          <dd className="mt-1 font-semibold text-slate-900">{until || '—'}</dd>
+        </div>
+        {from ? (
+          <div className="col-span-2 rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-100">
+            <dt className="font-bold uppercase tracking-wider text-slate-400">
+              Starts
+            </dt>
+            <dd className="mt-1 font-semibold text-slate-900">{from}</dd>
+          </div>
+        ) : null}
+      </dl>
+
+      {(offer.ruleSummary?.length ?? 0) > 0 ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Rules
+          </p>
+          <ul className="mt-2 space-y-1.5 text-sm text-slate-600">
+            {offer.ruleSummary!.map((r) => (
+              <li key={r} className="flex gap-2">
+                <span className="mt-2 size-1 shrink-0 rounded-full bg-[var(--redeem-red)]" />
+                {r}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {offer.redemptionRules ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            How to redeem
+          </p>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            {offer.redemptionRules}
+          </p>
+        </div>
+      ) : null}
+
+      {offer.termsConditions ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Terms
+          </p>
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            {offer.termsConditions}
+          </p>
+        </div>
+      ) : null}
+
+      {offer.notes ? (
+        <p className="text-xs text-slate-400">Note: {offer.notes}</p>
+      ) : null}
+
+      {/* Sticky CTA on mobile */}
+      <div className="fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-40 border-t border-slate-200 bg-white/95 px-3.5 py-3 backdrop-blur sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        {hasMembership ? (
+          <button
+            type="button"
+            disabled={claimingId === offer.id}
+            onClick={onClaim}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
+          >
+            {claimingId === offer.id ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <>
+                Show QR / Claim
+                <Ticket className="size-4" />
+              </>
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onNeedMembership}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
+          >
+            Get membership to claim
+            <ArrowRight className="size-4" />
+          </button>
+        )}
+      </div>
     </div>
   )
 }

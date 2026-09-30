@@ -991,84 +991,84 @@ const TESTIMONIALS = [
   {
     name: 'Riya S.',
     place: 'Jaipur',
-    text: 'Free coffee offer use kiya. Process bahut simple tha. Loved it!',
+    text: 'Used the free coffee offer. Process was simple — loved it.',
     avatar:
       'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Karan M.',
     place: 'Delhi',
-    text: 'Great offers and easy redemption. Ab har weekend plan ready!',
+    text: 'Great offers and easy redemption. Weekend plans sorted.',
     avatar:
       'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Ananya P.',
     place: 'Mumbai',
-    text: 'Salon pe member discount mila. Staff ne QR scan kiya — super smooth.',
+    text: 'Got a member discount at the salon. QR scan was smooth.',
     avatar:
       'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Rohit K.',
     place: 'Bengaluru',
-    text: 'Mocktail offer claim kiya friends ke saath. Lo-ji weekend vibe on point.',
+    text: 'Claimed a mocktail offer with friends. Perfect weekend vibe.',
     avatar:
       'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Neha T.',
     place: 'Noida',
-    text: 'Pehli baar free coupon try kiya — signup OTP se ho gaya, redeem easy.',
+    text: 'Tried the free coupon first — OTP signup, easy redeem.',
     avatar:
       'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Aman S.',
     place: 'Pune',
-    text: 'Hotel stay pe extra member discount. Worth every rupee of membership.',
+    text: 'Extra member discount on hotel stay. Membership was worth it.',
     avatar:
       'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Priya V.',
     place: 'Jaipur',
-    text: 'Har din weekend feel — cafe, food, salon sab offers ek app mein.',
+    text: 'Cafe, food and salon offers in one place.',
     avatar:
       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Dev R.',
     place: 'Hyderabad',
-    text: 'Outlet list clear hai, timings dikhte hain. Trust build ho gaya.',
+    text: 'Outlet list and timings are clear. Easy to trust and visit.',
     avatar:
       'https://images.unsplash.com/photo-1519345182560-3f2917c472ef?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Sneha M.',
     place: 'Chennai',
-    text: 'Friends ko recommend kiya. Sabko Lo-ji pe offers mil rahe hain.',
+    text: 'Recommended to friends. Everyone found offers that worked.',
     avatar:
       'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Vikram J.',
     place: 'Ahmedabad',
-    text: 'QR redeem 10 second mein. Counter pe wait nahi karna pada.',
+    text: 'QR redeem took seconds. No waiting at the counter.',
     avatar:
       'https://images.unsplash.com/photo-1463453091185-61582044d556?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Isha N.',
     place: 'Kolkata',
-    text: 'Food discount flat 25% — bill dekh ke smile aa gayi honestly.',
+    text: 'Flat 25% food discount — clear savings on the bill.',
     avatar:
       'https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?auto=format&fit=crop&w=120&h=120&q=80',
   },
   {
     name: 'Kabir L.',
     place: 'Indore',
-    text: 'Membership se exclusive deals unlock hue. Monthly value clear hai.',
+    text: 'Membership unlocked exclusive deals. Clear monthly value.',
     avatar:
       'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=120&h=120&q=80',
   },

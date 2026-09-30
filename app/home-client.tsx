@@ -4,8 +4,8 @@ import { useEffect, useState, Suspense } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   BarChart3, Bell, CircleDollarSign, Clock3,
-  LayoutDashboard, MoreHorizontal, QrCode, Search, Settings,
-  ShieldCheck, ShoppingBag, Ticket, Users, WalletCards,
+  LayoutDashboard, Menu, MoreHorizontal, QrCode, Search, Settings,
+  ShieldCheck, ShoppingBag, Ticket, Users, WalletCards, X,
 } from 'lucide-react'
 import { AdminWorkspace } from '@/components/redeem/admin-workspace'
 import { OutletWorkspace } from '@/components/redeem/outlet-workspace'
@@ -189,6 +189,7 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
       ? 'Outlets'
       : items[0]
   const [active, setActive] = useState(initialAdmin)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   useEffect(() => {
     if (
@@ -198,6 +199,29 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
       setActive('Outlets')
     }
   }, [isAdmin, path])
+
+  function goTo(item: string) {
+    setActive(item)
+    setMobileNavOpen(false)
+    if (isAdmin && item === 'Outlets') {
+      router.replace('/admin/outlet-requests')
+    } else if (
+      isAdmin &&
+      (path === '/admin/outlet-requests' || path === '/admin/outlets')
+    ) {
+      router.replace('/admin')
+    }
+  }
+
+  async function logout() {
+    const logoutPath = isAdmin ? '/admin/auth/logout' : '/outlet/auth/logout'
+    await fetch(`/api/v1${logoutPath}`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+    setAuthed(false)
+    setMobileNavOpen(false)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -280,26 +304,15 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
 
   return (
     <div className="min-h-screen bg-[#f5f6f8] font-sans text-slate-900">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-[#090c0f] p-6 text-white lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-56 flex-col overflow-y-auto bg-[#090c0f] p-4 text-white no-scrollbar lg:flex xl:w-64 xl:p-6">
         <Logo admin={isAdmin} />
-        <div className="mt-12 flex flex-1 flex-col gap-1">
+        <div className="mt-8 flex flex-1 flex-col gap-0.5 xl:mt-12 xl:gap-1">
           {items.map((item, i) => (
             <button
               key={item}
               type="button"
-              onClick={() => {
-                setActive(item)
-                if (isAdmin && item === 'Outlets') {
-                  router.replace('/admin/outlet-requests')
-                } else if (
-                  isAdmin &&
-                  (path === '/admin/outlet-requests' ||
-                    path === '/admin/outlets')
-                ) {
-                  router.replace('/admin')
-                }
-              }}
-              className={`flex items-center gap-3 rounded-xl px-4 py-3 text-left text-sm ${
+              onClick={() => goTo(item)}
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13px] xl:gap-3 xl:rounded-xl xl:px-4 xl:py-3 xl:text-sm ${
                 active === item
                   ? 'bg-[var(--redeem-red)] font-bold'
                   : 'text-slate-400 hover:bg-white/5 hover:text-white'
@@ -312,44 +325,101 @@ function DashboardShell({ type = 'outlet' }: { type?: 'outlet' | 'admin' }) {
         </div>
         <button
           type="button"
-          className="mt-4 rounded-xl border border-white/10 px-4 py-2.5 text-left text-xs font-bold text-slate-400 hover:text-white"
-          onClick={async () => {
-            const path = isAdmin ? '/admin/auth/logout' : '/outlet/auth/logout'
-            await fetch(`/api/v1${path}`, {
-              method: 'POST',
-              credentials: 'include',
-            })
-            setAuthed(false)
-          }}
+          className="mt-3 rounded-lg border border-white/10 px-3 py-2 text-left text-[11px] font-bold text-slate-400 hover:text-white xl:mt-4 xl:rounded-xl xl:px-4 xl:py-2.5 xl:text-xs"
+          onClick={() => void logout()}
         >
           Log out
         </button>
       </aside>
-      <div className="lg:pl-64">
-        <header className="flex h-16 items-center justify-between border-b bg-white px-5 lg:px-10">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[var(--redeem-red)]">
+
+      {/* Mobile drawer */}
+      {mobileNavOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close menu"
+            className="absolute inset-0 bg-black/50"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <div className="absolute inset-y-0 left-0 flex w-[min(16.5rem,86vw)] flex-col bg-[#090c0f] p-4 text-white shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <Logo admin={isAdmin} size="sm" />
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                className="grid size-9 place-items-center rounded-lg bg-white/10"
+                aria-label="Close"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+            <p className="mt-4 text-[9px] font-bold uppercase tracking-widest text-[var(--redeem-red)]">
               {isAdmin ? 'Master admin' : 'Outlet workspace'}
             </p>
-            <h1 className="mt-1 font-display text-xl font-black">
-              {active}
-            </h1>
+            <nav className="mt-2 flex flex-1 flex-col gap-0.5 overflow-y-auto no-scrollbar">
+              {items.map((item, i) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => goTo(item)}
+                  className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-left text-[13px] ${
+                    active === item
+                      ? 'bg-[var(--redeem-red)] font-bold'
+                      : 'text-slate-300 hover:bg-white/5'
+                  }`}
+                >
+                  <NavIcon index={i} />
+                  {item}
+                </button>
+              ))}
+            </nav>
+            <button
+              type="button"
+              className="mt-2 min-h-10 rounded-lg border border-white/10 px-3 text-left text-[13px] font-bold text-slate-300"
+              onClick={() => void logout()}
+            >
+              Log out
+            </button>
           </div>
-          <div className="flex items-center gap-4">
-            <Search className="size-5 text-slate-400" />
-            <Bell className="size-5 text-slate-400" />
-            <div className="grid size-9 place-items-center rounded-full bg-[var(--redeem-red)] text-xs font-bold text-white">
+        </div>
+      ) : null}
+
+      <div className="lg:pl-56 xl:pl-64">
+        <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b bg-white px-3 sm:h-14 sm:px-5 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className="grid size-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-700 lg:hidden"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu className="size-4" />
+            </button>
+            <div className="min-w-0">
+              <p className="text-[9px] font-bold uppercase tracking-widest text-[var(--redeem-red)] sm:text-[10px]">
+                {isAdmin ? 'Master admin' : 'Outlet workspace'}
+              </p>
+              <h1 className="truncate font-display text-base font-black sm:text-lg">
+                {active}
+              </h1>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <Search className="hidden size-4 text-slate-400 sm:block" />
+            <Bell className="hidden size-4 text-slate-400 sm:block" />
+            <div className="grid size-8 place-items-center rounded-full bg-[var(--redeem-red)] text-[10px] font-bold text-white">
               {isAdmin ? 'SA' : 'OA'}
             </div>
           </div>
         </header>
-        <main className="p-5 lg:p-10">
+
+        <main className="p-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-4 lg:p-8">
           {isAdmin ? (
             <AdminWorkspace active={active} />
           ) : (
             <OutletWorkspace
               active={active}
-              onNavigate={(tab) => setActive(tab)}
+              onNavigate={(tab) => goTo(tab)}
             />
           )}
         </main>

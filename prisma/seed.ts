@@ -156,6 +156,7 @@ async function main() {
       status: 'ACTIVE',
       coverImage:
         'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80',
+      loginPassword: outletPass,
       openingInfo: {
         days: 'Mon–Sat',
         open: '10:30 AM',
@@ -178,6 +179,7 @@ async function main() {
       coverImage:
         'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80',
       status: 'ACTIVE',
+      loginPassword: outletPass,
       openingInfo: {
         days: 'Mon–Sat',
         open: '10:30 AM',

@@ -14,6 +14,9 @@ import { api, BRAND } from '@/lib/redeem'
 import {
   buildOutletOfferQrPayload,
   buildRedeemQrPayload,
+  maxVouchersForBill,
+  parseOfferRules,
+  type OfferRules,
 } from '@/lib/offer-rules'
 import { CouponScanner } from '@/components/redeem/coupon-scanner'
 import {
@@ -226,11 +229,16 @@ function RedeemPanel({
   onModeChange,
   onRedeemed,
   prefillCode = '',
+  sessionOutlet,
 }: {
   mode: 'scan' | 'code'
   onModeChange: (m: 'scan' | 'code') => void
   onRedeemed?: () => void
   prefillCode?: string
+  sessionOutlet?: {
+    businessName?: string | null
+    codePrefix?: string | null
+  } | null
 }) {
   const [code, setCode] = useState(prefillCode)
   const [qrToken, setQrToken] = useState('')
@@ -240,6 +248,8 @@ function RedeemPanel({
   const [scannerKey, setScannerKey] = useState(0)
   const [validation, setValidation] = useState<ValidateResult | null>(null)
   const [redeemed, setRedeemed] = useState(false)
+  const [billAmount, setBillAmount] = useState('')
+  const [vouchersToUse, setVouchersToUse] = useState('1')
 
   useEffect(() => {
     if (prefillCode) {
@@ -252,7 +262,24 @@ function RedeemPanel({
     setValidation(null)
     setError(null)
     setRedeemed(false)
+    setBillAmount('')
+    setVouchersToUse('1')
   }
+
+  const offerRules: OfferRules = parseOfferRules(
+    validation?.data?.coupon?.offerRules,
+  )
+  const needsBill =
+    offerRules.minBill != null ||
+    offerRules.billStepAmount != null ||
+    (offerRules.maxStackPerBill != null && offerRules.maxStackPerBill > 1)
+  const billNum = Number(billAmount)
+  const billOk = Number.isFinite(billNum) && billNum >= 0
+  const maxVouchers =
+    needsBill && billOk
+      ? maxVouchersForBill(offerRules, billNum)
+      : offerRules.maxStackPerBill ?? 1
+  const vouchersNum = Math.max(1, Math.floor(Number(vouchersToUse) || 1))
 
   const runValidate = async (body: {
     qrToken?: string
@@ -262,6 +289,8 @@ function RedeemPanel({
     setError(null)
     setValidation(null)
     setRedeemed(false)
+    setBillAmount('')
+    setVouchersToUse('1')
     try {
       const res = await api<ValidateResult>('/outlet/coupons/validate', {
         method: 'POST',
@@ -310,12 +339,42 @@ function RedeemPanel({
   const redeem = async () => {
     const claimId = validation?.data?.couponClaimId
     if (!claimId) return
+    if (needsBill) {
+      if (!billOk) {
+        setError(
+          offerRules.minBill != null
+            ? `Enter bill amount (min ₹${offerRules.minBill})`
+            : 'Enter bill amount to redeem',
+        )
+        return
+      }
+      if (offerRules.minBill != null && billNum < offerRules.minBill) {
+        setError(`Minimum bill ₹${offerRules.minBill} required`)
+        return
+      }
+      if (vouchersNum > maxVouchers) {
+        setError(`This bill allows max ${maxVouchers} voucher(s)`)
+        return
+      }
+    }
     setBusy(true)
     setError(null)
     try {
+      const body: {
+        couponClaimId: string
+        billAmount?: number
+        vouchersToUse?: number
+      } = { couponClaimId: claimId }
+      if (needsBill && billOk) {
+        body.billAmount = billNum
+        body.vouchersToUse = vouchersNum
+      } else if (billOk && billAmount.trim()) {
+        body.billAmount = billNum
+        body.vouchersToUse = vouchersNum
+      }
       await api('/outlet/coupons/redeem', {
         method: 'POST',
-        body: JSON.stringify({ couponClaimId: claimId }),
+        body: JSON.stringify(body),
       })
       setRedeemed(true)
       onRedeemed?.()
@@ -372,6 +431,18 @@ function RedeemPanel({
             ? 'Scan customer QR'
             : 'Enter coupon code'}
       </h2>
+      {sessionOutlet?.businessName ? (
+        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 ring-1 ring-slate-100">
+          Logged in as{' '}
+          <span className="text-slate-950">{sessionOutlet.businessName}</span>
+          {sessionOutlet.codePrefix ? (
+            <span className="ml-1 font-mono text-[var(--redeem-red)]">
+              · {sessionOutlet.codePrefix}
+            </span>
+          ) : null}
+          . Only this outlet&apos;s coupons can be redeemed here.
+        </p>
+      ) : null}
       <p className="mt-1 text-sm text-slate-500">
         Validate first, then confirm redeem — updates the database instantly.
       </p>
@@ -479,14 +550,13 @@ function RedeemPanel({
               validation.validationStatus === 'NOT_AVAILABLE_AT_THIS_OUTLET' &&
               validation.data?.outlet ? (
                 <p className="mt-2 text-xs leading-5 text-red-600/90">
-                  Redeem only at{' '}
-                  <span className="font-bold">
-                    {validation.data.outlet.businessName ?? 'the offer outlet'}
-                  </span>
-                  {validation.data.outlet.codePrefix
-                    ? ` — login with Outlet ID ${validation.data.outlet.codePrefix}`
-                    : ''}
-                  . Wrong outlet session cannot redeem this code.
+                  Log out of this outlet workspace, then login again using Outlet
+                  ID{' '}
+                  <span className="font-mono font-bold">
+                    {validation.data.outlet.codePrefix || 'LJ-VAO01'}
+                  </span>{' '}
+                  ({validation.data.outlet.businessName ?? 'va'}) — email login
+                  can open a different outlet if you manage more than one.
                 </p>
               ) : null}
               {valid && validation.data && (
@@ -590,6 +660,65 @@ function RedeemPanel({
                       {validation.data.coupon.termsConditions}
                     </p>
                   ) : null}
+
+                  <div className="space-y-3 border-t border-slate-100 pt-3">
+                    <label className="block">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        Bill amount (₹)
+                        {needsBill ? (
+                          <span className="text-[var(--redeem-red)]"> *</span>
+                        ) : (
+                          <span className="font-medium normal-case text-slate-400">
+                            {' '}
+                            optional
+                          </span>
+                        )}
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="1"
+                        value={billAmount}
+                        onChange={(e) => setBillAmount(e.target.value)}
+                        placeholder={
+                          offerRules.minBill != null
+                            ? `Min ₹${offerRules.minBill}`
+                            : 'e.g. 999'
+                        }
+                        className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
+                      />
+                      {offerRules.minBill != null ? (
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Min bill ₹{offerRules.minBill}
+                          {billOk && billNum < offerRules.minBill
+                            ? ' — below minimum'
+                            : ''}
+                        </p>
+                      ) : null}
+                    </label>
+
+                    {needsBill && maxVouchers > 1 ? (
+                      <label className="block">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Vouchers to use
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={Math.max(1, maxVouchers)}
+                          value={vouchersToUse}
+                          onChange={(e) => setVouchersToUse(e.target.value)}
+                          className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
+                        />
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          This bill allows up to {Math.max(0, maxVouchers)}{' '}
+                          voucher{maxVouchers === 1 ? '' : 's'}
+                        </p>
+                      </label>
+                    ) : null}
+                  </div>
                 </div>
               )}
             </div>
@@ -1080,13 +1209,12 @@ function OffersPanel({
   return (
     <div className="space-y-8">
       <div>
-        <p className="text-sm text-slate-500">Your Lo-ji offers</p>
+        <p className="text-sm text-slate-500">Your offers</p>
         <h2 className="mt-1 font-display text-3xl font-black tracking-tight">
           Coupons &amp; QR codes
         </h2>
         <p className="mt-2 max-w-2xl text-sm text-slate-500">
-          Admin generates coupons. Members claim → unka QR / code yahan Redeem
-          pe scan / enter karo. Neeche sirf reference list hai.
+          Members claim coupons. Scan or enter their code here to redeem.
         </p>
       </div>
 
@@ -1288,7 +1416,11 @@ export function OutletWorkspace({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dashboard, setDashboard] = useState<{
-    outlet?: { businessName?: string }
+    outlet?: {
+      businessName?: string
+      codePrefix?: string | null
+      id?: string
+    }
     todayRedemptions?: number
     totalRedemptions?: number
     successfulRedemptions?: number
@@ -1321,8 +1453,13 @@ export function OutletWorkspace({
       setLoading(true)
       setError(null)
       try {
-        if (active === 'Dashboard' || active === "Today's Redemptions" || active === 'History') {
-          if (active === 'Dashboard') await loadDashboard()
+        if (
+          active === 'Dashboard' ||
+          active === "Today's Redemptions" ||
+          active === 'History' ||
+          active === 'Redeem'
+        ) {
+          if (active === 'Dashboard' || active === 'Redeem') await loadDashboard()
           else await loadRedemptions()
         }
       } catch (e) {
@@ -1354,6 +1491,7 @@ export function OutletWorkspace({
         mode={redeemMode}
         onModeChange={setRedeemMode}
         prefillCode={redeemPrefill}
+        sessionOutlet={dashboard?.outlet}
         onRedeemed={() => {
           setRedeemPrefill('')
           loadRedemptions().catch(() => {})

@@ -197,16 +197,55 @@ export async function listOutletsAdmin(query: Record<string, unknown>) {
       : {}),
   };
 
-  const [items, total] = await Promise.all([
+  const [rawItems, total] = await Promise.all([
     prisma.outlet.findMany({
       where,
-      include: { category: true, brand: true },
+      include: {
+        category: true,
+        brand: true,
+        admins: {
+          where: { status: 'ACTIVE' },
+          take: 1,
+          orderBy: { createdAt: 'asc' },
+          include: { user: { select: { id: true } } },
+        },
+      },
       orderBy: { createdAt: 'desc' },
       skip,
       take: limit,
     }),
     prisma.outlet.count({ where }),
   ]);
+
+  // Ensure every outlet has an admin-visible login password (and matching hash).
+  const { generateOutletPassword } = await import('../integrations/email/client');
+  const items = await Promise.all(
+    rawItems.map(async (outlet) => {
+      if (outlet.loginPassword) {
+        const { admins: _admins, ...rest } = outlet;
+        return rest;
+      }
+      const adminUserId = outlet.admins[0]?.user?.id;
+      if (!adminUserId) {
+        const { admins: _admins, ...rest } = outlet;
+        return rest;
+      }
+      const plainPassword = generateOutletPassword();
+      const passwordHash = await hashSecret(plainPassword);
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: adminUserId },
+          data: { passwordHash },
+        }),
+        prisma.outlet.update({
+          where: { id: outlet.id },
+          data: { loginPassword: plainPassword },
+        }),
+      ]);
+      const { admins: _admins, ...rest } = outlet;
+      return { ...rest, loginPassword: plainPassword };
+    }),
+  );
 
   return { items, page, limit, total };
 }
@@ -259,6 +298,95 @@ export async function updateOutletStatus(
   });
 
   return outlet;
+}
+
+/** Re-issue outlet login password (shown once + emailed). Outlet ID unchanged. */
+export async function resetOutletPassword(adminId: string, outletId: string) {
+  const outlet = await prisma.outlet.findUnique({
+    where: { id: outletId },
+    select: {
+      id: true,
+      businessName: true,
+      codePrefix: true,
+      status: true,
+      email: true,
+    },
+  });
+  if (!outlet) throw new AppError('Outlet not found', 404, ErrorCodes.OUTLET_NOT_FOUND);
+
+  const link = await prisma.outletAdmin.findFirst({
+    where: { outletId, status: 'ACTIVE' },
+    include: {
+      user: { select: { id: true, email: true, fullName: true, status: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+  if (!link?.user) {
+    throw new AppError('No active outlet admin for this outlet', 404, ErrorCodes.NOT_FOUND);
+  }
+
+  const { generateOutletPassword, sendOutletLoginCredentials } = await import(
+    '../integrations/email/client'
+  );
+  const plainPassword = generateOutletPassword();
+  const passwordHash = await hashSecret(plainPassword);
+
+  await prisma.user.update({
+    where: { id: link.user.id },
+    data: { passwordHash, status: 'ACTIVE' },
+  });
+
+  await prisma.outlet.update({
+    where: { id: outletId },
+    data: { loginPassword: plainPassword },
+  });
+
+  const loginEmail =
+    (link.user.email || outlet.email || '').trim().toLowerCase() || null;
+  const loginUrl = `${env.frontendUrl.replace(/\/$/, '')}/outlet/login`;
+  const publicOutletId = outlet.codePrefix || outlet.id;
+
+  let mail: { emailed: boolean; provider?: string; error?: string } = {
+    emailed: false,
+  };
+  if (loginEmail) {
+    mail = await sendOutletLoginCredentials({
+      to: loginEmail,
+      businessName: outlet.businessName,
+      email: loginEmail,
+      password: plainPassword,
+      loginUrl,
+      outletId: publicOutletId,
+    });
+  }
+
+  await writeAuditLog({
+    adminId,
+    action: 'OUTLET_PASSWORD_RESET',
+    module: 'OUTLETS',
+    entityType: 'Outlet',
+    entityId: outletId,
+    description: `Password reset for ${outlet.businessName} (${publicOutletId})`,
+    metadata: {
+      outletId: publicOutletId,
+      loginEmail,
+      emailed: mail.emailed,
+    },
+  });
+
+  return {
+    outletId: publicOutletId,
+    businessName: outlet.businessName,
+    email: loginEmail,
+    temporaryPassword: plainPassword,
+    emailed: mail.emailed,
+    emailError: mail.error ?? null,
+    note: mail.emailed
+      ? `New password emailed to ${loginEmail}.`
+      : loginEmail
+        ? `Password reset but email not sent. ${mail.error || 'Check GMAIL_APP_PASSWORD.'}`
+        : 'Password reset. No email on file — copy credentials now.',
+  };
 }
 
 export async function createOutletApplication(input: {
@@ -561,6 +689,7 @@ export async function approveOutletApplication(adminId: string, applicationId: s
         logo: app.logo,
         coverImage,
         codePrefix: publicOutletId,
+        loginPassword: plainPassword,
         openingInfo: (app.openingInfo as Prisma.InputJsonValue) ?? undefined,
         status: 'ACTIVE',
       },
@@ -806,7 +935,13 @@ export async function getOutletDashboard(outletId: string) {
     prisma.redemption.count({ where: { outletId, status: 'SUCCESSFUL' } }),
     prisma.outlet.findUnique({
       where: { id: outletId },
-      select: { id: true, businessName: true, status: true, city: true },
+      select: {
+        id: true,
+        businessName: true,
+        status: true,
+        city: true,
+        codePrefix: true,
+      },
     }),
   ]);
 

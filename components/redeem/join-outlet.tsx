@@ -173,6 +173,12 @@ export function JoinOutletFormPage() {
   const logoRef = useRef<HTMLInputElement>(null)
   const coverRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
+  const logoCameraRef = useRef<HTMLInputElement>(null)
+  const coverCameraRef = useRef<HTMLInputElement>(null)
+  const galleryCameraRef = useRef<HTMLInputElement>(null)
+  const [photoPicker, setPhotoPicker] = useState<
+    null | 'logo' | 'cover' | 'gallery'
+  >(null)
 
   useEffect(() => {
     let cancelled = false
@@ -425,7 +431,7 @@ export function JoinOutletFormPage() {
     <>
       <CustomerNav />
       <main className="min-h-screen bg-[#0c0e12] pt-14 text-[#f4f0e8]">
-        <div className="mx-auto w-full max-w-md px-4 pb-28 pt-5 sm:max-w-lg sm:px-5">
+        <div className="mx-auto w-full max-w-md px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] pt-5 sm:max-w-lg sm:px-5 sm:pb-28">
           {submitted ? (
             <div className="rounded-2xl border border-white/10 bg-[#151820] px-5 py-10 text-center shadow-[0_20px_50px_rgba(0,0,0,.35)]">
               <div className="mx-auto grid size-14 place-items-center rounded-full bg-[var(--redeem-red)]/20 text-[var(--redeem-red)]">
@@ -839,13 +845,13 @@ export function JoinOutletFormPage() {
                     <UploadCard
                       label="Add Logo"
                       preview={form.logo}
-                      onClick={() => logoRef.current?.click()}
+                      onClick={() => setPhotoPicker('logo')}
                       onClear={() => update('logo', null)}
                     />
                     <UploadCard
                       label="Add Cover"
                       preview={form.coverImage}
-                      onClick={() => coverRef.current?.click()}
+                      onClick={() => setPhotoPicker('cover')}
                       onClear={() => update('coverImage', null)}
                     />
                   </div>
@@ -853,39 +859,74 @@ export function JoinOutletFormPage() {
                     label="Add Photos"
                     preview={form.gallery[0] ?? null}
                     count={form.gallery.length}
-                    onClick={() => galleryRef.current?.click()}
+                    onClick={() => setPhotoPicker('gallery')}
                     onClear={() => update('gallery', [])}
                     wide
                   />
+                  {/* Gallery pickers (no capture → phone shows gallery / files) */}
                   <input
                     ref={logoRef}
                     type="file"
                     accept="image/*"
-                    capture="environment"
                     className="hidden"
-                    onChange={(e) =>
+                    onChange={(e) => {
                       void onPickImage(e.target.files?.[0], 'logo')
-                    }
+                      e.target.value = ''
+                    }}
                   />
                   <input
                     ref={coverRef}
                     type="file"
                     accept="image/*"
-                    capture="environment"
                     className="hidden"
-                    onChange={(e) =>
+                    onChange={(e) => {
                       void onPickImage(e.target.files?.[0], 'cover')
-                    }
+                      e.target.value = ''
+                    }}
                   />
                   <input
                     ref={galleryRef}
                     type="file"
                     accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      void onPickImage(e.target.files?.[0], 'gallery')
+                      e.target.value = ''
+                    }}
+                  />
+                  {/* Camera pickers */}
+                  <input
+                    ref={logoCameraRef}
+                    type="file"
+                    accept="image/*"
                     capture="environment"
                     className="hidden"
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      void onPickImage(e.target.files?.[0], 'logo')
+                      e.target.value = ''
+                    }}
+                  />
+                  <input
+                    ref={coverCameraRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      void onPickImage(e.target.files?.[0], 'cover')
+                      e.target.value = ''
+                    }}
+                  />
+                  <input
+                    ref={galleryCameraRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
                       void onPickImage(e.target.files?.[0], 'gallery')
-                    }
+                      e.target.value = ''
+                    }}
                   />
 
                   <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
@@ -933,7 +974,7 @@ export function JoinOutletFormPage() {
                 </p>
               ) : null}
 
-              <div className="fixed inset-x-0 bottom-0 z-20 border-t border-white/10 bg-[#0c0e12]/95 px-4 py-3 backdrop-blur-md sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+              <div className="fixed inset-x-0 bottom-0 z-[60] border-t border-white/10 bg-[#0c0e12]/95 px-4 pt-3 backdrop-blur-md pb-[max(1.25rem,calc(env(safe-area-inset-bottom,0px)+1rem))] sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none sm:pb-0">
                 <div className="mx-auto w-full max-w-md sm:max-w-none">
                   {step < 4 ? (
                     <button
@@ -956,7 +997,7 @@ export function JoinOutletFormPage() {
                       Submit Request
                     </button>
                   )}
-                  <p className="mt-2 text-center text-[11px] text-white/40">
+                  <p className="mt-2 mb-1 text-center text-[11px] text-white/40">
                     Already approved?{' '}
                     <a
                       href="/outlet/login"
@@ -971,6 +1012,67 @@ export function JoinOutletFormPage() {
           )}
         </div>
       </main>
+
+      {photoPicker ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPhotoPicker(null)
+          }}
+        >
+          <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-white/10 bg-[#151820] shadow-2xl">
+            <p className="border-b border-white/10 px-4 py-3 text-center text-sm font-semibold text-white">
+              {photoPicker === 'logo'
+                ? 'Add logo'
+                : photoPicker === 'cover'
+                  ? 'Add cover photo'
+                  : 'Add outlet photo'}
+            </p>
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm font-semibold text-white hover:bg-white/5"
+              onClick={() => {
+                const kind = photoPicker
+                setPhotoPicker(null)
+                window.setTimeout(() => {
+                  if (kind === 'logo') logoCameraRef.current?.click()
+                  else if (kind === 'cover') coverCameraRef.current?.click()
+                  else galleryCameraRef.current?.click()
+                }, 50)
+              }}
+            >
+              <Camera className="size-5 text-[var(--redeem-red)]" />
+              Take photo
+            </button>
+            <button
+              type="button"
+              className="flex w-full items-center gap-3 border-t border-white/8 px-4 py-3.5 text-left text-sm font-semibold text-white hover:bg-white/5"
+              onClick={() => {
+                const kind = photoPicker
+                setPhotoPicker(null)
+                window.setTimeout(() => {
+                  if (kind === 'logo') logoRef.current?.click()
+                  else if (kind === 'cover') coverRef.current?.click()
+                  else galleryRef.current?.click()
+                }, 50)
+              }}
+            >
+              <ImagePlus className="size-5 text-[var(--redeem-red)]" />
+              Choose from gallery
+            </button>
+            <button
+              type="button"
+              className="w-full border-t border-white/10 px-4 py-3.5 text-center text-sm font-medium text-white/50 hover:bg-white/5"
+              onClick={() => setPhotoPicker(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <SiteFooter />
     </>
   )

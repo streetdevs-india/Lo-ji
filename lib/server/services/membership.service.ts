@@ -36,8 +36,38 @@ export async function listMembershipPlans() {
   const now = new Date();
   await ensureLojiYearlyLinksAllActiveOutlets();
 
+  const { LOJI_MEMBERSHIP_SLUG, computeMembershipGst } = await import(
+    '@/lib/membership-pricing'
+  );
+
+  // Keep official yearly plan locked to ₹999 + GST (admin demo plans stay inactive).
+  const gstLock = computeMembershipGst();
+  await prisma.membershipPlan.updateMany({
+    where: { slug: LOJI_MEMBERSHIP_SLUG },
+    data: {
+      name: 'Lo-ji Membership',
+      price: gstLock.totalPayable,
+      status: 'ACTIVE',
+      benefits: {
+        ...gstLock,
+        highlights: [
+          '₹999 + 18% GST',
+          '1 year partner outlet access',
+          'Outlet-wise coupons & vouchers',
+        ],
+      },
+    },
+  });
+  await prisma.membershipPlan.updateMany({
+    where: {
+      status: 'ACTIVE',
+      NOT: { slug: LOJI_MEMBERSHIP_SLUG },
+    },
+    data: { status: 'INACTIVE' },
+  });
+
   const plans = await prisma.membershipPlan.findMany({
-    where: { status: 'ACTIVE' },
+    where: { status: 'ACTIVE', slug: LOJI_MEMBERSHIP_SLUG },
     include: {
       benefitItems: { where: { status: 'ACTIVE' } },
       planOutlets: {
@@ -84,7 +114,7 @@ export async function listMembershipPlans() {
     '@/lib/offer-rules'
   );
   return plans.map((plan) => {
-    const gst = parsePlanGst(plan.benefits);
+    const gst = parsePlanGst(plan.benefits) ?? gstLock;
     return {
       ...plan,
       outlets: plan.planOutlets.map((po) => ({
@@ -98,8 +128,8 @@ export async function listMembershipPlans() {
             : Number(rules.perUserQuota ?? c.perUserLimit ?? c.usageLimit ?? 0) ||
               null;
           const pack = unlimited
-            ? 'Unlimited brochures / year'
-            : `${brochureCount ?? c.perUserLimit} brochures milenge`;
+            ? 'Unlimited uses'
+            : `${brochureCount ?? c.perUserLimit} uses per member`;
           const day =
             rules.perDayLimit != null ? ` · max ${rules.perDayLimit}/day` : '';
           const ruleSummary = summarizeOfferRules(rules);
@@ -118,10 +148,11 @@ export async function listMembershipPlans() {
         }),
       })),
       gst,
-      basePrice: gst?.basePrice ?? null,
-      gstPercent: gst?.gstPercent ?? null,
-      gstAmount: gst?.gstAmount ?? null,
-      totalPayable: gst?.totalPayable ?? Number(plan.price),
+      basePrice: gst.basePrice,
+      gstPercent: gst.gstPercent,
+      gstAmount: gst.gstAmount,
+      totalPayable: gst.totalPayable,
+      price: gst.totalPayable,
     };
   });
 }

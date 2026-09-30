@@ -17,13 +17,12 @@ import {
 } from 'lucide-react'
 import {
   AUTH_CHANGED_EVENT,
+  CustomerNav,
+  SiteFooter,
   notifyAuthChanged,
 } from '@/components/redeem/chrome'
 import { AuthModal } from '@/components/redeem/auth-modal'
-import {
-  CustomerPageShell,
-  SurfaceCard,
-} from '@/components/redeem/customer-shell'
+import { SurfaceCard } from '@/components/redeem/customer-shell'
 import { CouponPassModal } from '@/components/redeem/coupon-pass'
 import { api } from '@/lib/redeem'
 import { buildRedeemQrPayload } from '@/lib/offer-rules'
@@ -291,7 +290,7 @@ export function ProfilePage({
           brochureNote:
             coupon.brochureLabel ||
             (coupon.totalQuota != null
-              ? `${coupon.totalQuota} brochures`
+              ? `${coupon.totalQuota} uses`
               : undefined),
           status: 'ACTIVE',
           validUntil: res.data?.expiresAt ?? null,
@@ -393,730 +392,600 @@ export function ProfilePage({
 
   return (
     <>
-      <CustomerPageShell
-        wide
-        eyebrow={focus === 'coupons' ? 'My coupons' : 'Account'}
-        title={
-          profile?.fullName
-            ? focus === 'coupons'
-              ? 'Your coupons'
-              : `${profile.fullName.split(' ')[0]}'s account`
-            : focus === 'coupons'
-              ? 'Your coupons'
-              : 'My account'
-        }
-        subtitle={
-          profile
-            ? 'Personal details, membership, partner offers and coupons — organised in one place.'
-            : 'Sign in with OTP to open your Lo-ji account.'
-        }
+      <CustomerNav
         onLogin={() => setAuthOpen(true)}
         onSignup={() => setAuthOpen(true)}
-        actions={
-          profile ? (
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-            >
-              <LogOut className="size-4" />
-              Log out
-            </button>
-          ) : undefined
-        }
-      >
-        {loading ? (
-          <SurfaceCard className="text-center text-slate-500">Loading…</SurfaceCard>
-        ) : !profile ? (
-          <SurfaceCard>
-            <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-              <span className="grid size-14 place-items-center rounded-2xl bg-red-50 text-[var(--redeem-red)]">
-                <UserRound className="size-7" />
-              </span>
-              <div className="flex-1">
-                <p className="font-display text-xl font-extrabold text-slate-950">
-                  Sign in to continue
-                </p>
-                <p className="mt-1 text-sm text-slate-500">
-                  OTP login unlocks your coupons and profile.
-                </p>
-              </div>
+      />
+      <main className="min-h-screen bg-[#f6f7f9] pt-16 pb-[calc(8rem+env(safe-area-inset-bottom))]">
+        <div className="mx-auto w-full max-w-lg px-3.5">
+          {loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
+              Loading…
+            </div>
+          ) : !profile ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <p className="font-display text-xl font-extrabold text-slate-950">
+                Sign in
+              </p>
+              <p className="mt-1 text-sm text-slate-500">
+                OTP login to see your account.
+              </p>
               <button
                 type="button"
                 onClick={() => setAuthOpen(true)}
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white"
+                className="mt-4 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
               >
-                Log in <ArrowRight className="size-4" />
+                Continue with OTP
               </button>
             </div>
-          </SurfaceCard>
-        ) : (
-          <div className="space-y-4">
-            {flash ? (
-              <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-                {flash}
-              </p>
-            ) : null}
-            {error ? (
-              <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
-              </p>
-            ) : null}
-
-            {activePass ? (
-              <CouponPassModal
-                open
-                onClose={() => setActivePass(null)}
-                title={activePass.title}
-                code={activePass.code}
-                qrValue={activePass.qr}
-                subtitle={activePass.subtitle}
-                brochureNote={activePass.brochureNote}
-                status={activePass.status}
-                validUntil={activePass.validUntil}
-              />
-            ) : null}
-
-            {/* Mobile identity — replaces desktop sidebar */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-[#0a0d10] p-4 text-white lg:hidden">
-              <div className="flex items-center gap-3">
-                <span className="grid size-12 place-items-center rounded-xl bg-[var(--redeem-red)] text-sm font-bold">
-                  {initials(profile.fullName, profile.mobile)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-display text-lg font-extrabold tracking-tight">
-                    {profile.fullName || 'Customer'}
-                  </p>
-                  <p className="mt-0.5 text-sm text-white/60">+91 {profile.mobile}</p>
-                </div>
-              </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
-                    Claims
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold">
-                    {activity?.totalClaims ?? coupons.length}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
-                    Used
-                  </p>
-                  <p className="mt-0.5 text-sm font-bold">
-                    {activity?.totalRedemptions ?? 0}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
-                    Plan
-                  </p>
-                  <p className="mt-0.5 truncate text-sm font-bold">
-                    {activity?.membership?.plan || 'None'}
-                  </p>
-                </div>
-              </div>
-              {activity?.membership ? (
-                <button
-                  type="button"
-                  onClick={() => setPanel('membership')}
-                  className="mt-3 w-full rounded-xl bg-emerald-500/15 px-3 py-2.5 text-left text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30"
-                >
-                  Purchased · {activity.membership.plan} · till{' '}
-                  {formatMemDate(activity.membership.expiryDate)}
-                </button>
-              ) : (
-                <a
-                  href="/membership"
-                  className="mt-3 flex h-11 w-full items-center justify-center rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
-                >
-                  Get membership
-                </a>
-              )}
-            </div>
-
-            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden">
-              {(
-                [
-                  ['overview', 'Overview'],
-                  ['details', 'Personal'],
-                  ['membership', 'Membership'],
-                  ['outlets', 'Offers'],
-                  ['coupons', 'Coupons'],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setPanel(id)}
-                  className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-bold transition ${
-                    panel === id
-                      ? 'bg-[var(--redeem-red)] text-white'
-                      : 'bg-white text-slate-600 ring-1 ring-slate-200'
+          ) : (
+            <div className="space-y-3">
+              {(flash || error) && (
+                <p
+                  className={`rounded-xl px-4 py-3 text-sm ${
+                    flash
+                      ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border border-red-200 bg-red-50 text-red-700'
                   }`}
                 >
-                  {label}
-                </button>
-              ))}
+                  {flash || error}
+                </p>
+              )}
+
+          {activePass ? (
+            <CouponPassModal
+              open
+              onClose={() => setActivePass(null)}
+              title={activePass.title}
+              code={activePass.code}
+              qrValue={activePass.qr}
+              subtitle={activePass.subtitle}
+              brochureNote={activePass.brochureNote}
+              status={activePass.status}
+              validUntil={activePass.validUntil}
+            />
+          ) : null}
+
+          <div className="overflow-hidden rounded-2xl bg-[#0a0d10] p-4 text-white">
+            <div className="flex items-center gap-3">
+              <span className="grid size-12 place-items-center rounded-2xl bg-[var(--redeem-red)] text-sm font-bold">
+                {initials(profile.fullName, profile.mobile)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-display text-lg font-extrabold tracking-tight">
+                  {profile.fullName || 'Customer'}
+                </p>
+                <p className="mt-0.5 text-sm text-white/55">+91 {profile.mobile}</p>
+              </div>
             </div>
+            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                  Claims
+                </p>
+                <p className="mt-0.5 text-sm font-bold">
+                  {activity?.totalClaims ?? coupons.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                  Used
+                </p>
+                <p className="mt-0.5 text-sm font-bold">
+                  {activity?.totalRedemptions ?? 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                  Plan
+                </p>
+                <p className="mt-0.5 truncate text-sm font-bold">
+                  {activity?.membership?.plan || 'None'}
+                </p>
+              </div>
+            </div>
+          </div>
 
-            <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start xl:grid-cols-[300px_minmax(0,1fr)]">
-              <aside className="hidden space-y-4 lg:block">
-                <div className="sticky top-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_8px_24px_rgba(15,23,42,.04)]">
-                  <div className="relative bg-[#0a0d10] px-5 pb-5 pt-6 text-white">
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute -right-10 -top-10 size-36 rounded-full bg-[var(--redeem-red)]/25 blur-2xl"
-                    />
-                    <div className="relative flex items-center gap-3">
-                      <span className="grid size-14 place-items-center rounded-2xl bg-[var(--redeem-red)] text-base font-bold shadow-[0_10px_24px_rgba(255,48,56,.35)]">
-                        {initials(profile.fullName, profile.mobile)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate font-display text-lg font-extrabold tracking-tight">
-                          {profile.fullName || 'Customer'}
-                        </p>
-                        <p className="mt-0.5 text-sm text-white/60">
-                          +91 {profile.mobile}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="relative mt-4 grid grid-cols-3 gap-2 border-t border-white/10 pt-4">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
-                          Claims
-                        </p>
-                        <p className="mt-0.5 text-sm font-bold">
-                          {activity?.totalClaims ?? coupons.length}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
-                          Used
-                        </p>
-                        <p className="mt-0.5 text-sm font-bold">
-                          {activity?.totalRedemptions ?? 0}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
-                          Plan
-                        </p>
-                        <p className="mt-0.5 truncate text-sm font-bold">
-                          {activity?.membership?.plan || 'None'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+          <div className="-mx-0.5 flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(
+              [
+                ['overview', 'Home'],
+                ['outlets', 'Offers'],
+                ['coupons', 'Coupons'],
+                ['membership', 'Plan'],
+                ['details', 'Edit'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setPanel(id)}
+                className={`min-h-10 shrink-0 rounded-full px-3.5 text-sm font-bold transition ${
+                  panel === id
+                    ? 'bg-[var(--redeem-red)] text-white'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
-                  <nav className="p-2">
+            <div className="space-y-3">
+              {panel === 'overview' && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {(
                       [
-                        { id: 'overview' as const, label: 'Overview', icon: UserRound },
-                        { id: 'details' as const, label: 'Personal details', icon: UserRound },
+                        { id: 'outlets' as const, label: 'Offers', sub: 'Partner deals', icon: Store },
+                        { id: 'coupons' as const, label: 'Coupons', sub: 'Your QR codes', icon: Ticket },
                         {
                           id: 'membership' as const,
                           label: 'Membership',
+                          sub: hasMembership ? 'Active' : 'Get plan',
                           icon: ShieldCheck,
                         },
-                        { id: 'outlets' as const, label: 'Partner offers', icon: Store },
-                        { id: 'coupons' as const, label: 'My coupons', icon: Ticket },
+                        { id: 'details' as const, label: 'Profile', sub: 'Name & email', icon: UserRound },
                       ] as const
-                    ).map(({ id, label, icon: Icon }) => (
+                    ).map(({ id, label, sub, icon: Icon }) => (
                       <button
                         key={id}
                         type="button"
                         onClick={() => setPanel(id)}
-                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition ${
-                          panel === id
-                            ? 'bg-red-50 text-[var(--redeem-red)]'
-                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-950'
-                        }`}
+                        className="rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition active:scale-[0.99]"
                       >
-                        <Icon className="size-4 shrink-0" />
-                        {label}
+                        <span className="grid size-9 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
+                          <Icon className="size-4" />
+                        </span>
+                        <p className="mt-2.5 text-sm font-bold text-slate-950">{label}</p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">{sub}</p>
                       </button>
                     ))}
-                  </nav>
-                </div>
+                  </div>
 
-                {activity?.membership ? (
-                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                      Purchased membership
-                    </p>
-                    <p className="mt-1 font-display text-base font-extrabold text-slate-950">
-                      {activity.membership.plan}
-                    </p>
-                    <p className="mt-1 text-xs text-emerald-900/80">
-                      Active till {formatMemDate(activity.membership.expiryDate)}
-                    </p>
+                  {activity?.membership ? (
                     <button
                       type="button"
                       onClick={() => setPanel('membership')}
-                      className="mt-3 text-xs font-bold text-emerald-800 underline"
+                      className="w-full rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-left"
                     >
-                      View full details
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                        Active membership
+                      </p>
+                      <p className="mt-1 font-display text-base font-extrabold text-slate-950">
+                        {activity.membership.plan}
+                      </p>
+                      <p className="mt-0.5 text-xs text-emerald-800/80">
+                        Till {formatMemDate(activity.membership.expiryDate)}
+                      </p>
                     </button>
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4">
-                    <p className="text-sm font-bold text-slate-900">No membership yet</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Buy once to unlock partner brochure offers.
-                    </p>
+                  ) : (
                     <a
                       href="/membership"
-                      className="mt-3 inline-flex h-9 items-center rounded-lg bg-[var(--redeem-red)] px-3 text-xs font-bold text-white"
+                      className="flex items-center justify-between rounded-2xl bg-[#0a0d10] px-4 py-3.5 text-white"
                     >
-                      Get membership
-                    </a>
-                  </div>
-                )}
-              </aside>
-
-              <div className="min-w-0 space-y-4">
-                {(panel === 'overview' || panel === 'details') && (
-                  <SurfaceCard>
-                    <h2 className="font-display text-lg font-extrabold text-slate-950 sm:text-xl">
-                      Personal details
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Name and email saved to your account. Mobile is fixed after OTP.
-                    </p>
-
-                    {panel === 'overview' ? (
-                      <dl className="mt-5 grid gap-3 sm:grid-cols-2">
-                        <div className="rounded-xl bg-[#fafafb] px-4 py-3 ring-1 ring-slate-100">
-                          <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Full name
-                          </dt>
-                          <dd className="mt-1 text-sm font-bold text-slate-900">
-                            {profile.fullName || '—'}
-                          </dd>
-                        </div>
-                        <div className="rounded-xl bg-[#fafafb] px-4 py-3 ring-1 ring-slate-100">
-                          <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Mobile
-                          </dt>
-                          <dd className="mt-1 text-sm font-bold text-slate-900">
-                            +91 {profile.mobile}
-                          </dd>
-                        </div>
-                        <div className="rounded-xl bg-[#fafafb] px-4 py-3 ring-1 ring-slate-100 sm:col-span-2">
-                          <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Email
-                          </dt>
-                          <dd className="mt-1 text-sm font-bold text-slate-900">
-                            {profile.email || 'Not added'}
-                          </dd>
-                        </div>
-                      </dl>
-                    ) : null}
-
-                    <form
-                      onSubmit={saveProfile}
-                      className={`space-y-3 sm:space-y-4 ${
-                        panel === 'overview' ? 'mt-5 border-t border-slate-100 pt-5' : 'mt-5'
-                      }`}
-                      noValidate
-                    >
-                      {panel === 'overview' ? (
-                        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                          Edit details
-                        </p>
-                      ) : null}
-                      <label className="block">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                          Full name
-                        </span>
-                        <input
-                          value={fullName}
-                          onChange={(e) => {
-                            setFullName(e.target.value)
-                            setFieldErrors((f) => ({ ...f, fullName: undefined }))
-                          }}
-                          className={`mt-1.5 h-12 w-full rounded-xl border bg-[#fafafb] px-4 text-base text-slate-950 outline-none transition focus:border-[var(--redeem-red)] focus:bg-white sm:text-sm ${
-                            fieldErrors.fullName ? 'border-red-400' : 'border-slate-200'
-                          }`}
-                        />
-                        <FieldHint message={fieldErrors.fullName} />
-                      </label>
-                      <label className="block">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                          Email
-                        </span>
-                        <input
-                          type="email"
-                          value={email}
-                          onChange={(e) => {
-                            setEmail(e.target.value)
-                            setFieldErrors((f) => ({ ...f, email: undefined }))
-                          }}
-                          placeholder="optional"
-                          className={`mt-1.5 h-12 w-full rounded-xl border bg-[#fafafb] px-4 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)] focus:bg-white sm:text-sm ${
-                            fieldErrors.email ? 'border-red-400' : 'border-slate-200'
-                          }`}
-                        />
-                        <FieldHint message={fieldErrors.email} />
-                      </label>
-                      <label className="block">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                          Mobile
-                        </span>
-                        <input
-                          value={`+91 ${profile.mobile}`}
-                          disabled
-                          className="mt-1.5 h-12 w-full rounded-xl border border-slate-100 bg-slate-50 px-4 text-base text-slate-500 sm:text-sm"
-                        />
-                      </label>
-                      <button
-                        type="submit"
-                        disabled={saving}
-                        className="inline-flex h-11 items-center rounded-xl bg-[var(--redeem-red)] px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.25)] disabled:opacity-60"
-                      >
-                        {saving ? 'Saving…' : 'Save profile'}
-                      </button>
-                    </form>
-                  </SurfaceCard>
-                )}
-
-                {(panel === 'overview' || panel === 'membership') && (
-                  <SurfaceCard>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <span className="grid size-10 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
-                          <CreditCard className="size-5" />
-                        </span>
-                        <div>
-                          <h2 className="font-display text-lg font-extrabold text-slate-950 sm:text-xl">
-                            Membership
-                          </h2>
-                          <p className="mt-1 text-sm text-slate-500">
-                            Purchase status, validity and pricing.
-                          </p>
-                        </div>
+                      <div>
+                        <p className="text-sm font-bold">Get membership</p>
+                        <p className="mt-0.5 text-xs text-white/55">Unlock partner offers</p>
                       </div>
-                      {activity?.membership ? (
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                          Purchased · {activity.membership.status}
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                          Not purchased
-                        </span>
-                      )}
-                    </div>
+                      <ArrowRight className="size-4 text-[var(--redeem-red)]" />
+                    </a>
+                  )}
 
+                  <button
+                    type="button"
+                    onClick={() => void logout()}
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-600"
+                  >
+                    <LogOut className="size-4" />
+                    Log out
+                  </button>
+                </div>
+              )}
+
+              {(panel === 'details') && (
+                <SurfaceCard>
+                  <h2 className="font-display text-lg font-extrabold text-slate-950">
+                    Edit profile
+                  </h2>
+
+                  <form
+                    onSubmit={saveProfile}
+                    className="mt-5 space-y-3"
+                    noValidate
+                  >
+                    <label className="block">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        Full name
+                      </span>
+                      <input
+                        value={fullName}
+                        onChange={(e) => {
+                          setFullName(e.target.value)
+                          setFieldErrors((f) => ({ ...f, fullName: undefined }))
+                        }}
+                        className={`mt-1.5 h-12 w-full rounded-xl border bg-[#fafafb] px-4 text-base text-slate-950 outline-none transition focus:border-[var(--redeem-red)] focus:bg-white sm:text-sm ${
+                          fieldErrors.fullName ? 'border-red-400' : 'border-slate-200'
+                        }`}
+                      />
+                      <FieldHint message={fieldErrors.fullName} />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        Email
+                      </span>
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value)
+                          setFieldErrors((f) => ({ ...f, email: undefined }))
+                        }}
+                        placeholder="optional"
+                        className={`mt-1.5 h-12 w-full rounded-xl border bg-[#fafafb] px-4 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)] focus:bg-white sm:text-sm ${
+                          fieldErrors.email ? 'border-red-400' : 'border-slate-200'
+                        }`}
+                      />
+                      <FieldHint message={fieldErrors.email} />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        Mobile
+                      </span>
+                      <input
+                        value={`+91 ${profile.mobile}`}
+                        disabled
+                        className="mt-1.5 h-12 w-full rounded-xl border border-slate-100 bg-slate-50 px-4 text-base text-slate-500 sm:text-sm"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="flex h-11 w-full items-center justify-center rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
+                    >
+                      {saving ? 'Saving…' : 'Save'}
+                    </button>
+                  </form>
+                </SurfaceCard>
+              )}
+
+              {(panel === 'membership') && (
+                <SurfaceCard>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-10 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
+                        <CreditCard className="size-5" />
+                      </span>
+                      <div>
+                        <h2 className="font-display text-lg font-extrabold text-slate-950">
+                          Membership
+                        </h2>
+                      </div>
+                    </div>
                     {activity?.membership ? (
-                      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                        <div className="rounded-xl bg-[#fafafb] px-4 py-3.5 ring-1 ring-slate-100">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Plan
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                        Purchased · {activity.membership.status}
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        Not purchased
+                      </span>
+                    )}
+                  </div>
+
+                  {activity?.membership ? (
+                    <div className="mt-5 overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-[#0a0d10] to-[#161c24] p-4 text-white">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                            Active member
                           </p>
-                          <p className="mt-1 text-base font-bold text-slate-900">
+                          <p className="mt-1 font-display text-lg font-extrabold">
                             {activity.membership.plan}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-500">Lo-ji yearly access</p>
                         </div>
-                        <div className="rounded-xl bg-[#fafafb] px-4 py-3.5 ring-1 ring-slate-100">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Validity
-                          </p>
-                          <p className="mt-1 text-sm font-bold text-slate-900">
+                        <span className="rounded-full bg-emerald-400/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300 ring-1 ring-emerald-400/25">
+                          {activity.membership.status}
+                        </span>
+                      </div>
+                      <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                        <div className="rounded-xl bg-white/5 px-3 py-2.5 ring-1 ring-white/10">
+                          <p className="text-white/45">From</p>
+                          <p className="mt-0.5 font-bold">
                             {formatMemDate(activity.membership.startDate)}
                           </p>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            → {formatMemDate(activity.membership.expiryDate)}
+                        </div>
+                        <div className="rounded-xl bg-white/5 px-3 py-2.5 ring-1 ring-white/10">
+                          <p className="text-white/45">Till</p>
+                          <p className="mt-0.5 font-bold">
+                            {formatMemDate(activity.membership.expiryDate)}
                           </p>
                         </div>
-                        {activity.membership.gst ? (
-                          <div className="rounded-xl bg-[#fafafb] px-4 py-3.5 ring-1 ring-slate-100 sm:col-span-2">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                              What you paid
-                            </p>
-                            <p className="mt-1 text-sm text-slate-700">
-                              Base {formatInr(activity.membership.gst.basePrice)} + GST{' '}
-                              {activity.membership.gst.gstPercent}% (
-                              {formatInr(activity.membership.gst.gstAmount)}) ={' '}
-                              <span className="font-bold text-slate-950">
-                                {formatInr(activity.membership.gst.totalPayable)}
-                              </span>
-                            </p>
-                          </div>
-                        ) : null}
-                        <div className="flex flex-wrap gap-2 sm:col-span-2">
-                          <button
-                            type="button"
-                            onClick={() => setPanel('outlets')}
-                            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-4 text-xs font-bold text-white"
-                          >
-                            Browse partner offers <ArrowRight className="size-3.5" />
-                          </button>
-                          <a
-                            href="/membership?plan=yearly"
-                            className="inline-flex h-10 items-center rounded-xl border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                          >
-                            Plan page
-                          </a>
-                        </div>
                       </div>
-                    ) : (
-                      <div className="mt-5 rounded-xl border border-dashed border-slate-200 bg-[#fafafb] px-4 py-6 text-center">
-                        <p className="text-sm font-semibold text-slate-800">
-                          You haven&apos;t purchased membership yet
+                      {activity.membership.gst ? (
+                        <p className="mt-3 text-xs text-white/55">
+                          Paid{' '}
+                          <span className="font-bold text-white">
+                            {formatInr(activity.membership.gst.totalPayable)}
+                          </span>{' '}
+                          (incl. GST)
                         </p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Buy once to claim brochure coupons at partner outlets.
-                        </p>
-                        <a
-                          href="/membership"
-                          className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-4 text-xs font-bold text-white"
-                        >
-                          View plans <ArrowRight className="size-3.5" />
-                        </a>
-                      </div>
-                    )}
-                  </SurfaceCard>
-                )}
-
-                {(panel === 'overview' || panel === 'outlets') && (
-                  <SurfaceCard>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <h2 className="font-display text-lg font-extrabold text-slate-950 sm:text-xl">
-                          Partner outlets &amp; offers
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                          {hasMembership
-                            ? `Included with ${activity?.membership?.plan ?? 'membership'} — claim, then show QR at the counter.`
-                            : 'Browse offers. Membership required to claim QR & coupon code.'}
-                        </p>
-                      </div>
-                      {!hasMembership ? (
-                        <a
-                          href="/membership"
-                          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-4 text-xs font-bold text-white"
-                        >
-                          Get membership <ArrowRight className="size-3.5" />
-                        </a>
                       ) : null}
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPanel('outlets')}
+                          className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-4 text-xs font-bold text-white sm:flex-none"
+                        >
+                          Browse offers <ArrowRight className="size-3.5" />
+                        </button>
+                        <a
+                          href="/membership?plan=yearly"
+                          className="inline-flex h-10 items-center rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-bold text-white"
+                        >
+                          Membership page
+                        </a>
+                      </div>
                     </div>
-
-                    {memberOutlets.length === 0 ? (
-                      <p className="mt-5 rounded-xl border border-dashed border-slate-200 bg-[#fafafb] px-4 py-8 text-center text-sm text-slate-500">
-                        {hasMembership
-                          ? 'Partner outlets will appear once admin links ACTIVE stores to your plan.'
-                          : 'No partner outlets listed yet.'}
+                  ) : (
+                    <div className="mt-5 rounded-xl border border-dashed border-slate-200 bg-[#fafafb] px-4 py-6 text-center">
+                      <p className="text-sm font-semibold text-slate-800">
+                        You haven&apos;t purchased membership yet
                       </p>
-                    ) : (
-                      <>
-                        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <label className="relative flex-1">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                            <input
-                              value={outletSearch}
-                              onChange={(e) => setOutletSearch(e.target.value)}
-                              placeholder="Search outlets or offers"
-                              className="h-12 w-full rounded-xl border border-slate-200 bg-[#fafafb] pl-10 pr-3 text-base outline-none focus:border-[var(--redeem-red)] focus:bg-white sm:text-sm"
-                            />
-                          </label>
-                          <select
-                            value={outletCity}
-                            onChange={(e) => setOutletCity(e.target.value)}
-                            className="h-12 rounded-xl border border-slate-200 bg-white px-3 text-base font-medium text-slate-700 outline-none focus:border-[var(--redeem-red)] sm:text-sm"
-                          >
-                            <option value="">All locations</option>
-                            {outletCities.map((c) => (
-                              <option key={c} value={c}>
-                                {c}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <ul className="mt-5 space-y-4">
-                          {filteredMemberOutlets.map((o) => {
-                            const hours = formatHours(o.openingInfo)
-                            const location = [o.address, o.city, o.state, o.pincode]
-                              .filter(Boolean)
-                              .join(', ')
-                            return (
-                              <li
-                                key={o.id}
-                                className="rounded-2xl border border-slate-100 bg-[#fafafb] p-4 sm:p-5"
-                              >
-                                <div className="flex items-start gap-3">
-                                  <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
-                                    <MapPin className="size-4" />
-                                  </span>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <p className="font-display text-base font-extrabold text-slate-950">
-                                        {o.businessName}
-                                      </p>
-                                      {o.category?.name ? (
-                                        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)] ring-1 ring-red-100">
-                                          {o.category.name}
-                                        </span>
-                                      ) : null}
-                                      {o.codePrefix ? (
-                                        <span className="rounded-full bg-slate-900/5 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-500">
-                                          {o.codePrefix}
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                    {location ? (
-                                      <p className="mt-1.5 text-xs leading-5 text-slate-500">
-                                        {location}
-                                      </p>
-                                    ) : null}
-                                    {hours ? (
-                                      <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
-                                        <Clock3 className="size-3.5 text-[var(--redeem-red)]" />
-                                        {hours}
-                                      </p>
-                                    ) : null}
-
-                                    {(o.coupons?.length ?? 0) > 0 ? (
-                                      <ul className="mt-4 space-y-2.5">
-                                        {o.coupons!.map((c) => (
-                                          <OfferRow
-                                            key={c.id}
-                                            coupon={c}
-                                            hasMembership={hasMembership}
-                                            claimingId={claimingId}
-                                            onClaim={() =>
-                                              void claimCoupon(c, o.businessName, o.id)
-                                            }
-                                            onShowQr={() =>
-                                              showExistingPass(c, o.businessName, o.id)
-                                            }
-                                          />
-                                        ))}
-                                      </ul>
-                                    ) : (
-                                      <p className="mt-3 text-xs text-slate-400">
-                                        No active coupons for this outlet yet.
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-                              </li>
-                            )
-                          })}
-                        </ul>
-                      </>
-                    )}
-                  </SurfaceCard>
-                )}
-
-                {(panel === 'overview' || panel === 'coupons') && (
-                  <SurfaceCard>
-                    <div className="flex items-center justify-between gap-3">
-                      <h2 className="inline-flex items-center gap-2 font-display text-lg font-extrabold text-slate-950 sm:text-xl">
-                        <Ticket className="size-5 text-[var(--redeem-red)]" />
-                        My coupons
-                      </h2>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Buy once to claim offers at partner outlets.
+                      </p>
                       <a
-                        href="/claim"
-                        className="text-sm font-bold text-[var(--redeem-red)] hover:underline"
+                        href="/membership"
+                        className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-4 text-xs font-bold text-white"
                       >
-                        Claim free
+                        View plans <ArrowRight className="size-3.5" />
                       </a>
                     </div>
-                    {coupons.length === 0 ? (
-                      <p className="mt-4 text-sm text-slate-500">
-                        No coupons yet. Claim a free welcome coupon or a membership offer.
+                  )}
+                </SurfaceCard>
+              )}
+
+              {(panel === 'outlets') && (
+                <SurfaceCard>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-lg font-extrabold text-slate-950 sm:text-xl">
+                        Partner outlets &amp; offers
+                      </h2>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {hasMembership
+                          ? 'Claim an offer, then show QR at the outlet.'
+                          : 'Browse offers. Membership needed to claim.'}
                       </p>
-                    ) : (
-                      <ul className="mt-5 space-y-3">
-                        {coupons.map((c) => {
-                          const until = c.expiresAt
-                            ? new Date(c.expiresAt).toLocaleDateString('en-IN', {
-                                day: '2-digit',
-                                month: 'short',
-                                year: 'numeric',
-                              })
-                            : null
+                    </div>
+                    {!hasMembership ? (
+                      <a
+                        href="/membership"
+                        className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-4 text-xs font-bold text-white"
+                      >
+                        Get membership <ArrowRight className="size-3.5" />
+                      </a>
+                    ) : null}
+                  </div>
+
+                  {memberOutlets.length === 0 ? (
+                    <p className="mt-5 rounded-xl border border-dashed border-slate-200 bg-[#fafafb] px-4 py-8 text-center text-sm text-slate-500">
+                      {hasMembership
+                        ? 'Partner outlets will appear once admin links ACTIVE stores to your plan.'
+                        : 'No partner outlets listed yet.'}
+                    </p>
+                  ) : (
+                    <>
+                      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <label className="relative flex-1">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                          <input
+                            value={outletSearch}
+                            onChange={(e) => setOutletSearch(e.target.value)}
+                            placeholder="Search outlets or offers"
+                            className="h-12 w-full rounded-xl border border-slate-200 bg-[#fafafb] pl-10 pr-3 text-base outline-none focus:border-[var(--redeem-red)] focus:bg-white sm:text-sm"
+                          />
+                        </label>
+                        <select
+                          value={outletCity}
+                          onChange={(e) => setOutletCity(e.target.value)}
+                          className="h-12 rounded-xl border border-slate-200 bg-white px-3 text-base font-medium text-slate-700 outline-none focus:border-[var(--redeem-red)] sm:text-sm"
+                        >
+                          <option value="">All locations</option>
+                          {outletCities.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <ul className="mt-5 space-y-4">
+                        {filteredMemberOutlets.map((o) => {
+                          const hours = formatHours(o.openingInfo)
+                          const location = [o.address, o.city, o.state, o.pincode]
+                            .filter(Boolean)
+                            .join(', ')
                           return (
                             <li
-                              key={c.id}
-                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-[#fafafb] px-4 py-3.5"
+                              key={o.id}
+                              className="rounded-2xl border border-slate-100 bg-[#fafafb] p-4 sm:p-5"
                             >
-                              <div className="min-w-0">
-                                <p className="text-sm font-bold text-slate-900">
-                                  {c.coupon?.title || 'Coupon'}
-                                </p>
-                                {c.coupon?.outlet?.businessName ? (
-                                  <p className="mt-0.5 text-xs text-slate-500">
-                                    {c.coupon.outlet.businessName}
-                                  </p>
-                                ) : null}
-                                <p className="mt-1 font-mono text-base font-black tracking-wide text-slate-950 sm:text-lg">
-                                  {c.uniqueCustomerCouponCode}
-                                </p>
-                                {until ? (
-                                  <p className="mt-0.5 text-[11px] text-slate-400">
-                                    Valid until {until}
-                                  </p>
-                                ) : null}
-                                {c.status === 'REDEEMED' ? (
-                                  <p className="mt-1 text-[11px] text-slate-500">
-                                    This use is done — claim another from Partner offers if uses remain.
-                                  </p>
-                                ) : null}
-                              </div>
-                              <div className="flex items-center gap-2">
-                                {c.status === 'ACTIVE' && c.qrToken ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setActivePass({
-                                        title: c.coupon?.title || 'Coupon',
-                                        code: c.uniqueCustomerCouponCode,
-                                        qr: buildRedeemQrPayload({
-                                          qrToken: c.qrToken!,
-                                          code: c.uniqueCustomerCouponCode,
-                                          couponTitle: c.coupon?.title || 'Coupon',
-                                          outletName: c.coupon?.outlet?.businessName,
-                                          expiresAt: c.expiresAt,
-                                        }),
-                                        subtitle: c.coupon?.outlet?.businessName
-                                          ? `${c.coupon.outlet.businessName} · show at counter`
-                                          : 'Show at partner outlet',
-                                        status: c.status,
-                                        validUntil: c.expiresAt ?? null,
-                                      })
-                                    }
-                                    className="inline-flex h-11 items-center rounded-lg border border-slate-200 px-4 text-xs font-bold uppercase tracking-wide text-slate-700 hover:bg-white"
-                                  >
-                                    Show QR
-                                  </button>
-                                ) : null}
-                                <span
-                                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                                    c.status === 'ACTIVE'
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : c.status === 'REDEEMED'
-                                        ? 'bg-slate-100 text-slate-600'
-                                        : 'bg-amber-50 text-amber-800'
-                                  }`}
-                                >
-                                  {c.status === 'REDEEMED' ? 'Used' : c.status}
+                              <div className="flex items-start gap-3">
+                                <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
+                                  <MapPin className="size-4" />
                                 </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="font-display text-base font-extrabold text-slate-950">
+                                      {o.businessName}
+                                    </p>
+                                    {o.category?.name ? (
+                                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)] ring-1 ring-red-100">
+                                        {o.category.name}
+                                      </span>
+                                    ) : null}
+                                    {o.codePrefix ? (
+                                      <span className="rounded-full bg-slate-900/5 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-500">
+                                        {o.codePrefix}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {location ? (
+                                    <p className="mt-1.5 text-xs leading-5 text-slate-500">
+                                      {location}
+                                    </p>
+                                  ) : null}
+                                  {hours ? (
+                                    <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
+                                      <Clock3 className="size-3.5 text-[var(--redeem-red)]" />
+                                      {hours}
+                                    </p>
+                                  ) : null}
+
+                                  {(o.coupons?.length ?? 0) > 0 ? (
+                                    <ul className="mt-4 space-y-2.5">
+                                      {o.coupons!.map((c) => (
+                                        <OfferRow
+                                          key={c.id}
+                                          coupon={c}
+                                          hasMembership={hasMembership}
+                                          claimingId={claimingId}
+                                          onClaim={() =>
+                                            void claimCoupon(c, o.businessName, o.id)
+                                          }
+                                          onShowQr={() =>
+                                            showExistingPass(c, o.businessName, o.id)
+                                          }
+                                        />
+                                      ))}
+                                    </ul>
+                                  ) : (
+                                    <p className="mt-3 text-xs text-slate-400">
+                                      No active coupons for this outlet yet.
+                                    </p>
+                                  )}
+                                </div>
                               </div>
                             </li>
                           )
                         })}
                       </ul>
-                    )}
-                  </SurfaceCard>
-                )}
-              </div>
+                    </>
+                  )}
+                </SurfaceCard>
+              )}
+
+              {(panel === 'coupons') && (
+                <SurfaceCard>
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="inline-flex items-center gap-2 font-display text-lg font-extrabold text-slate-950 sm:text-xl">
+                      <Ticket className="size-5 text-[var(--redeem-red)]" />
+                      My coupons
+                    </h2>
+                    <a
+                      href="/claim"
+                      className="text-sm font-bold text-[var(--redeem-red)] hover:underline"
+                    >
+                      Claim free
+                    </a>
+                  </div>
+                  {coupons.length === 0 ? (
+                    <p className="mt-4 text-sm text-slate-500">
+                      No coupons yet. Claim a free welcome coupon or a membership offer.
+                    </p>
+                  ) : (
+                    <ul className="mt-5 space-y-3">
+                      {coupons.map((c) => {
+                        const until = c.expiresAt
+                          ? new Date(c.expiresAt).toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            })
+                          : null
+                        return (
+                          <li
+                            key={c.id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-[#fafafb] px-4 py-3.5"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-slate-900">
+                                {c.coupon?.title || 'Coupon'}
+                              </p>
+                              {c.coupon?.outlet?.businessName ? (
+                                <p className="mt-0.5 text-xs text-slate-500">
+                                  {c.coupon.outlet.businessName}
+                                </p>
+                              ) : null}
+                              <p className="mt-1 font-mono text-base font-black tracking-wide text-slate-950 sm:text-lg">
+                                {c.uniqueCustomerCouponCode}
+                              </p>
+                              {until ? (
+                                <p className="mt-0.5 text-[11px] text-slate-400">
+                                  Valid until {until}
+                                </p>
+                              ) : null}
+                              {c.status === 'REDEEMED' ? (
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  This use is done — claim another from Partner offers if uses remain.
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {c.status === 'ACTIVE' && c.qrToken ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setActivePass({
+                                      title: c.coupon?.title || 'Coupon',
+                                      code: c.uniqueCustomerCouponCode,
+                                      qr: buildRedeemQrPayload({
+                                        qrToken: c.qrToken!,
+                                        code: c.uniqueCustomerCouponCode,
+                                        couponTitle: c.coupon?.title || 'Coupon',
+                                        outletName: c.coupon?.outlet?.businessName,
+                                        expiresAt: c.expiresAt,
+                                      }),
+                                      subtitle: c.coupon?.outlet?.businessName
+                                        ? `${c.coupon.outlet.businessName} · show at counter`
+                                        : 'Show at partner outlet',
+                                      status: c.status,
+                                      validUntil: c.expiresAt ?? null,
+                                    })
+                                  }
+                                  className="inline-flex h-11 items-center rounded-lg border border-slate-200 px-4 text-xs font-bold uppercase tracking-wide text-slate-700 hover:bg-white"
+                                >
+                                  Show QR
+                                </button>
+                              ) : null}
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                                  c.status === 'ACTIVE'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : c.status === 'REDEEMED'
+                                      ? 'bg-slate-100 text-slate-600'
+                                      : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {c.status === 'REDEEMED' ? 'Used' : c.status}
+                              </span>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                </SurfaceCard>
+              )}
             </div>
-          </div>
-        )}
-      </CustomerPageShell>
+
+        </div>
+      )}
+        </div>
+      </main>
+      <SiteFooter />
+
 
       <AuthModal
         open={authOpen}

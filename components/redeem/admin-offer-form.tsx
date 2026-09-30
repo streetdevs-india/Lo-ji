@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
+  ChevronDown,
   ImagePlus,
   Loader2,
   Minus,
@@ -77,6 +78,7 @@ export type OfferFormState = {
     reservationRequired: boolean
   }
   maxPerUser: string
+  unlimitedPerUser: boolean
   maxPerTransaction: string
   maxRedemptions: string
   exclusivePerVisit: boolean
@@ -249,6 +251,7 @@ export function emptyOfferForm(partial?: Partial<OfferFormState>): OfferFormStat
       reservationRequired: false,
     },
     maxPerUser: '10',
+    unlimitedPerUser: false,
     maxPerTransaction: '1',
     maxRedemptions: '10',
     exclusivePerVisit: true,
@@ -339,10 +342,16 @@ export function couponRowToOfferForm(c: {
   const qty = String(
     c.usageLimit ??
       rules.maxRedemptions ??
-      rules.perUserQuota ??
-      c.perUserLimit ??
+      (rules.perUserQuota != null && Number(rules.perUserQuota) < 900
+        ? rules.perUserQuota
+        : null) ??
+      (c.perUserLimit != null && c.perUserLimit < 900 ? c.perUserLimit : null) ??
       10,
   )
+  const unlimited =
+    rules.perUserQuota == null ||
+    Number(rules.perUserQuota) >= 900 ||
+    (c.perUserLimit != null && c.perUserLimit >= 900)
 
   return emptyOfferForm({
     outletId: c.outletId ?? c.outlet?.id ?? '',
@@ -385,7 +394,10 @@ export function couponRowToOfferForm(c: {
       ),
       reservationRequired: Boolean(rules.reservationRequired),
     },
-    maxPerUser: String(rules.perUserQuota ?? c.perUserLimit ?? 10),
+    maxPerUser: unlimited
+      ? '10'
+      : String(rules.perUserQuota ?? c.perUserLimit ?? 10),
+    unlimitedPerUser: unlimited,
     maxPerTransaction: String(rules.perTransactionLimit ?? 1),
     maxRedemptions: String(rules.maxRedemptions ?? c.usageLimit ?? qty),
     exclusivePerVisit: rules.exclusivePerVisit !== false,
@@ -415,7 +427,10 @@ export function buildOfferSavePayload(
 ): OfferSavePayload {
   const typeMeta = OFFER_TYPES.find((t) => t.id === form.uiOfferType)!
   const qty = Math.max(1, Number(form.couponQuantity) || 1)
-  const maxPerUser = Math.max(1, Number(form.maxPerUser) || qty)
+  const unlimited = form.unlimitedPerUser
+  const maxPerUser = unlimited
+    ? 999
+    : Math.max(1, Number(form.maxPerUser) || qty)
   const discount = Number(form.discountValue)
   const discountValue = Number.isFinite(discount) ? Math.max(0, discount) : 0
 
@@ -505,7 +520,7 @@ export function buildOfferSavePayload(
             : undefined
         : undefined,
     appliesTo: form.appliesTo,
-    perUserQuota: maxPerUser,
+    perUserQuota: unlimited ? null : maxPerUser,
     perDayLimit: form.rules.onePerDay ? 1 : undefined,
     perVisitLimit: form.rules.onePerVisit ? 1 : undefined,
     perTransactionLimit: form.rules.onePerTransaction
@@ -595,26 +610,42 @@ function SectionCard({
   title,
   hint,
   children,
+  open = true,
+  onToggle,
 }: {
   step: string
   title: string
   hint?: string
   children: ReactNode
+  open?: boolean
+  onToggle?: () => void
 }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-start gap-3">
+    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex w-full items-start gap-3 p-4 text-left sm:p-5"
+        disabled={!onToggle}
+      >
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--redeem-red)]/10 text-xs font-black text-[var(--redeem-red)]">
           {step}
         </span>
-        <div>
+        <div className="min-w-0 flex-1">
           <h3 className="font-display text-base font-extrabold text-slate-950">
             {title}
           </h3>
           {hint ? <p className="mt-0.5 text-xs text-slate-500">{hint}</p> : null}
         </div>
-      </div>
-      {children}
+        {onToggle ? (
+          <ChevronDown
+            className={`mt-1 size-5 shrink-0 text-slate-400 transition ${
+              open ? 'rotate-180' : ''
+            }`}
+          />
+        ) : null}
+      </button>
+      {open ? <div className="border-t border-slate-100 px-4 pb-5 pt-4 sm:px-5">{children}</div> : null}
     </section>
   )
 }
@@ -669,7 +700,13 @@ export function AdminOfferForm({
   const [confirmPublish, setConfirmPublish] = useState(false)
   const [localError, setLocalError] = useState('')
   const [showPreviewMobile, setShowPreviewMobile] = useState(false)
+  const [openStep, setOpenStep] = useState<string>('01')
+  const [showAdvancedRules, setShowAdvancedRules] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  function toggleStep(step: string) {
+    setOpenStep((s) => (s === step ? '' : step))
+  }
 
   const outletName =
     outlets.find((o) => o.id === form.outletId)?.businessName || 'Select outlet'
@@ -768,8 +805,7 @@ export function AdminOfferForm({
                 {mode === 'create' ? 'Create New Offer' : 'Edit Offer'}
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                Progressive sections — only relevant fields show for the offer
-                type you pick.
+                Simple steps — open one section at a time. Required fields marked *.
               </p>
             </div>
             <button
@@ -819,8 +855,10 @@ export function AdminOfferForm({
                 {/* 1 Basic */}
                 <SectionCard
                   step="01"
-                  title="Basic Offer"
-                  hint="Outlet, name, and offer type"
+                  title="1 · Basics"
+                  hint="Outlet, offer name, and type"
+                  open={openStep === '01'}
+                  onToggle={() => toggleStep('01')}
                 >
                   <div className="space-y-3">
                     <label className="block">
@@ -893,8 +931,10 @@ export function AdminOfferForm({
                 {/* 2 Benefit */}
                 <SectionCard
                   step="02"
-                  title="What does the customer get?"
+                  title="2 · Customer benefit"
                   hint="Fields adapt to the selected offer type"
+                  open={openStep === '02'}
+                  onToggle={() => toggleStep('02')}
                 >
                   <div className="space-y-3">
                     {(form.uiOfferType === 'percentage' ||
@@ -1095,8 +1135,10 @@ export function AdminOfferForm({
                 {/* 3 Inventory */}
                 <SectionCard
                   step="03"
-                  title="Offer Inventory"
+                  title="3 · How many coupons"
                   hint="One offer type · multiple individual coupons"
+                  open={openStep === '03'}
+                  onToggle={() => toggleStep('03')}
                 >
                   <div className="rounded-2xl border border-[var(--redeem-red)]/20 bg-[var(--redeem-red)]/[0.04] p-4">
                     <FieldLabel required>Total Coupons / Vouchers</FieldLabel>
@@ -1162,7 +1204,12 @@ export function AdminOfferForm({
                 </SectionCard>
 
                 {/* 4 Validity */}
-                <SectionCard step="04" title="Validity">
+                <SectionCard
+                  step="04"
+                  title="4 · Validity period"
+                  open={openStep === '04'}
+                  onToggle={() => toggleStep('04')}
+                >
                   <div className="flex flex-wrap gap-2">
                     {(
                       [
@@ -1277,9 +1324,21 @@ export function AdminOfferForm({
                 {/* 5 Usage rules */}
                 <SectionCard
                   step="05"
-                  title="Usage Rules"
+                  title="5 · Usage limits"
                   hint="Tap chips to toggle — no manual typing needed"
+                  open={openStep === '05'}
+                  onToggle={() => toggleStep('05')}
                 >
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedRules((v) => !v)}
+                    className="mb-3 text-xs font-bold text-[var(--redeem-red)]"
+                  >
+                    {showAdvancedRules
+                      ? 'Hide advanced rule chips'
+                      : 'Show advanced rule chips (optional)'}
+                  </button>
+                  {showAdvancedRules ? (
                   <div className="flex flex-wrap gap-2">
                     {RULE_CHIPS.map((chip) => {
                       const on = form.rules[chip.key]
@@ -1300,46 +1359,78 @@ export function AdminOfferForm({
                       )
                     })}
                   </div>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                    <label className="block">
-                      <FieldLabel>Max coupons per user</FieldLabel>
+                  ) : (
+                    <p className="mb-3 text-xs text-slate-500">
+                      Defaults already apply (one per day / visit / transaction). Open advanced only if you need extra rules.
+                    </p>
+                  )}
+                  <div className="mt-4 space-y-3">
+                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-[#fafafb] p-3.5">
                       <input
-                        type="number"
-                        min={1}
-                        value={form.maxPerUser}
-                        onChange={(e) => update('maxPerUser', e.target.value)}
-                        className={inputCls}
-                      />
-                    </label>
-                    <label className="block">
-                      <FieldLabel>Max per transaction</FieldLabel>
-                      <input
-                        type="number"
-                        min={1}
-                        value={form.maxPerTransaction}
+                        type="checkbox"
+                        checked={form.unlimitedPerUser}
                         onChange={(e) =>
-                          update('maxPerTransaction', e.target.value)
+                          update('unlimitedPerUser', e.target.checked)
                         }
-                        className={inputCls}
+                        className="mt-0.5 size-4 accent-[var(--redeem-red)]"
                       />
+                      <span>
+                        <span className="block text-sm font-bold text-slate-900">
+                          Unlimited uses per member
+                        </span>
+                        <span className="mt-0.5 block text-xs text-slate-500">
+                          Member can claim again after each redeem — no per-user
+                          cap for this membership year.
+                        </span>
+                      </span>
                     </label>
-                    <label className="block">
-                      <FieldLabel>Maximum redemptions</FieldLabel>
-                      <input
-                        type="number"
-                        min={1}
-                        value={form.maxRedemptions}
-                        onChange={(e) =>
-                          update('maxRedemptions', e.target.value)
-                        }
-                        className={inputCls}
-                      />
-                    </label>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <label className="block">
+                        <FieldLabel>Max coupons per user</FieldLabel>
+                        <input
+                          type="number"
+                          min={1}
+                          disabled={form.unlimitedPerUser}
+                          value={form.maxPerUser}
+                          onChange={(e) => update('maxPerUser', e.target.value)}
+                          className={`${inputCls} disabled:opacity-50`}
+                        />
+                      </label>
+                      <label className="block">
+                        <FieldLabel>Max per transaction</FieldLabel>
+                        <input
+                          type="number"
+                          min={1}
+                          value={form.maxPerTransaction}
+                          onChange={(e) =>
+                            update('maxPerTransaction', e.target.value)
+                          }
+                          className={inputCls}
+                        />
+                      </label>
+                      <label className="block">
+                        <FieldLabel>Maximum redemptions</FieldLabel>
+                        <input
+                          type="number"
+                          min={1}
+                          value={form.maxRedemptions}
+                          onChange={(e) =>
+                            update('maxRedemptions', e.target.value)
+                          }
+                          className={inputCls}
+                        />
+                      </label>
+                    </div>
                   </div>
                 </SectionCard>
 
                 {/* 6 Visit rule */}
-                <SectionCard step="06" title="Offer usage per visit">
+                <SectionCard
+                  step="06"
+                  title="6 · Per visit rule"
+                  open={openStep === '06'}
+                  onToggle={() => toggleStep('06')}
+                >
                   <button
                     type="button"
                     onClick={() =>
@@ -1375,7 +1466,12 @@ export function AdminOfferForm({
                 </SectionCard>
 
                 {/* 7 Time */}
-                <SectionCard step="07" title="Time Availability">
+                <SectionCard
+                  step="07"
+                  title="7 · Time (optional)"
+                  open={openStep === '07'}
+                  onToggle={() => toggleStep('07')}
+                >
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {(
                       [
@@ -1518,6 +1614,8 @@ export function AdminOfferForm({
                   step="08"
                   title="Applicability"
                   hint="Works for restaurants, salons, gyms, retail, and more"
+                  open={openStep === '08'}
+                  onToggle={() => toggleStep('08')}
                 >
                   <div className="flex flex-wrap gap-2">
                     {(
@@ -1621,6 +1719,8 @@ export function AdminOfferForm({
                   step="09"
                   title="Blackout Dates"
                   hint="Optional — dates when the offer cannot be used"
+                  open={openStep === '09'}
+                  onToggle={() => toggleStep('09')}
                 >
                   <div className="flex flex-wrap gap-2">
                     <input
@@ -1677,7 +1777,12 @@ export function AdminOfferForm({
                 </SectionCard>
 
                 {/* 10 Terms */}
-                <SectionCard step="10" title="Terms & Conditions">
+                <SectionCard
+                  step="10"
+                  title="10 · Terms (optional)"
+                  open={openStep === '10'}
+                  onToggle={() => toggleStep('10')}
+                >
                   <label className="block">
                     <FieldLabel>Terms & Conditions</FieldLabel>
                     <textarea
@@ -1719,6 +1824,8 @@ export function AdminOfferForm({
                   step="11"
                   title="Offer Image"
                   hint="Recommended ~16:9 or square, under 600KB"
+                  open={openStep === '11'}
+                  onToggle={() => toggleStep('11')}
                 >
                   <input
                     ref={fileRef}

@@ -301,6 +301,7 @@ export function CustomerNav({
     { href: '/', label: 'Home' },
     { href: '/membership', label: 'Membership' },
     { href: '/#outlets', label: 'Outlets' },
+    { href: '/claim', label: 'Free coupon' },
     { href: '/join-outlet', label: 'Join as outlet' },
     { href: '/#how-it-works', label: 'How it works' },
   ]
@@ -308,12 +309,13 @@ export function CustomerNav({
   return (
     <>
     <header className="fixed inset-x-0 top-0 z-50 bg-gradient-to-b from-black/55 via-black/20 to-transparent px-4 sm:px-5 md:border-b md:border-white/8 md:bg-[#080b0d]/90 md:backdrop-blur-xl">
-      {/* Mobile — LOGI mockup: menu | brand | city */}
+      {/* Mobile — menu | brand | city */}
       <div className="relative mx-auto flex h-14 max-w-7xl items-center justify-between md:hidden">
         <button
           type="button"
           className="grid size-10 place-items-center text-white"
-          aria-label="Menu"
+          aria-label={open ? 'Close menu' : 'Open menu'}
+          aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
         >
           {open ? <X className="size-6" strokeWidth={2} /> : <Menu className="size-6" strokeWidth={2} />}
@@ -383,25 +385,54 @@ export function CustomerNav({
           )}
         </div>
       </div>
-      {open && (
-        <div className="border-t border-white/10 bg-[#080b0d] px-4 py-3 md:hidden">
-          <div className="flex flex-col gap-1">
+    </header>
+
+    {/* Mobile sidebar drawer */}
+    {open ? (
+      <div className="fixed inset-0 z-[60] md:hidden">
+        <button
+          type="button"
+          aria-label="Close menu"
+          className="absolute inset-0 bg-black/55 backdrop-blur-[2px]"
+          onClick={() => setOpen(false)}
+        />
+        <aside className="absolute inset-y-0 left-0 flex w-[min(17.5rem,88vw)] flex-col bg-[#090c0f] text-white shadow-2xl">
+          <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3.5">
+            <Logo size="sm" />
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="grid size-9 place-items-center rounded-lg bg-white/10"
+              aria-label="Close"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+
+          <p className="px-4 pt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)]">
+            Menu
+          </p>
+
+          <nav className="mt-2 flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-4 no-scrollbar">
             {links.map((l) => (
               <a
                 key={l.href}
                 href={l.href}
                 onClick={() => setOpen(false)}
-                className="flex min-h-11 items-center text-base text-slate-200"
+                className="flex min-h-11 items-center rounded-xl px-3 text-[15px] font-medium text-slate-200 transition hover:bg-white/5 hover:text-white"
               >
                 {l.label}
               </a>
             ))}
+
+            <div className="my-2 border-t border-white/10" />
+
             {user ? (
               <>
                 <a
                   href="/profile"
                   onClick={() => setOpen(false)}
-                  className="inline-flex min-h-11 items-center gap-2 text-base font-bold text-white"
+                  className="inline-flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-[15px] font-bold text-white"
                 >
                   <UserRound className="size-4 text-[var(--redeem-red)]" />
                   My profile
@@ -409,14 +440,14 @@ export function CustomerNav({
                 <a
                   href="/my-coupons"
                   onClick={() => setOpen(false)}
-                  className="flex min-h-11 items-center text-base text-slate-200"
+                  className="flex min-h-11 items-center rounded-xl px-3 text-[15px] text-slate-200"
                 >
                   My coupons
                 </a>
                 <button
                   type="button"
                   onClick={() => void logout()}
-                  className="inline-flex min-h-11 items-center gap-2 text-left text-base text-slate-400"
+                  className="inline-flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-left text-[15px] text-slate-400"
                 >
                   <LogOut className="size-4" />
                   Log out
@@ -430,7 +461,7 @@ export function CustomerNav({
                     setOpen(false)
                     onLogin?.()
                   }}
-                  className="min-h-11 text-left text-base text-slate-200"
+                  className="min-h-11 rounded-xl px-3 text-left text-[15px] text-slate-200"
                 >
                   Log in
                 </button>
@@ -440,23 +471,25 @@ export function CustomerNav({
                     setOpen(false)
                     onSignup?.()
                   }}
-                  className="min-h-11 text-left text-base font-bold text-[var(--redeem-red)]"
+                  className="min-h-11 rounded-xl px-3 text-left text-[15px] font-bold text-[var(--redeem-red)]"
                 >
                   Sign up free
                 </button>
               </>
             )}
+
             <a
               href="/outlet/login"
               onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center text-base font-bold text-[var(--redeem-red)]"
+              className="mt-1 flex min-h-11 items-center rounded-xl bg-[var(--redeem-red)]/15 px-3 text-[15px] font-bold text-[var(--redeem-red)]"
             >
               Outlet login
             </a>
-          </div>
-        </div>
-      )}
-    </header>
+          </nav>
+        </aside>
+      </div>
+    ) : null}
+
     <MobileBottomNav />
     </>
   )
@@ -466,9 +499,17 @@ export function CustomerNav({
 function MobileBottomNav() {
   const pathname = usePathname() || '/'
   const isHome = pathname === '/'
-  const [visible, setVisible] = useState(!isHome)
+  const hideOnForm =
+    pathname.startsWith('/join-outlet') ||
+    pathname.startsWith('/outlet/login') ||
+    pathname.startsWith('/outlet/register')
+  const [visible, setVisible] = useState(!isHome && !hideOnForm)
 
   useEffect(() => {
+    if (hideOnForm) {
+      setVisible(false)
+      return
+    }
     if (!isHome) {
       setVisible(true)
       return
@@ -495,7 +536,7 @@ function MobileBottomNav() {
       window.removeEventListener('scroll', update)
       window.removeEventListener('resize', update)
     }
-  }, [pathname, isHome])
+  }, [pathname, isHome, hideOnForm])
 
   const items = [
     {

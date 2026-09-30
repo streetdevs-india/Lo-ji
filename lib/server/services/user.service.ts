@@ -185,18 +185,18 @@ export async function getActivity(userId: string) {
           if (unlimited) {
             brochureLabel =
               activeHeld > 0
-                ? `Unlimited · ${activeHeld} QR ready`
+                ? `Unlimited · ${activeHeld} ready`
                 : used > 0
                   ? `Unlimited · ${used} redeemed`
-                  : 'Unlimited brochures / year';
+                  : 'Unlimited uses';
           } else if (activeHeld > 0) {
-            brochureLabel = `${used} of ${quota} used · ${activeHeld} QR ready · ${remaining} left to claim`;
+            brochureLabel = `${used} of ${quota} used · ${activeHeld} ready · ${remaining} left`;
           } else if (used > 0 && (remaining ?? 0) > 0) {
-            brochureLabel = `${used} of ${quota} used · ${remaining} left — claim again`;
+            brochureLabel = `${used} of ${quota} used · ${remaining} left`;
           } else if (used > 0 && remaining === 0) {
             brochureLabel = `All ${quota} uses redeemed`;
           } else {
-            brochureLabel = `${quota} brochures milenge`;
+            brochureLabel = `${quota} uses`;
           }
           return {
             id: coupon.id,

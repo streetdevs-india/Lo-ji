@@ -45,14 +45,16 @@ function Stat({
   icon: typeof Users
 }) {
   return (
-    <div className="redeem-card min-w-0 rounded-2xl border border-slate-200 bg-white p-5">
-      <div className="flex items-start justify-between gap-3">
+    <div className="redeem-card min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:rounded-2xl sm:p-5">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500">{label}</p>
-          <p className="mt-2 font-display text-3xl font-black tracking-tight">{value}</p>
+          <p className="text-[10px] font-medium text-slate-500 sm:text-xs">{label}</p>
+          <p className="mt-1 font-display text-xl font-black tracking-tight sm:mt-2 sm:text-3xl">
+            {value}
+          </p>
         </div>
-        <span className="grid size-10 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)]">
-          <Icon className="size-5" />
+        <span className="grid size-8 place-items-center rounded-lg bg-red-50 text-[var(--redeem-red)] sm:size-10 sm:rounded-xl">
+          <Icon className="size-4 sm:size-5" />
         </span>
       </div>
     </div>
@@ -90,39 +92,71 @@ function DataTableSection({
   actions?: React.ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
-        <h3 className="font-black">{title}</h3>
+    <section className="rounded-2xl border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-5">
+        <h3 className="font-display text-base font-extrabold text-slate-950 sm:text-lg">
+          {title}
+        </h3>
         {actions}
       </div>
-      <div className="overflow-x-auto">
-        {rows.length === 0 ? (
-          <p className="p-8 text-center text-sm text-slate-500">{empty}</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-400">
-              <tr>
-                {columns.map((c) => (
-                  <th key={c} className="px-5 py-4 first:pl-5">
-                    {c}
-                  </th>
+
+      {rows.length === 0 ? (
+        <p className="px-4 py-10 text-center text-sm text-slate-500 sm:px-5">
+          {empty}
+        </p>
+      ) : (
+        <>
+          {/* Mobile cards — no horizontal scroll */}
+          <ul className="divide-y divide-slate-100 xl:hidden">
+            {rows.map((cells, i) => (
+              <li key={i} className="space-y-1.5 px-3 py-3 sm:space-y-2.5 sm:px-4 sm:py-4">
+                {columns.map((col, j) => (
+                  <div
+                    key={`${i}-${col}`}
+                    className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-1.5 text-xs sm:grid-cols-[6.5rem_minmax(0,1fr)] sm:gap-2 sm:text-sm"
+                  >
+                    <span className="pt-0.5 text-[9px] font-bold uppercase tracking-wider text-slate-400 sm:text-[10px]">
+                      {col}
+                    </span>
+                    <div className="min-w-0 break-words text-slate-800 [&_*]:max-w-full">
+                      {cells[j]}
+                    </div>
+                  </div>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((cells, i) => (
-                <tr key={i} className="border-t">
-                  {cells.map((cell, j) => (
-                    <td key={j} className="px-5 py-4 first:font-bold">
-                      {cell}
-                    </td>
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto xl:block">
+            <table className="w-full min-w-[720px] text-left text-sm">
+              <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <tr>
+                  {columns.map((c) => (
+                    <th key={c} className="whitespace-nowrap px-5 py-3.5">
+                      {c}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+              </thead>
+              <tbody>
+                {rows.map((cells, i) => (
+                  <tr key={i} className="border-t border-slate-100">
+                    {cells.map((cell, j) => (
+                      <td
+                        key={j}
+                        className="px-5 py-3.5 align-top first:font-semibold"
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   )
 }
@@ -1247,81 +1281,225 @@ function UsersPanel() {
           <ErrorBlock message={error} />
         </div>
       ) : null}
-      <DataTableSection
-        title="Users"
-        columns={['Name', 'Mobile', 'Verified', 'Status', 'Joined', 'Actions']}
-        empty="No customers yet. Real signups will appear here."
-        rows={items.map((u) => [
-          <div key={`${u.id}-name`}>
-            <p className="font-bold text-slate-950">{u.fullName || 'Unnamed'}</p>
-            <p className="mt-0.5 text-xs font-normal text-slate-400">
-              {u.email || 'No email'}
-            </p>
-          </div>,
-          formatMobile(u.mobile),
-          u.isMobileVerified ? (
-            <span
-              key={`${u.id}-v`}
-              className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700"
-            >
-              Verified
-            </span>
-          ) : (
-            <span
-              key={`${u.id}-uv`}
-              className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-700"
-            >
-              Pending
-            </span>
-          ),
-          <span
-            key={`${u.id}-status`}
-            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-              u.status === 'ACTIVE'
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-slate-100 text-slate-500'
-            }`}
-          >
-            {u.status ?? '—'}
-          </span>,
-          u.createdAt
-            ? new Date(u.createdAt).toLocaleDateString('en-IN', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })
-            : '—',
-          <span key={`${u.id}-actions`} className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedId(u.id)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <Eye className="size-3" />
-              Details
-            </button>
-            {u.status !== 'ACTIVE' ? (
-              <button
-                type="button"
-                disabled={busyId === u.id}
-                onClick={() => setStatus(u.id, 'ACTIVE')}
-                className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
-              >
-                Activate
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={busyId === u.id}
-                onClick={() => setStatus(u.id, 'DISABLED')}
-                className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-600 disabled:opacity-50"
-              >
-                Suspend
-              </button>
-            )}
-          </span>,
-        ])}
-      />
+      <section className="overflow-hidden">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="font-display text-base font-extrabold text-slate-950 sm:text-lg">
+            Users
+          </h3>
+          <p className="text-xs font-medium text-slate-400">
+            {items.length} total
+          </p>
+        </div>
+
+        {items.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-500">
+            No customers yet. Real signups will appear here.
+          </div>
+        ) : (
+          <>
+            {/* Mobile / tablet cards */}
+            <ul className="space-y-2 xl:hidden">
+              {items.map((u) => (
+                <li
+                  key={u.id}
+                  className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-display text-sm font-extrabold text-slate-950 sm:text-base">
+                        {u.fullName || 'Unnamed'}
+                      </p>
+                      <p className="mt-0.5 break-all text-[11px] text-slate-500 sm:text-xs">
+                        {u.email || 'No email'}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                        u.status === 'ACTIVE'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {u.status ?? '—'}
+                    </span>
+                  </div>
+
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
+                      <dt className="font-bold uppercase tracking-wider text-slate-400">
+                        Mobile
+                      </dt>
+                      <dd className="mt-0.5 font-semibold text-slate-900">
+                        {formatMobile(u.mobile)}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
+                      <dt className="font-bold uppercase tracking-wider text-slate-400">
+                        Verified
+                      </dt>
+                      <dd className="mt-0.5">
+                        {u.isMobileVerified ? (
+                          <span className="font-semibold text-emerald-700">
+                            Verified
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-amber-700">
+                            Pending
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                    <div className="col-span-2 rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
+                      <dt className="font-bold uppercase tracking-wider text-slate-400">
+                        Joined
+                      </dt>
+                      <dd className="mt-0.5 font-semibold text-slate-900">
+                        {u.createdAt
+                          ? new Date(u.createdAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })
+                          : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(u.id)}
+                      className="inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 sm:flex-none"
+                    >
+                      <Eye className="size-3" />
+                      Details
+                    </button>
+                    {u.status !== 'ACTIVE' ? (
+                      <button
+                        type="button"
+                        disabled={busyId === u.id}
+                        onClick={() => setStatus(u.id, 'ACTIVE')}
+                        className="inline-flex h-10 items-center rounded-lg bg-[var(--redeem-red)] px-3 text-xs font-bold text-white disabled:opacity-50"
+                      >
+                        Activate
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyId === u.id}
+                        onClick={() => setStatus(u.id, 'DISABLED')}
+                        className="inline-flex h-10 items-center rounded-lg border border-red-200 px-3 text-xs font-bold text-red-600 disabled:opacity-50"
+                      >
+                        Suspend
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {/* Wide desktop table */}
+            <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white xl:block">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[800px] text-left text-sm">
+                  <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3">Name</th>
+                      <th className="px-4 py-3">Mobile</th>
+                      <th className="px-4 py-3">Verified</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Joined</th>
+                      <th className="px-4 py-3">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((u) => (
+                      <tr key={u.id} className="border-t border-slate-100">
+                        <td className="px-4 py-3 align-top">
+                          <p className="font-semibold text-slate-900">
+                            {u.fullName || 'Unnamed'}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-400">
+                            {u.email || 'No email'}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 align-top text-sm">
+                          {formatMobile(u.mobile)}
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          {u.isMobileVerified ? (
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                              Verified
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                              Pending
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                              u.status === 'ACTIVE'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {u.status ?? '—'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 align-top text-sm text-slate-600">
+                          {u.createdAt
+                            ? new Date(u.createdAt).toLocaleDateString(
+                                'en-IN',
+                                {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                },
+                              )
+                            : '—'}
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedId(u.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                            >
+                              <Eye className="size-3" />
+                              Details
+                            </button>
+                            {u.status !== 'ACTIVE' ? (
+                              <button
+                                type="button"
+                                disabled={busyId === u.id}
+                                onClick={() => setStatus(u.id, 'ACTIVE')}
+                                className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                              >
+                                Activate
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyId === u.id}
+                                onClick={() => setStatus(u.id, 'DISABLED')}
+                                className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-bold text-red-600 disabled:opacity-50"
+                              >
+                                Suspend
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
 
       {selectedId ? (
         <div
@@ -1528,8 +1706,16 @@ function UsersPanel() {
 type OutletRow = {
   id: string
   businessName?: string | null
+  ownerName?: string | null
   city?: string | null
+  state?: string | null
+  pincode?: string | null
+  address?: string | null
   status?: string
+  codePrefix?: string | null
+  email?: string | null
+  mobile?: string | null
+  loginPassword?: string | null
 }
 
 function OutletsPanel() {
@@ -1583,49 +1769,233 @@ function OutletsPanel() {
           <ErrorBlock message={error} />
         </div>
       ) : null}
-      <DataTableSection
-        title="Outlets"
-        columns={['Business', 'City', 'Status', 'Actions']}
-        empty="No outlets found."
-        rows={items.map((o) => [
-          o.businessName ?? '—',
-          o.city ?? '—',
-          <span
-            key={`${o.id}-status`}
-            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-              o.status === 'ACTIVE'
-                ? 'bg-emerald-50 text-emerald-700'
-                : o.status === 'PENDING'
-                  ? 'bg-amber-50 text-amber-700'
-                  : 'bg-slate-100 text-slate-500'
-            }`}
-          >
-            {o.status ?? '—'}
-          </span>,
-          <span key={`${o.id}-actions`} className="flex flex-wrap gap-2">
-            {o.status !== 'ACTIVE' ? (
-              <button
-                type="button"
-                disabled={busyId === o.id}
-                onClick={() => setStatus(o.id, 'ACTIVE')}
-                className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
-              >
-                Activate
-              </button>
-            ) : null}
-            {o.status === 'ACTIVE' ? (
-              <button
-                type="button"
-                disabled={busyId === o.id}
-                onClick={() => setStatus(o.id, 'SUSPENDED')}
-                className="rounded-lg border px-3 py-1.5 text-xs font-bold disabled:opacity-50"
-              >
-                Deactivate
-              </button>
-            ) : null}
-          </span>,
-        ])}
-      />
+
+      <section className="overflow-hidden">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="font-display text-base font-extrabold text-slate-950 sm:text-lg">
+            Outlets
+          </h3>
+          <p className="text-xs font-medium text-slate-400">
+            {items.length} total
+          </p>
+        </div>
+
+        {items.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-12 text-center text-sm text-slate-500">
+            No outlets found.
+          </div>
+        ) : (
+          <>
+            {/* Mobile / tablet: stacked detail cards — no horizontal scroll */}
+            <ul className="space-y-2 xl:hidden">
+              {items.map((o) => {
+                const location = [o.address, o.city, o.state, o.pincode]
+                  .filter(Boolean)
+                  .join(', ')
+                return (
+                  <li
+                    key={o.id}
+                    className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:rounded-2xl sm:p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-display text-sm font-extrabold text-slate-950 sm:text-base">
+                          {o.businessName ?? '—'}
+                        </p>
+                        {o.ownerName ? (
+                          <p className="mt-0.5 text-[11px] text-slate-500 sm:text-xs">
+                            Owner: {o.ownerName}
+                          </p>
+                        ) : null}
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                          o.status === 'ACTIVE'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : o.status === 'PENDING'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {o.status ?? '—'}
+                      </span>
+                    </div>
+
+                    <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
+                        <dt className="font-bold uppercase tracking-wider text-slate-400">
+                          Outlet ID
+                        </dt>
+                        <dd className="mt-0.5 font-mono text-sm font-black tracking-wide text-slate-950">
+                          {o.codePrefix || '—'}
+                        </dd>
+                      </div>
+                      <div className="rounded-xl bg-emerald-50/80 px-3 py-2 ring-1 ring-emerald-100">
+                        <dt className="font-bold uppercase tracking-wider text-emerald-700/70">
+                          Password
+                        </dt>
+                        <dd className="mt-0.5 break-all font-mono text-sm font-black tracking-wide text-emerald-950">
+                          {o.loginPassword || '—'}
+                        </dd>
+                      </div>
+                      <div className="col-span-2 rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
+                        <dt className="font-bold uppercase tracking-wider text-slate-400">
+                          Email
+                        </dt>
+                        <dd className="mt-0.5 break-all font-semibold text-slate-900">
+                          {o.email || '—'}
+                        </dd>
+                      </div>
+                      <div className="rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
+                        <dt className="font-bold uppercase tracking-wider text-slate-400">
+                          Mobile
+                        </dt>
+                        <dd className="mt-0.5 font-semibold text-slate-900">
+                          {formatMobile(o.mobile)}
+                        </dd>
+                      </div>
+                      <div className="rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
+                        <dt className="font-bold uppercase tracking-wider text-slate-400">
+                          City
+                        </dt>
+                        <dd className="mt-0.5 break-words font-semibold text-slate-900">
+                          {o.city || '—'}
+                        </dd>
+                      </div>
+                      {location ? (
+                        <div className="col-span-2 rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
+                          <dt className="font-bold uppercase tracking-wider text-slate-400">
+                            Address
+                          </dt>
+                          <dd className="mt-0.5 break-words font-semibold leading-snug text-slate-900">
+                            {location}
+                          </dd>
+                        </div>
+                      ) : null}
+                    </dl>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {o.status !== 'ACTIVE' ? (
+                        <button
+                          type="button"
+                          disabled={busyId === o.id}
+                          onClick={() => setStatus(o.id, 'ACTIVE')}
+                          className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-[var(--redeem-red)] px-3 text-xs font-bold text-white disabled:opacity-50 sm:flex-none"
+                        >
+                          Activate
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyId === o.id}
+                          onClick={() => setStatus(o.id, 'SUSPENDED')}
+                          className="inline-flex h-10 items-center rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 disabled:opacity-50"
+                        >
+                          Deactivate
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+
+            {/* Wide desktop table only */}
+            <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white xl:block">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[880px] text-left text-sm">
+                  <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3">Business</th>
+                      <th className="px-4 py-3">Outlet ID</th>
+                      <th className="px-4 py-3">Password</th>
+                      <th className="px-4 py-3">Contact</th>
+                      <th className="px-4 py-3">Location</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((o) => (
+                      <tr key={o.id} className="border-t border-slate-100">
+                        <td className="px-4 py-3 align-top">
+                          <p className="font-semibold text-slate-900">
+                            {o.businessName ?? '—'}
+                          </p>
+                          {o.ownerName ? (
+                            <p className="mt-0.5 text-xs text-slate-400">
+                              {o.ownerName}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3 align-top font-mono text-xs font-bold">
+                          {o.codePrefix || '—'}
+                        </td>
+                        <td className="px-4 py-3 align-top font-mono text-xs font-black text-emerald-800">
+                          {o.loginPassword || '—'}
+                        </td>
+                        <td className="px-4 py-3 align-top text-xs text-slate-600">
+                          <p className="break-all">{o.email || '—'}</p>
+                          <p className="mt-0.5">{formatMobile(o.mobile)}</p>
+                        </td>
+                        <td className="max-w-[220px] px-4 py-3 align-top text-xs text-slate-600">
+                          <p className="font-medium text-slate-800">
+                            {o.city || '—'}
+                          </p>
+                          {[o.address, o.state, o.pincode]
+                            .filter(Boolean)
+                            .join(', ') ? (
+                            <p className="mt-0.5 line-clamp-2 text-slate-500">
+                              {[o.address, o.state, o.pincode]
+                                .filter(Boolean)
+                                .join(', ')}
+                            </p>
+                          ) : null}
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                              o.status === 'ACTIVE'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : o.status === 'PENDING'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {o.status ?? '—'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          {o.status !== 'ACTIVE' ? (
+                            <button
+                              type="button"
+                              disabled={busyId === o.id}
+                              onClick={() => setStatus(o.id, 'ACTIVE')}
+                              className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                            >
+                              Activate
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyId === o.id}
+                              onClick={() => setStatus(o.id, 'SUSPENDED')}
+                              className="rounded-lg border px-3 py-1.5 text-xs font-bold disabled:opacity-50"
+                            >
+                              Deactivate
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
       <div className="mt-8">
         <PendingApplicationsPanel onAction={() => load().catch(() => {})} />
       </div>
@@ -1889,13 +2259,15 @@ export function AdminWorkspace({ active }: { active: string }) {
     if (error) return <ErrorBlock message={error} />
     return (
       <div>
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end sm:gap-4">
           <div>
-            <p className="text-sm text-slate-500">Platform overview</p>
-            <h2 className="mt-1 font-display text-3xl font-black tracking-tight">Super Admin</h2>
+            <p className="text-xs text-slate-500 sm:text-sm">Platform overview</p>
+            <h2 className="mt-0.5 font-display text-xl font-black tracking-tight sm:mt-1 sm:text-3xl">
+              Super Admin
+            </h2>
           </div>
         </div>
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-8 sm:gap-4 xl:grid-cols-4">
           <Stat label="Total users" value={String(dash?.totalUsers ?? 0)} icon={Users} />
           <Stat label="Active outlets" value={String(dash?.activeOutlets ?? 0)} icon={ShoppingBag} />
           <Stat
@@ -1909,23 +2281,27 @@ export function AdminWorkspace({ active }: { active: string }) {
             icon={CircleDollarSign}
           />
         </div>
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="text-xs text-slate-500">Today&apos;s redemptions</p>
-            <p className="mt-2 font-display text-3xl font-black">{dash?.todayRedemptions ?? 0}</p>
+        <div className="mt-3 grid grid-cols-3 gap-2 sm:mt-8 sm:gap-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:rounded-2xl sm:p-5">
+            <p className="text-[9px] text-slate-500 sm:text-xs">Today&apos;s redemptions</p>
+            <p className="mt-1 font-display text-lg font-black sm:mt-2 sm:text-3xl">
+              {dash?.todayRedemptions ?? 0}
+            </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="text-xs text-slate-500">Pending applications</p>
-            <p className="mt-2 font-display text-3xl font-black text-[var(--redeem-red)]">
+          <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:rounded-2xl sm:p-5">
+            <p className="text-[9px] text-slate-500 sm:text-xs">Pending applications</p>
+            <p className="mt-1 font-display text-lg font-black text-[var(--redeem-red)] sm:mt-2 sm:text-3xl">
               {dash?.pendingApplications ?? 0}
             </p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="text-xs text-slate-500">Active memberships</p>
-            <p className="mt-2 font-display text-3xl font-black">{dash?.activeMemberships ?? 0}</p>
+          <div className="rounded-xl border border-slate-200 bg-white p-2.5 sm:rounded-2xl sm:p-5">
+            <p className="text-[9px] text-slate-500 sm:text-xs">Active memberships</p>
+            <p className="mt-1 font-display text-lg font-black sm:mt-2 sm:text-3xl">
+              {dash?.activeMemberships ?? 0}
+            </p>
           </div>
         </div>
-        <div className="mt-8">
+        <div className="mt-4 sm:mt-8">
           <PendingApplicationsPanel onAction={() => loadDash().catch(() => {})} />
         </div>
       </div>

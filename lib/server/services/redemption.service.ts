@@ -2,7 +2,7 @@ import { prisma } from '../models/prisma';
 import { AppError, ErrorCodes } from '../utils/errors';
 import { createInAppNotification } from './notification.service';
 import { sendWhatsAppMessage } from '../integrations/whatsapp/client';
-import { extractQrToken } from '../utils/crypto';
+import { extractQrToken, isOutletOfferQr } from '../utils/crypto';
 import {
   isBlackoutToday,
   maxVouchersForBill,
@@ -28,6 +28,14 @@ export async function validateCouponForOutlet(input: {
   qrToken?: string;
   couponCode?: string;
 }) {
+  if (input.qrToken && isOutletOfferQr(input.qrToken)) {
+    return {
+      validationStatus: 'INVALID' as ValidationStatus,
+      message:
+        'This is an offer poster QR — not redeemable. Ask the customer to claim the offer and show their personal QR.',
+    };
+  }
+
   const claim = await findClaim(input.qrToken, input.couponCode);
 
   if (!claim) {
@@ -214,6 +222,19 @@ export async function redeemCouponForOutlet(input: {
       if (isBlackoutToday(rules)) {
         throw new AppError(
           'Offer not valid today (blackout date)',
+          400,
+          ErrorCodes.INVALID_REQUEST,
+        );
+      }
+      const needsBill =
+        rules.minBill != null ||
+        rules.billStepAmount != null ||
+        (rules.maxStackPerBill != null && rules.maxStackPerBill > 1);
+      if (needsBill && (input.billAmount == null || Number.isNaN(input.billAmount))) {
+        throw new AppError(
+          rules.minBill != null
+            ? `Enter bill amount (min ₹${rules.minBill})`
+            : 'Enter bill amount to redeem this offer',
           400,
           ErrorCodes.INVALID_REQUEST,
         );
@@ -459,11 +480,20 @@ async function evaluateClaim(
   if (claim.coupon.outletId && claim.coupon.outletId !== outletId) {
     const name = claim.coupon.outlet?.businessName ?? 'another outlet';
     const prefix = claim.coupon.outlet?.codePrefix;
+    const scanning = await prisma.outlet.findUnique({
+      where: { id: outletId },
+      select: { businessName: true, codePrefix: true },
+    });
+    const youAre = scanning
+      ? `${scanning.businessName}${
+          scanning.codePrefix ? ` (${scanning.codePrefix})` : ''
+        }`
+      : 'a different outlet';
     return {
       status: 'NOT_AVAILABLE_AT_THIS_OUTLET',
       message: prefix
-        ? `This coupon belongs to ${name} (${prefix}). Login with that Outlet ID to redeem — only that outlet can redeem it.`
-        : `This coupon belongs to ${name}. Only that outlet can redeem it.`,
+        ? `Wrong outlet login. Coupon is for ${name} (${prefix}). You are logged in as ${youAre}. Log out and login with Outlet ID ${prefix}.`
+        : `Wrong outlet login. Coupon is for ${name}. You are logged in as ${youAre}.`,
     };
   }
   if (claim.user.status !== 'ACTIVE') {

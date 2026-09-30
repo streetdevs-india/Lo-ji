@@ -10,6 +10,7 @@ export const requestOtpSchema = z.object({
   mobile: mobileSchema,
   purpose: z.enum(['SIGNUP', 'LOGIN', 'CHANGE_MOBILE']).default('LOGIN'),
   fullName: z.string().min(2).max(120).optional(),
+  email: z.string().email().optional(),
 });
 
 export const verifyOtpSchema = z.object({
@@ -17,9 +18,17 @@ export const verifyOtpSchema = z.object({
   otp: z.string().length(6),
   purpose: z.enum(['SIGNUP', 'LOGIN', 'CHANGE_MOBILE']).default('LOGIN'),
   fullName: z.string().min(2).max(120).optional(),
+  email: z.string().email().optional(),
 });
 
 export const customerEmailRegisterSchema = z.object({
+  fullName: z.string().min(2).max(120),
+  email: z.string().email(),
+  password: z.string().min(8).max(72),
+  otp: z.string().length(6),
+});
+
+export const customerEmailSignupOtpSchema = z.object({
   fullName: z.string().min(2).max(120),
   email: z.string().email(),
   password: z.string().min(8).max(72),

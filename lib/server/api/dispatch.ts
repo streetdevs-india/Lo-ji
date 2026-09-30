@@ -37,6 +37,7 @@ import {
   rejectApplicationSchema,
   customerEmailLoginSchema,
   customerEmailRegisterSchema,
+  customerEmailSignupOtpSchema,
   requestOtpSchema,
   updateCouponSchema,
   updateMembershipPlanSchema,
@@ -84,6 +85,8 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
         mobile: body.mobile,
         purpose: body.purpose,
         ipAddress: clientIp(req),
+        email: body.email,
+        fullName: body.fullName,
       });
       return jsonOk(data, 'OTP sent successfully');
     }
@@ -111,8 +114,25 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
         mobile: body.mobile,
         purpose: body.purpose,
         ipAddress: clientIp(req),
+        email: body.email,
+        fullName: body.fullName,
       });
       return jsonOk(data, 'OTP resent successfully');
+    }
+
+    if (method === 'POST' && match(parts, 'auth/register-email/request-otp')) {
+      rateLimit(`email-reg-otp:${clientIp(req)}`, 10, 15 * 60_000);
+      const body = parseOrThrow(
+        customerEmailSignupOtpSchema,
+        await readJson(req),
+      );
+      rateLimit(`email-reg-otp-addr:${body.email.toLowerCase()}`, 3, 15 * 60_000);
+      const data = await authService.customerRequestEmailSignupOtp({
+        fullName: body.fullName,
+        email: body.email,
+        ipAddress: clientIp(req),
+      });
+      return jsonOk(data, 'OTP sent to email');
     }
 
     if (method === 'POST' && match(parts, 'auth/register-email')) {
@@ -121,6 +141,7 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
         fullName: string;
         email: string;
         password: string;
+        otp: string;
       }>(customerEmailRegisterSchema, await readJson(req));
       const data = await authService.customerRegisterWithEmail(body);
       await setAuthCookie('customer', data.token);

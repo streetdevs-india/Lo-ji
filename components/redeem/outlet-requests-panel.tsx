@@ -547,15 +547,13 @@ export function OutletRequestsPanel({ onAction }: { onAction?: () => void }) {
               <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-left text-xs leading-5 text-amber-100">
                 <p className="font-bold text-amber-200">Email not sent</p>
                 <p className="mt-1 text-amber-100/85">
-                  {creds.emailError ||
-                    'GMAIL_APP_PASSWORD missing in .env'}
+                  {creds.emailError || 'BREVO_API_KEY missing or invalid in .env'}
                 </p>
                 <p className="mt-2 text-amber-100/70">
-                  Google Account → Security → 2-Step Verification → App
-                  passwords → create, then put it in{' '}
-                  <code className="text-amber-50">.env</code> as{' '}
-                  <code className="text-amber-50">GMAIL_APP_PASSWORD=...</code>{' '}
-                  and restart server.
+                  Set <code className="text-amber-50">BREVO_API_KEY</code> and{' '}
+                  <code className="text-amber-50">BREVO_SENDER_EMAIL</code> in{' '}
+                  <code className="text-amber-50">.env</code>, then restart the
+                  server. Meanwhile copy credentials below and share manually.
                 </p>
               </div>
             ) : null}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, Loader2, MessageCircle, X } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Loader2, MessageCircle, X } from 'lucide-react'
 import { notifyAuthChanged } from '@/components/redeem/chrome'
 import { api, buildWhatsAppVerifyUrl } from '@/lib/redeem'
 import {
@@ -47,6 +47,7 @@ export function AuthModal({
   const [mobile, setMobile] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [otp, setOtp] = useState('')
   const [debugOtp, setDebugOtp] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -74,6 +75,7 @@ export function AuthModal({
     setLoading(false)
     setWhatsappUrl('')
     setPassword('')
+    setShowPassword(false)
     const html = document.documentElement
     const prevBody = document.body.style.overflow
     const prevHtml = html.style.overflow
@@ -128,9 +130,13 @@ export function AuthModal({
           ? requiredName(name, 'Full name') ?? undefined
           : undefined,
       mobile: indianMobile(mobile) ?? undefined,
+      email:
+        authMode === 'signup'
+          ? requiredEmail(email) ?? undefined
+          : undefined,
     }
     setFieldErrors(next)
-    const top = firstError(next.name, next.mobile)
+    const top = firstError(next.name, next.mobile, next.email)
     if (top) {
       setError(top)
       return
@@ -138,7 +144,7 @@ export function AuthModal({
     const digits = mobile.replace(/\D/g, '').slice(-10)
     setLoading(true)
     try {
-      const res = await api<{ debugOtp?: string; mobile: string }>(
+      const res = await api<{ debugOtp?: string; mobile: string; email?: string }>(
         '/auth/request-otp',
         {
           method: 'POST',
@@ -146,6 +152,8 @@ export function AuthModal({
             mobile: digits,
             purpose: authMode === 'signup' ? 'SIGNUP' : 'LOGIN',
             fullName: name.trim() || undefined,
+            email:
+              authMode === 'signup' ? email.trim() : email.trim() || undefined,
           }),
         },
       )
@@ -181,6 +189,8 @@ export function AuthModal({
           otp: otp.replace(/\D/g, '').slice(0, 6),
           purpose: authMode === 'signup' ? 'SIGNUP' : 'LOGIN',
           fullName: name.trim() || undefined,
+          email:
+            authMode === 'signup' ? email.trim() : email.trim() || undefined,
         }),
       })
       const displayName = res.data?.user.fullName || name || 'Customer'
@@ -227,24 +237,19 @@ export function AuthModal({
     setLoading(true)
     try {
       if (authMode === 'signup') {
-        const res = await api<{
-          user: { fullName: string | null; email?: string | null; mobile: string }
-          isNewUser?: boolean
-          welcomeCoupon?: unknown
-        }>('/auth/register-email', {
-          method: 'POST',
-          body: JSON.stringify({
-            fullName: name.trim(),
-            email: email.trim(),
-            password,
-          }),
-        })
-        finishAuth({
-          displayName: res.data?.user.fullName || name || 'Customer',
-          mobileOrEmail: res.data?.user.email || email.trim(),
-          isNewUser: true,
-          welcomeCoupon: res.data?.welcomeCoupon,
-        })
+        const res = await api<{ debugOtp?: string; email?: string }>(
+          '/auth/register-email/request-otp',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              fullName: name.trim(),
+              email: email.trim(),
+              password,
+            }),
+          },
+        )
+        setDebugOtp(res.data?.debugOtp ?? null)
+        setStep('otp')
       } else {
         const res = await api<{
           user: { fullName: string | null; email?: string | null; mobile: string }
@@ -264,6 +269,42 @@ export function AuthModal({
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Authentication failed')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function verifyEmailSignup() {
+    setError('')
+    const otpErr = otpCode(otp) ?? undefined
+    setFieldErrors({ otp: otpErr })
+    if (otpErr) {
+      setError(otpErr)
+      return
+    }
+    setLoading(true)
+    try {
+      const res = await api<{
+        user: { fullName: string | null; email?: string | null; mobile: string }
+        isNewUser?: boolean
+        welcomeCoupon?: unknown
+      }>('/auth/register-email', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: name.trim(),
+          email: email.trim(),
+          password,
+          otp: otp.replace(/\D/g, '').slice(0, 6),
+        }),
+      })
+      finishAuth({
+        displayName: res.data?.user.fullName || name || 'Customer',
+        mobileOrEmail: res.data?.user.email || email.trim(),
+        isNewUser: true,
+        welcomeCoupon: res.data?.welcomeCoupon,
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'OTP verification failed')
     } finally {
       setLoading(false)
     }
@@ -399,6 +440,26 @@ export function AuthModal({
                   <FieldHint message={fieldErrors.name} />
                 </label>
               )}
+              {authMode === 'signup' && (
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Email
+                  </span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      setFieldErrors((f) => ({ ...f, email: undefined }))
+                    }}
+                    className={`mt-2 h-12 w-full rounded-xl border bg-white/5 px-4 text-sm outline-none placeholder:text-slate-600 focus:border-[var(--redeem-red)] ${
+                      fieldErrors.email ? 'border-red-400/60' : 'border-white/10'
+                    }`}
+                    placeholder="you@email.com"
+                  />
+                  <FieldHint message={fieldErrors.email} />
+                </label>
+              )}
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Mobile number
@@ -481,22 +542,43 @@ export function AuthModal({
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Password
                 </span>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value)
-                    setFieldErrors((f) => ({ ...f, password: undefined }))
-                  }}
-                  className={`mt-2 h-12 w-full rounded-xl border bg-white/5 px-4 text-sm outline-none placeholder:text-slate-600 focus:border-[var(--redeem-red)] ${
+                <div
+                  className={`mt-2 flex items-center rounded-xl border bg-white/5 focus-within:border-[var(--redeem-red)] ${
                     fieldErrors.password
                       ? 'border-red-400/60'
                       : 'border-white/10'
                   }`}
-                  placeholder={
-                    authMode === 'signup' ? 'Min 8 chars, letters + numbers' : '••••••••'
-                  }
-                />
+                >
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value)
+                      setFieldErrors((f) => ({ ...f, password: undefined }))
+                    }}
+                    className="h-12 min-w-0 flex-1 bg-transparent px-4 text-sm outline-none placeholder:text-slate-600"
+                    placeholder={
+                      authMode === 'signup'
+                        ? 'Min 8 chars, letters + numbers'
+                        : '••••••••'
+                    }
+                    autoComplete={
+                      authMode === 'signup' ? 'new-password' : 'current-password'
+                    }
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="mr-2 grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? (
+                      <EyeOff className="size-4" />
+                    ) : (
+                      <Eye className="size-4" />
+                    )}
+                  </button>
+                </div>
                 <FieldHint message={fieldErrors.password} />
               </label>
               <button
@@ -506,7 +588,7 @@ export function AuthModal({
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold disabled:opacity-60"
               >
                 {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-                {authMode === 'signup' ? 'Create account' : 'Log in'}
+                {authMode === 'signup' ? 'Send OTP' : 'Log in'}
                 <ArrowRight className="size-4" />
               </button>
             </>
@@ -535,27 +617,40 @@ export function AuthModal({
               </label>
               {debugOtp && (
                 <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  Test OTP (SMS off):{' '}
+                  Test OTP (email/SMS off):{' '}
                   <span className="font-mono font-bold tracking-widest">
                     {debugOtp}
                   </span>
                 </p>
               )}
+              {email.trim() && !debugOtp ? (
+                <p className="text-center text-xs text-slate-500">
+                  OTP sent to <span className="text-slate-300">{email.trim()}</span>
+                </p>
+              ) : null}
               <button
                 type="button"
                 disabled={loading}
-                onClick={verify}
+                onClick={() => {
+                  if (channel === 'email' && authMode === 'signup') {
+                    void verifyEmailSignup()
+                  } else {
+                    void verify()
+                  }
+                }}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold disabled:opacity-60"
               >
                 {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-                Verify OTP
+                {channel === 'email' && authMode === 'signup'
+                  ? 'Verify & create account'
+                  : 'Verify OTP'}
               </button>
               <button
                 type="button"
                 onClick={() => setStep('details')}
                 className="w-full text-center text-xs text-slate-500"
               >
-                Change number
+                {channel === 'email' ? 'Change email' : 'Change number / email'}
               </button>
             </>
           )}

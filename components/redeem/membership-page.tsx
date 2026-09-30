@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import {
   ArrowRight,
   Check,
+  ChevronLeft,
   ChevronRight,
   Clock3,
   Crown,
@@ -31,6 +32,8 @@ import {
 } from '@/lib/redeem'
 
 gsap.registerPlugin(useGSAP)
+
+const OUTLETS_PAGE_SIZE = 4
 
 type Plan = {
   id: string
@@ -327,6 +330,7 @@ export function MembershipPage() {
   const [authOpen, setAuthOpen] = useState(false)
   const [pendingPlanId, setPendingPlanId] = useState<string | null>(null)
   const [outletQuery, setOutletQuery] = useState('')
+  const [outletPage, setOutletPage] = useState(1)
   const [hasMembership, setHasMembership] = useState(false)
   const [myMembership, setMyMembership] = useState<{
     status: string
@@ -353,6 +357,7 @@ export function MembershipPage() {
 
   useEffect(() => {
     setOutletQuery('')
+    setOutletPage(1)
   }, [selectedKey])
 
   useEffect(() => {
@@ -534,6 +539,24 @@ export function MembershipPage() {
       return hay.includes(q)
     })
   }, [outletQuery, planOutlets])
+
+  const outletPageCount = Math.max(
+    1,
+    Math.ceil(filteredOutlets.length / OUTLETS_PAGE_SIZE),
+  )
+  const safeOutletPage = Math.min(outletPage, outletPageCount)
+  const pagedOutlets = useMemo(() => {
+    const start = (safeOutletPage - 1) * OUTLETS_PAGE_SIZE
+    return filteredOutlets.slice(start, start + OUTLETS_PAGE_SIZE)
+  }, [filteredOutlets, safeOutletPage])
+
+  useEffect(() => {
+    setOutletPage(1)
+  }, [outletQuery])
+
+  useEffect(() => {
+    if (outletPage > outletPageCount) setOutletPage(outletPageCount)
+  }, [outletPage, outletPageCount])
 
   useGSAP(
     () => {
@@ -1016,7 +1039,7 @@ export function MembershipPage() {
                     value={outletQuery}
                     onChange={(e) => setOutletQuery(e.target.value)}
                     placeholder="Search city, outlet or category"
-                    className="h-12 w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-10 text-sm text-slate-900 shadow-[0_6px_20px_rgba(15,23,42,.04)] outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)]/40 focus:ring-2 focus:ring-[var(--redeem-red)]/15"
+                    className="h-11 w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-10 text-sm text-slate-900 shadow-[0_6px_20px_rgba(15,23,42,.04)] outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)]/40 focus:ring-2 focus:ring-[var(--redeem-red)]/15"
                   />
                   {outletQuery ? (
                     <button
@@ -1032,11 +1055,11 @@ export function MembershipPage() {
               ) : null}
 
               {loading ? (
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="mt-4 space-y-2.5">
                   {[0, 1, 2, 3].map((i) => (
                     <div
                       key={i}
-                      className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white"
+                      className="h-[88px] animate-pulse rounded-2xl border border-slate-200 bg-white"
                     />
                   ))}
                 </div>
@@ -1067,69 +1090,161 @@ export function MembershipPage() {
                   </button>
                 </div>
               ) : (
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  {filteredOutlets.map((o) => {
-                    const offerCount = o.coupons?.length ?? 0
-                    const location = [o.city, o.state].filter(Boolean).join(', ')
-                    const thumb = o.coverImage || o.logo || null
-                    return (
-                      <article
-                        key={o.id}
-                        className="mem-outlet-card group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_8px_24px_rgba(15,23,42,.04)] transition duration-300 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_16px_40px_rgba(15,23,42,.08)]"
-                      >
-                        <div className="relative h-28 overflow-hidden bg-slate-100 sm:h-32">
-                          {thumb ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={thumb}
-                              alt=""
-                              className="size-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                            />
-                          ) : (
-                            <div className="flex size-full items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
-                              <Store className="size-8 text-slate-300" />
-                            </div>
-                          )}
-                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent px-3 pb-2.5 pt-8">
-                            <p className="truncate font-display text-base font-extrabold text-white">
-                              {o.businessName}
-                            </p>
+                <>
+                  <div className="mt-4 space-y-2.5 sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0">
+                    {pagedOutlets.map((o) => {
+                      const offerCount = o.coupons?.length ?? 0
+                      const location = [o.city, o.state].filter(Boolean).join(', ')
+                      const thumb = o.coverImage || o.logo || null
+                      return (
+                        <article
+                          key={o.id}
+                          className="mem-outlet-card group flex overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_6px_18px_rgba(15,23,42,.04)] transition duration-300 hover:border-slate-300 hover:shadow-[0_12px_28px_rgba(15,23,42,.08)]"
+                        >
+                          <div className="relative w-[88px] shrink-0 self-stretch bg-slate-100 sm:w-[108px]">
+                            {thumb ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={thumb}
+                                alt=""
+                                className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                              />
+                            ) : (
+                              <div className="flex size-full min-h-[88px] items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
+                                <Store className="size-6 text-slate-300" />
+                              </div>
+                            )}
+                            {o.category?.name ? (
+                              <span className="absolute left-1.5 top-1.5 max-w-[76px] truncate rounded-md bg-white/95 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--redeem-red)] shadow-sm">
+                                {o.category.name}
+                              </span>
+                            ) : null}
                           </div>
-                          {o.category?.name ? (
-                            <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)] shadow-sm">
-                              {o.category.name}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="flex flex-1 flex-col p-3.5 sm:p-4">
-                          <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                            <MapPin className="size-3.5 shrink-0 text-[var(--redeem-red)]" />
-                            <span className="truncate">
-                              {location || o.address || 'Location TBA'}
-                            </span>
-                          </p>
-                          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
-                            <Ticket className="size-3.5 shrink-0 text-[var(--redeem-red)]" />
-                            {offerCount > 0
-                              ? `${offerCount} offer${offerCount === 1 ? '' : 's'}`
-                              : 'No offers yet'}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDetailOffer(null)
-                              setDetailOutlet(o)
-                            }}
-                            className="mt-3 inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white transition hover:bg-[#e3212a]"
-                          >
-                            {hasMembership ? 'Claim offers' : 'View details'}
-                            <ChevronRight className="size-4" />
-                          </button>
-                        </div>
-                      </article>
-                    )
-                  })}
-                </div>
+                          <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 p-3">
+                            <div className="min-w-0">
+                              <p className="truncate font-display text-[15px] font-extrabold leading-tight text-slate-950">
+                                {o.businessName}
+                              </p>
+                              <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
+                                <MapPin className="size-3 shrink-0 text-[var(--redeem-red)]" />
+                                <span className="truncate">
+                                  {location || o.address || 'Location TBA'}
+                                </span>
+                              </p>
+                              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                                <Ticket className="size-3 shrink-0 text-[var(--redeem-red)]" />
+                                {offerCount > 0
+                                  ? `${offerCount} offer${offerCount === 1 ? '' : 's'}`
+                                  : 'No offers yet'}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailOffer(null)
+                                setDetailOutlet(o)
+                              }}
+                              className="inline-flex h-9 w-full items-center justify-center gap-1 rounded-xl bg-[var(--redeem-red)] text-xs font-bold text-white transition hover:bg-[#e3212a]"
+                            >
+                              {hasMembership ? 'Claim offers' : 'View details'}
+                              <ChevronRight className="size-3.5" />
+                            </button>
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+
+                  {outletPageCount > 1 ? (
+                    <div className="mt-4 flex items-center justify-between gap-3">
+                      <p className="text-[11px] font-semibold text-slate-500">
+                        {(safeOutletPage - 1) * OUTLETS_PAGE_SIZE + 1}–
+                        {Math.min(
+                          safeOutletPage * OUTLETS_PAGE_SIZE,
+                          filteredOutlets.length,
+                        )}{' '}
+                        of {filteredOutlets.length}
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={safeOutletPage <= 1}
+                          onClick={() => {
+                            setOutletPage((p) => Math.max(1, p - 1))
+                            document
+                              .getElementById('member-outlets')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                          }}
+                          className="grid size-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 disabled:cursor-not-allowed disabled:opacity-40"
+                          aria-label="Previous outlets"
+                        >
+                          <ChevronLeft className="size-4" />
+                        </button>
+                        {Array.from({ length: outletPageCount }, (_, i) => i + 1)
+                          .filter((page) => {
+                            if (outletPageCount <= 5) return true
+                            return (
+                              page === 1 ||
+                              page === outletPageCount ||
+                              Math.abs(page - safeOutletPage) <= 1
+                            )
+                          })
+                          .map((page, idx, arr) => {
+                            const prev = arr[idx - 1]
+                            const showGap = prev != null && page - prev > 1
+                            return (
+                              <span key={page} className="contents">
+                                {showGap ? (
+                                  <span className="px-0.5 text-xs text-slate-400">
+                                    …
+                                  </span>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOutletPage(page)
+                                    document
+                                      .getElementById('member-outlets')
+                                      ?.scrollIntoView({
+                                        behavior: 'smooth',
+                                        block: 'start',
+                                      })
+                                  }}
+                                  className={`grid size-9 place-items-center rounded-xl text-xs font-bold transition ${
+                                    page === safeOutletPage
+                                      ? 'bg-[var(--redeem-red)] text-white'
+                                      : 'border border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                                  }`}
+                                  aria-label={`Page ${page}`}
+                                  aria-current={
+                                    page === safeOutletPage ? 'page' : undefined
+                                  }
+                                >
+                                  {page}
+                                </button>
+                              </span>
+                            )
+                          })}
+                        <button
+                          type="button"
+                          disabled={safeOutletPage >= outletPageCount}
+                          onClick={() => {
+                            setOutletPage((p) =>
+                              Math.min(outletPageCount, p + 1),
+                            )
+                            document
+                              .getElementById('member-outlets')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                          }}
+                          className="grid size-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 disabled:cursor-not-allowed disabled:opacity-40"
+                          aria-label="Next outlets"
+                        >
+                          <ChevronRight className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </>
               )}
             </section>
 

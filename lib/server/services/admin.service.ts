@@ -384,7 +384,7 @@ export async function resetOutletPassword(adminId: string, outletId: string) {
     note: mail.emailed
       ? `New password emailed to ${loginEmail}.`
       : loginEmail
-        ? `Password reset but email not sent. ${mail.error || 'Check GMAIL_APP_PASSWORD.'}`
+        ? `Password reset but email not sent. ${mail.error || 'Check BREVO_API_KEY.'}`
         : 'Password reset. No email on file — copy credentials now.',
   };
 }
@@ -787,7 +787,7 @@ export async function approveOutletApplication(adminId: string, applicationId: s
 
   const loginUrl = `${env.frontendUrl.replace(/\/$/, '')}/outlet/login`
 
-  // Receiver = email from application details; sender = nidhikalpana555@gmail.com (email client From)
+  // Receiver = application email; sender via Brevo (BREVO_SENDER_EMAIL)
   const mail = await sendOutletLoginCredentials({
     to: result.loginEmail,
     businessName: result.businessName,
@@ -807,8 +807,8 @@ export async function approveOutletApplication(adminId: string, applicationId: s
       email: result.loginEmail,
       temporaryPassword: plainPassword,
       note: mail.emailed
-        ? `Outlet ID & password emailed to ${result.loginEmail} (from nidhikalpana555@gmail.com).`
-        : `Credentials generated but email NOT sent to ${result.loginEmail}. ${mail.error || 'Set GMAIL_APP_PASSWORD in .env (Google App Password), then restart the server.'}`,
+        ? `Outlet ID & password emailed to ${result.loginEmail} via Brevo.`
+        : `Credentials generated but email NOT sent to ${result.loginEmail}. ${mail.error || 'Set BREVO_API_KEY in .env, then restart the server.'}`,
       emailed: mail.emailed,
       emailProvider: mail.provider,
       emailError: mail.error,

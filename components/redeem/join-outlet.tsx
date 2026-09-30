@@ -431,7 +431,7 @@ export function JoinOutletFormPage() {
     <>
       <CustomerNav />
       <main className="min-h-screen bg-[#0c0e12] pt-14 text-[#f4f0e8]">
-        <div className="mx-auto w-full max-w-md px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] pt-5 sm:max-w-lg sm:px-5 sm:pb-28">
+        <div className="mx-auto w-full max-w-md px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-5 sm:max-w-lg sm:px-5 sm:pb-28">
           {submitted ? (
             <div className="rounded-2xl border border-white/10 bg-[#151820] px-5 py-10 text-center shadow-[0_20px_50px_rgba(0,0,0,.35)]">
               <div className="mx-auto grid size-14 place-items-center rounded-full bg-[var(--redeem-red)]/20 text-[var(--redeem-red)]">
@@ -974,7 +974,7 @@ export function JoinOutletFormPage() {
                 </p>
               ) : null}
 
-              <div className="fixed inset-x-0 bottom-0 z-[60] border-t border-white/10 bg-[#0c0e12]/95 px-4 pt-3 backdrop-blur-md pb-[max(1.25rem,calc(env(safe-area-inset-bottom,0px)+1rem))] sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none sm:pb-0">
+              <div className="mt-6 border-t border-white/10 pt-4">
                 <div className="mx-auto w-full max-w-md sm:max-w-none">
                   {step < 4 ? (
                     <button
@@ -997,7 +997,7 @@ export function JoinOutletFormPage() {
                       Submit Request
                     </button>
                   )}
-                  <p className="mt-2 mb-1 text-center text-[11px] text-white/40">
+                  <p className="mt-2.5 mb-1 text-center text-[11px] text-white/40">
                     Already approved?{' '}
                     <a
                       href="/outlet/login"

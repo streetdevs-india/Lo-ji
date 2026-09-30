@@ -36,11 +36,15 @@ export async function customerRequestOtp(input: {
   mobile: string;
   purpose?: OtpPurpose;
   ipAddress?: string;
+  email?: string | null;
+  fullName?: string | null;
 }) {
   return requestOtp({
     mobile: input.mobile,
     purpose: input.purpose ?? 'LOGIN',
     ipAddress: input.ipAddress,
+    email: input.email,
+    fullName: input.fullName,
   });
 }
 
@@ -49,6 +53,7 @@ export async function customerVerifyOtp(input: {
   otp: string;
   purpose?: OtpPurpose;
   fullName?: string;
+  email?: string | null;
 }) {
   const purpose = input.purpose ?? 'LOGIN';
   const { mobile } = await verifyOtp({
@@ -56,6 +61,21 @@ export async function customerVerifyOtp(input: {
     otp: input.otp,
     purpose,
   });
+
+  const email = input.email?.trim().toLowerCase() || null;
+  if (email) {
+    const taken = await prisma.user.findFirst({
+      where: { email, NOT: { mobile } },
+      select: { id: true },
+    });
+    if (taken) {
+      throw new AppError(
+        'This email is already linked to another account',
+        409,
+        ErrorCodes.CONFLICT,
+      );
+    }
+  }
 
   let user = await prisma.user.findUnique({ where: { mobile } });
   let isNewUser = false;
@@ -66,6 +86,8 @@ export async function customerVerifyOtp(input: {
       data: {
         mobile,
         fullName: input.fullName ?? null,
+        email,
+        isEmailVerified: Boolean(email),
         role: UserRole.CUSTOMER,
         status: 'ACTIVE',
         isMobileVerified: true,
@@ -82,6 +104,9 @@ export async function customerVerifyOtp(input: {
         isMobileVerified: true,
         lastLoginAt: new Date(),
         ...(input.fullName && !user.fullName ? { fullName: input.fullName } : {}),
+        ...(email && !user.email
+          ? { email, isEmailVerified: true }
+          : {}),
       },
     });
   }
@@ -142,16 +167,46 @@ export async function customerVerifyOtp(input: {
   };
 }
 
-export async function customerRegisterWithEmail(input: {
+export async function customerRequestEmailSignupOtp(input: {
   fullName: string;
   email: string;
-  password: string;
+  ipAddress?: string;
 }) {
   const email = input.email.trim().toLowerCase();
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     throw new AppError('Email already registered', 409, ErrorCodes.CONFLICT);
   }
+
+  // Stable OTP key for email channel (before account exists)
+  const mobile = syntheticMobileFromEmail(email, 0);
+  return requestOtp({
+    mobile,
+    purpose: 'SIGNUP',
+    email,
+    fullName: input.fullName,
+    ipAddress: input.ipAddress,
+    emailOnly: true,
+  });
+}
+
+export async function customerRegisterWithEmail(input: {
+  fullName: string;
+  email: string;
+  password: string;
+  otp: string;
+}) {
+  const email = input.email.trim().toLowerCase();
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    throw new AppError('Email already registered', 409, ErrorCodes.CONFLICT);
+  }
+
+  await verifyOtp({
+    mobile: syntheticMobileFromEmail(email, 0),
+    otp: input.otp,
+    purpose: 'SIGNUP',
+  });
 
   const mobile = await allocateEmailMobile(email);
   const passwordHash = await hashSecret(input.password);

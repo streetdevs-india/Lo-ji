@@ -2,6 +2,7 @@ import { OtpPurpose } from '@prisma/client';
 import { env } from '../config/env';
 import { prisma } from '../models/prisma';
 import { sendOtpSms } from '../integrations/msg91/client';
+import { sendOtpEmail } from '../integrations/email/client';
 import {
   generateOtp,
   hashSecret,
@@ -14,8 +15,13 @@ export async function requestOtp(input: {
   mobile: string;
   purpose: OtpPurpose;
   ipAddress?: string;
+  email?: string | null;
+  fullName?: string | null;
+  /** Skip SMS — email channel signup */
+  emailOnly?: boolean;
 }) {
   const mobile = normalizeMobile(input.mobile);
+  const email = input.email?.trim().toLowerCase() || null;
   const windowStart = new Date(Date.now() - env.otp.requestWindowSeconds * 1000);
 
   const recentCount = await prisma.otpVerification.count({
@@ -50,6 +56,24 @@ export async function requestOtp(input: {
     }
   }
 
+  // Resolve email: explicit on signup, or saved profile on login
+  let deliveryEmail = email;
+  if (!deliveryEmail) {
+    const existing = await prisma.user.findUnique({
+      where: { mobile },
+      select: { email: true, fullName: true },
+    });
+    deliveryEmail = existing?.email?.trim().toLowerCase() || null;
+  }
+
+  if ((input.purpose === 'SIGNUP' || input.emailOnly) && !deliveryEmail) {
+    throw new AppError(
+      'Email is required to send signup OTP',
+      400,
+      ErrorCodes.INVALID_REQUEST,
+    );
+  }
+
   const otp = generateOtp(6);
   const otpHash = await hashSecret(otp);
   const expiresAt = new Date(Date.now() + env.otp.expirySeconds * 1000);
@@ -64,14 +88,68 @@ export async function requestOtp(input: {
     },
   });
 
-  const sendResult = await sendOtpSms(mobile, otp);
+  const channels: string[] = [];
+  let debugOtp: string | undefined;
+  let emailError: string | undefined;
+
+  if (deliveryEmail) {
+    const mail = await sendOtpEmail({
+      to: deliveryEmail,
+      otp,
+      purpose: input.purpose,
+      fullName: input.fullName,
+    });
+    if (mail.emailed) {
+      channels.push(mail.provider || 'email');
+    } else {
+      emailError = mail.error;
+      if (input.purpose === 'SIGNUP' || input.emailOnly) {
+        throw new AppError(
+          `Could not send OTP email: ${mail.error || 'email provider failed'}`,
+          502,
+          ErrorCodes.INTERNAL_SERVER_ERROR,
+        );
+      }
+    }
+  }
+
+  if (!input.emailOnly) {
+    const sendResult = await sendOtpSms(mobile, otp);
+    channels.push(sendResult.provider);
+    const emailDelivered = channels.some(
+      (c) =>
+        c === 'brevo' ||
+        c.includes('gmail') ||
+        c.includes('resend') ||
+        c === 'email',
+    );
+    if (sendResult.debugOtp && !emailDelivered) debugOtp = sendResult.debugOtp;
+  }
+
+  const emailDelivered = channels.some(
+    (c) =>
+      c === 'brevo' ||
+      c.includes('gmail') ||
+      c.includes('resend') ||
+      c === 'email',
+  );
+
+  if (!channels.length && !debugOtp && emailError) {
+    throw new AppError(
+      `Could not send OTP: ${emailError}`,
+      502,
+      ErrorCodes.INTERNAL_SERVER_ERROR,
+    );
+  }
 
   return {
     mobile,
+    email: deliveryEmail || undefined,
     expiresIn: env.otp.expirySeconds,
     resendCooldown: env.otp.resendCooldownSeconds,
-    provider: sendResult.provider,
-    ...(sendResult.debugOtp ? { debugOtp: sendResult.debugOtp } : {}),
+    provider: channels.join('+') || (emailDelivered ? 'email' : 'none'),
+    emailed: emailDelivered,
+    ...(debugOtp ? { debugOtp } : {}),
   };
 }
 

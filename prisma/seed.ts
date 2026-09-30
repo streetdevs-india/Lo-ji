@@ -11,8 +11,11 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('Seeding REDEEM database...');
 
-  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@redeem.app').toLowerCase()
-  const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@12345'
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim()
+  if (!adminEmail || !adminPassword) {
+    throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD in .env before seeding')
+  }
   const outletEmail = (process.env.OUTLET_EMAIL || 'outlet@redeem.app').toLowerCase()
   const outletPass = process.env.OUTLET_PASSWORD || 'Outlet@12345'
 
@@ -861,12 +864,12 @@ async function main() {
     await prisma.user.delete({ where: { id: sample.id } });
   }
 
-  console.log('Seed complete.');
+  console.log('Seed complete.')
   console.log({
-    superAdmin: { email: 'admin@redeem.app', password: 'Admin@12345' },
-    outletAdmin: { email: 'outlet@redeem.app', password: 'Outlet@12345' },
+    superAdmin: { email: adminEmail, password: '(from ADMIN_PASSWORD env)' },
+    outletAdmin: { email: outletEmail, password: '(from OUTLET_PASSWORD env)' },
     welcomeCoupon: welcome.couponCode,
-  });
+  })
 }
 
 main()

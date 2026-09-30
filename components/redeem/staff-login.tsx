@@ -1,7 +1,7 @@
 'use client'
 
 import { FormEvent, useEffect, useState } from 'react'
-import { ArrowRight, Loader2, Lock, Mail } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react'
 import { Logo } from '@/components/redeem/chrome'
 import { api } from '@/lib/redeem'
 import { FieldHint, firstError } from '@/lib/form-validation'
@@ -19,10 +19,9 @@ export function StaffLogin({
   kind: 'admin' | 'outlet'
   onSuccess: () => void
 }) {
-  const [email, setEmail] = useState(
-    kind === 'admin' ? 'admin@redeem.app' : '',
-  )
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [pendingNote, setPendingNote] = useState(false)
@@ -151,7 +150,7 @@ export function StaffLogin({
                   }}
                   className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600"
                   placeholder={
-                    kind === 'outlet' ? 'LJ-PDD001 or you@store.com' : 'admin@…'
+                    kind === 'outlet' ? 'LJ-PDD001 or you@store.com' : 'Email address'
                   }
                   autoComplete="username"
                 />
@@ -167,18 +166,30 @@ export function StaffLogin({
                   fieldErrors.password ? 'border-red-400/60' : 'border-white/10'
                 }`}
               >
-                <Lock className="size-4 text-slate-500" />
+                <Lock className="size-4 shrink-0 text-slate-500" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value)
                     setFieldErrors((f) => ({ ...f, password: undefined }))
                   }}
-                  className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600"
+                  className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600"
                   placeholder="••••••••"
                   autoComplete="current-password"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="grid size-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" />
+                  ) : (
+                    <Eye className="size-4" />
+                  )}
+                </button>
               </div>
               <FieldHint message={fieldErrors.password} />
             </label>

@@ -60,13 +60,13 @@ export const env = {
   },
 
   admin: {
-    email: optional('ADMIN_EMAIL', 'admin@redeem.app'),
-    password: optional('ADMIN_PASSWORD', 'Admin@12345'),
+    email: optional('ADMIN_EMAIL'),
+    password: optional('ADMIN_PASSWORD'),
   },
 
   outletDemo: {
-    email: optional('OUTLET_EMAIL', 'outlet@redeem.app'),
-    password: optional('OUTLET_PASSWORD', 'Outlet@12345'),
+    email: optional('OUTLET_EMAIL'),
+    password: optional('OUTLET_PASSWORD'),
   },
 
   otp: {

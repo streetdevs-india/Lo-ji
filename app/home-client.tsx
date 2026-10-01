@@ -11,7 +11,6 @@ import { AdminWorkspace } from '@/components/redeem/admin-workspace'
 import { OutletWorkspace } from '@/components/redeem/outlet-workspace'
 import { OutletRequestsPanel } from '@/components/redeem/outlet-requests-panel'
 import { AuthModal } from '@/components/redeem/auth-modal'
-import { AlreadyClaimedModal } from '@/components/redeem/already-claimed-modal'
 import { ClaimCouponPage } from '@/components/redeem/claim-page'
 import { CustomerNav, Logo, SiteFooter } from '@/components/redeem/chrome'
 import { HeroClassic } from '@/components/redeem/hero'
@@ -40,8 +39,6 @@ function CustomerHome() {
   const router = useRouter()
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'signup' | 'login'>('signup')
-  const [alreadyOpen, setAlreadyOpen] = useState(false)
-  const [claimBusy, setClaimBusy] = useState(false)
   const [outletGate, setOutletGate] = useState<'checking' | 'ok'>('checking')
 
   // Outlet partners: session → /outlet dashboard; marked partner → /outlet login
@@ -76,39 +73,9 @@ function CustomerHome() {
     setAuthOpen(true)
   }
 
-  /** Free claim once — if already used, popup; else /claim or signup */
-  const goClaim = async () => {
-    if (claimBusy) return
-    setClaimBusy(true)
-    try {
-      const me = await api('/auth/me')
-      if (!me.data) {
-        openAuth('signup')
-        return
-      }
-      const history = await api<{
-        items: Array<{
-          status?: string
-          coupon?: { isWelcomeCoupon?: boolean }
-        }>
-      }>('/users/me/coupons?limit=50')
-      const welcome =
-        history.data?.items?.find((c) => c.coupon?.isWelcomeCoupon) ?? null
-
-      if (welcome) {
-        if (welcome.status === 'ACTIVE') {
-          router.push('/claim')
-        } else {
-          setAlreadyOpen(true)
-        }
-        return
-      }
-      router.push('/claim')
-    } catch {
-      openAuth('signup')
-    } finally {
-      setClaimBusy(false)
-    }
+  /** Get Free Offer → always open welcome list page */
+  const goClaim = () => {
+    router.push('/claim')
   }
 
   if (outletGate === 'checking') {
@@ -127,9 +94,7 @@ function CustomerHome() {
       />
       <main className="pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
         <HeroClassic
-          onClaim={() => {
-            void goClaim()
-          }}
+          onClaim={goClaim}
           onSignup={() => openAuth('signup')}
         />
 
@@ -151,10 +116,6 @@ function CustomerHome() {
         mode={authMode}
         onClose={() => setAuthOpen(false)}
         onContinue={() => router.push('/claim')}
-      />
-      <AlreadyClaimedModal
-        open={alreadyOpen}
-        onClose={() => setAlreadyOpen(false)}
       />
     </>
   )

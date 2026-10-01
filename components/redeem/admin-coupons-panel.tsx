@@ -71,6 +71,9 @@ export function CouponsPanel() {
   const [formError, setFormError] = useState('')
   const [flash, setFlash] = useState('')
   const [linkWelcomeOnCreate, setLinkWelcomeOnCreate] = useState(false)
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'welcome' | 'member'>(
+    'all',
+  )
   const [createdPreview, setCreatedPreview] = useState<{
     code: string
     title: string
@@ -78,6 +81,29 @@ export function CouponsPanel() {
     qty: number
   } | null>(null)
   const [formKey, setFormKey] = useState(0)
+
+  const welcomeCount = items.filter((c) => c.isWelcomeCoupon).length
+  const memberCount = items.filter((c) => !c.isWelcomeCoupon).length
+  const visibleItems = items.filter((c) => {
+    if (categoryFilter === 'welcome') return Boolean(c.isWelcomeCoupon)
+    if (categoryFilter === 'member') return !c.isWelcomeCoupon
+    return true
+  })
+
+  function CategoryBadge({ c }: { c: CouponRow }) {
+    if (c.isWelcomeCoupon) {
+      return (
+        <span className="inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200/80">
+          Free welcome
+        </span>
+      )
+    }
+    return (
+      <span className="inline-block rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-[var(--redeem-red)] ring-1 ring-red-200/70">
+        Membership
+      </span>
+    )
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -287,9 +313,38 @@ export function CouponsPanel() {
         </div>
       ) : (
         <>
+          <div className="mb-3 flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'all' as const, label: `All (${items.length})` },
+                {
+                  id: 'welcome' as const,
+                  label: `Free welcome (${welcomeCount})`,
+                },
+                {
+                  id: 'member' as const,
+                  label: `Membership (${memberCount})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setCategoryFilter(tab.id)}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  categoryFilter === tab.id
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           {/* Mobile / narrow: full-info cards */}
           <ul className="space-y-3 lg:hidden">
-            {items.map((c) => {
+            {visibleItems.map((c) => {
               const rules = (c.offerRules ?? {}) as OfferRules
               const inv =
                 c.usageLimit ??
@@ -319,16 +374,7 @@ export function CouponsPanel() {
                         {c.title}
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {c.isWelcomeCoupon ? (
-                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                            Free welcome
-                          </span>
-                        ) : null}
-                        {c.membershipRequired ? (
-                          <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-[var(--redeem-red)]">
-                            Member
-                          </span>
-                        ) : null}
+                        <CategoryBadge c={c} />
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                             c.status === 'ACTIVE'
@@ -460,7 +506,7 @@ export function CouponsPanel() {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((c) => {
+                  {visibleItems.map((c) => {
                     const rules = (c.offerRules ?? {}) as OfferRules
                     const inv =
                       c.usageLimit ??
@@ -484,16 +530,9 @@ export function CouponsPanel() {
                       <tr key={c.id} className="border-t border-slate-100">
                         <td className="max-w-[220px] px-4 py-3 font-semibold text-slate-900">
                           <span className="line-clamp-2">{c.title}</span>
-                          {c.isWelcomeCoupon ? (
-                            <span className="mt-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                              Free welcome
-                            </span>
-                          ) : null}
-                          {c.membershipRequired ? (
-                            <span className="mt-1 ml-1 inline-block rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-[var(--redeem-red)]">
-                              Member
-                            </span>
-                          ) : null}
+                          <div className="mt-1">
+                            <CategoryBadge c={c} />
+                          </div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
                           <p className="font-medium text-slate-800">

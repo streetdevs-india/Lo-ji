@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Copy,
   Crown,
+  Gift,
   Home,
   Info,
   Loader2,
@@ -38,11 +39,12 @@ type ClaimView = {
   validUntil?: string
 }
 
-type WelcomePreview = {
+type WelcomeOffer = {
   id: string
   title: string
   shortDescription?: string | null
   benefit?: string
+  whatYouGet?: string | null
   discountValue?: number | string
   couponType?: string
   image?: string | null
@@ -94,52 +96,6 @@ function CopyCodeButton({ code }: { code: string }) {
   )
 }
 
-function GiftHeroArt() {
-  return (
-    <div className="relative mx-auto h-36 w-40 sm:h-40 sm:w-44" aria-hidden>
-      <span className="absolute left-2 top-4 size-2.5 rotate-12 rounded-sm bg-[#ff2d6f]" />
-      <span className="absolute right-4 top-8 size-2 rotate-45 rounded-sm bg-[#ffb020]" />
-      <span className="absolute bottom-10 left-0 size-2 rounded-full bg-[#ff5a8a]" />
-      <span className="absolute right-1 top-16 size-3 rotate-12 rounded-sm bg-[#ff6b4a]/90" />
-      <span className="absolute bottom-6 right-2 size-2.5 -rotate-12 rounded-sm bg-[#ff2d6f]/80" />
-      {/* gift box */}
-      <div className="absolute bottom-2 left-1/2 w-28 -translate-x-1/2 sm:w-32">
-        <div className="relative h-16 overflow-hidden rounded-xl bg-gradient-to-br from-[#1a1f28] to-[#0c1016] shadow-[0_16px_32px_rgba(0,0,0,.5)] ring-1 ring-white/10">
-          <div className="absolute inset-y-0 left-1/2 w-4 -translate-x-1/2 bg-[var(--redeem-red)]" />
-          <div className="absolute inset-x-0 top-0 h-3 bg-[var(--redeem-red)]" />
-          <div className="absolute -top-3 left-1/2 size-6 -translate-x-1/2 rounded-full bg-[var(--redeem-red)] shadow-[0_0_16px_rgba(255,48,56,.5)]" />
-          <div className="absolute -top-1 left-[calc(50%-14px)] h-3 w-3 rotate-45 bg-[var(--redeem-red)]" />
-          <div className="absolute -top-1 left-[calc(50%+2px)] h-3 w-3 -rotate-45 bg-[var(--redeem-red)]" />
-        </div>
-      </div>
-      {/* ticket */}
-      <div className="absolute left-1 top-10 -rotate-12 rounded-lg bg-[#ffb020] px-2.5 py-1.5 shadow-lg">
-        <p className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wide text-[#1a1200]">
-          <Crown className="size-2.5" /> Free coupon
-        </p>
-      </div>
-    </div>
-  )
-}
-
-function PhoneQrArt() {
-  return (
-    <div
-      className="relative mx-auto grid h-28 w-16 place-items-center rounded-[1.1rem] border-2 border-white/20 bg-[#12161e] shadow-inner"
-      aria-hidden
-    >
-      <div className="absolute top-1.5 h-1 w-6 rounded-full bg-white/15" />
-      <div className="relative grid size-10 place-items-center rounded-md bg-white">
-        <QrCode className="size-7 text-[#0a0d10]" strokeWidth={1.75} />
-        <span className="absolute -left-1 -top-1 size-2.5 border-l-2 border-t-2 border-[var(--redeem-red)]" />
-        <span className="absolute -right-1 -top-1 size-2.5 border-r-2 border-t-2 border-[var(--redeem-red)]" />
-        <span className="absolute -bottom-1 -left-1 size-2.5 border-b-2 border-l-2 border-[var(--redeem-red)]" />
-        <span className="absolute -bottom-1 -right-1 size-2.5 border-b-2 border-r-2 border-[var(--redeem-red)]" />
-      </div>
-    </div>
-  )
-}
-
 function BenefitHeadline({
   benefit,
   discountValue,
@@ -152,34 +108,14 @@ function BenefitHeadline({
   if (couponType === 'PERCENTAGE' && discountValue != null) {
     return (
       <p className="font-display text-[1.65rem] font-extrabold leading-tight tracking-tight text-white sm:text-3xl">
-        Get{' '}
-        <span className="text-[#ffb020]">
-          {discountValue}% OFF
-        </span>
+        Get <span className="text-[#ffb020]">{discountValue}% OFF</span>
       </p>
     )
   }
   const text = benefit || 'Your free offer'
-  const m = text.match(/^(\d+%?\s*OFF)$/i)
-  if (m) {
-    return (
-      <p className="font-display text-[1.65rem] font-extrabold leading-tight tracking-tight text-white sm:text-3xl">
-        Get <span className="text-[#ffb020]">{m[1]}</span>
-      </p>
-    )
-  }
   return (
     <p className="font-display text-[1.65rem] font-extrabold leading-tight tracking-tight text-white sm:text-3xl">
-      {text.includes('%') ? (
-        <>
-          Get{' '}
-          <span className="text-[#ffb020]">
-            {text.replace(/^get\s+/i, '')}
-          </span>
-        </>
-      ) : (
-        text
-      )}
+      {text}
     </p>
   )
 }
@@ -190,9 +126,11 @@ export function ClaimCouponPage() {
   const [authMode, setAuthMode] = useState<'signup' | 'login'>('signup')
   const [authed, setAuthed] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [claiming, setClaiming] = useState(false)
+  const [claimingId, setClaimingId] = useState<string | null>(null)
+  const [pendingClaimId, setPendingClaimId] = useState<string | null>(null)
+  const [pendingOffer, setPendingOffer] = useState<WelcomeOffer | null>(null)
   const [apiClaim, setApiClaim] = useState<ClaimView | null>(null)
-  const [preview, setPreview] = useState<WelcomePreview | null>(null)
+  const [offers, setOffers] = useState<WelcomeOffer[]>([])
   const [passOpen, setPassOpen] = useState(false)
   const [alreadyOpen, setAlreadyOpen] = useState(false)
   const [error, setError] = useState('')
@@ -231,12 +169,12 @@ export function ClaimCouponPage() {
     }
   }
 
-  async function loadPreview() {
+  async function loadOffers() {
     try {
-      const res = await api<WelcomePreview | null>('/coupons/welcome')
-      setPreview(res.data ?? null)
+      const res = await api<{ items: WelcomeOffer[] }>('/coupons/welcome')
+      setOffers(res.data?.items ?? [])
     } catch {
-      setPreview(null)
+      setOffers([])
     }
   }
 
@@ -279,12 +217,7 @@ export function ClaimCouponPage() {
             status: welcome.status || 'ACTIVE',
             outletName: welcome.coupon?.outlet?.businessName,
             outletCity: welcome.coupon?.outlet?.city ?? undefined,
-            benefit:
-              welcome.coupon?.shortDescription ||
-              (welcome.coupon?.couponType === 'PERCENTAGE' &&
-              welcome.coupon.discountValue != null
-                ? `${welcome.coupon.discountValue}% OFF`
-                : undefined),
+            benefit: welcome.coupon?.shortDescription || undefined,
             discountValue: welcome.coupon?.discountValue,
             couponType: welcome.coupon?.couponType,
             image:
@@ -292,7 +225,6 @@ export function ClaimCouponPage() {
               welcome.coupon?.bannerImage ||
               welcome.coupon?.outlet?.coverImage ||
               welcome.coupon?.outlet?.logo ||
-              preview?.image ||
               null,
             validUntil: welcome.expiresAt,
           }),
@@ -313,7 +245,7 @@ export function ClaimCouponPage() {
     setLoading(true)
     setError('')
     try {
-      await loadPreview()
+      await loadOffers()
       const me = await api('/auth/me')
       if (!me.data) {
         setAuthed(false)
@@ -334,9 +266,20 @@ export function ClaimCouponPage() {
     }
   }
 
-  async function claimWelcome() {
-    if (claiming) return
-    setClaiming(true)
+  async function claimWelcome(
+    couponId: string,
+    offer?: WelcomeOffer,
+    opts?: { skipAuthCheck?: boolean },
+  ) {
+    if (claimingId) return
+    if (!authed && !opts?.skipAuthCheck) {
+      setPendingClaimId(couponId)
+      setPendingOffer(offer ?? null)
+      setAuthMode('signup')
+      setAuthOpen(true)
+      return
+    }
+    setClaimingId(couponId)
     setError('')
     try {
       const res = await api<{
@@ -358,12 +301,15 @@ export function ClaimCouponPage() {
             coverImage?: string | null
           } | null
         }
-      }>('/coupons/welcome/claim', { method: 'POST' })
+      }>('/coupons/welcome/claim', {
+        method: 'POST',
+        body: JSON.stringify({ couponId }),
+      })
       const code = res.data?.uniqueCustomerCouponCode
       const qr = res.data?.qrToken
       if (!code || !qr) throw new Error('Claim failed — try again')
       const title =
-        res.data?.coupon?.title || preview?.title || 'Free welcome offer'
+        res.data?.coupon?.title || offer?.title || 'Free welcome offer'
       setApiClaim(
         buildClaimView({
           code,
@@ -372,33 +318,38 @@ export function ClaimCouponPage() {
           status: res.data?.status || 'ACTIVE',
           outletName:
             res.data?.coupon?.outlet?.businessName ||
-            preview?.outlet?.businessName,
+            offer?.outlet?.businessName,
           outletCity:
             res.data?.coupon?.outlet?.city ||
-            preview?.outlet?.city ||
+            offer?.outlet?.city ||
             undefined,
           benefit:
             res.data?.coupon?.shortDescription ||
-            preview?.benefit ||
-            preview?.shortDescription ||
+            offer?.whatYouGet ||
+            offer?.benefit ||
+            offer?.shortDescription ||
             undefined,
           discountValue:
-            res.data?.coupon?.discountValue ?? preview?.discountValue,
-          couponType: res.data?.coupon?.couponType || preview?.couponType,
+            res.data?.coupon?.discountValue ?? offer?.discountValue,
+          couponType: res.data?.coupon?.couponType || offer?.couponType,
           image:
             res.data?.coupon?.image ||
             res.data?.coupon?.bannerImage ||
             res.data?.coupon?.outlet?.coverImage ||
-            preview?.image ||
+            offer?.image ||
             null,
           validUntil: res.data?.expiresAt,
         }),
       )
-      setPassOpen(false)
+      setPassOpen(true)
+      setPendingClaimId(null)
+      setPendingOffer(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not claim offer')
+      const msg = err instanceof Error ? err.message : 'Could not claim offer'
+      if (/already used/i.test(msg)) setAlreadyOpen(true)
+      setError(msg)
     } finally {
-      setClaiming(false)
+      setClaimingId(null)
     }
   }
 
@@ -409,12 +360,7 @@ export function ClaimCouponPage() {
   const placeLabel = [apiClaim?.outletName, apiClaim?.outletCity]
     .filter(Boolean)
     .join(' · ')
-  const cardImage = apiClaim?.image || preview?.image || FALLBACK_FOOD
-  const benefitLabel =
-    preview?.benefit ||
-    preview?.shortDescription ||
-    preview?.title ||
-    'Free welcome offer'
+  const cardImage = apiClaim?.image || FALLBACK_FOOD
 
   return (
     <>
@@ -438,11 +384,10 @@ export function ClaimCouponPage() {
         <div className="relative mx-auto w-full max-w-lg px-4 pt-20 sm:px-5">
           {loading ? (
             <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-16 text-center text-sm text-white/50">
-              Loading your offer…
+              Loading free offers…
             </div>
           ) : apiClaim ? (
             <>
-              {/* Hero — matches mock */}
               <div className="grid grid-cols-[1.15fr_0.85fr] items-end gap-2">
                 <div>
                   <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--redeem-red)]">
@@ -450,35 +395,38 @@ export function ClaimCouponPage() {
                     Free welcome coupon
                   </p>
                   <h1 className="mt-2 font-display text-[1.85rem] font-extrabold leading-[1.1] tracking-tight sm:text-[2.15rem]">
-                    Your{' '}
-                    <span className="text-[#ffb020]">Coupon</span> is Ready!
+                    Your <span className="text-[#ffb020]">Coupon</span> is
+                    Ready!
                   </h1>
                   <p className="mt-2.5 text-[13px] leading-5 text-white/55">
-                    Show QR or code at a partner outlet. This free offer is
-                    one-time only.
+                    Show QR or code at{' '}
+                    {apiClaim.outletName || 'the partner outlet'}. One free
+                    claim per account.
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <a
-                      href="/#outlets"
-                      className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--redeem-red)] px-3.5 text-xs font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.35)]"
+                    <button
+                      type="button"
+                      onClick={() => setPassOpen(true)}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--redeem-red)] px-3.5 text-xs font-bold text-white"
                     >
-                      <MapPin className="size-3.5" />
-                      Find outlets
-                    </a>
+                      <QrCode className="size-3.5" />
+                      Show QR
+                    </button>
                     <button
                       type="button"
                       onClick={() => router.push('/')}
                       className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/25 px-3.5 text-xs font-bold text-white/90"
                     >
                       <Home className="size-3.5" />
-                      Back to home
+                      Home
                     </button>
                   </div>
                 </div>
-                <GiftHeroArt />
+                <div className="grid place-items-center opacity-90" aria-hidden>
+                  <Gift className="size-16 text-[#ffb020]" />
+                </div>
               </div>
 
-              {/* Coupon card */}
               <div className="mt-6 overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#0d1118] shadow-[0_24px_60px_rgba(0,0,0,.45)]">
                 <div className="flex items-center justify-between gap-2 border-b border-white/8 px-4 py-3">
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -490,7 +438,7 @@ export function ClaimCouponPage() {
                         Free welcome offer
                       </p>
                       <p className="truncate text-xs text-white/45">
-                        Special for new users
+                        {apiClaim.outletName || 'Partner outlet'}
                       </p>
                     </div>
                   </div>
@@ -503,19 +451,12 @@ export function ClaimCouponPage() {
                 <div className="grid grid-cols-[1fr_auto] items-start gap-3 px-4 pt-4">
                   <div className="min-w-0">
                     <BenefitHeadline
-                      benefit={
-                        apiClaim.benefit || preview?.benefit || apiClaim.title
-                      }
-                      discountValue={
-                        apiClaim.discountValue ?? preview?.discountValue
-                      }
-                      couponType={apiClaim.couponType || preview?.couponType}
+                      benefit={apiClaim.benefit || apiClaim.title}
+                      discountValue={apiClaim.discountValue}
+                      couponType={apiClaim.couponType}
                     />
                     <p className="mt-1.5 text-sm text-white/50">
-                      {apiClaim.outletName || 'Partner outlet'}
-                      {apiClaim.outletCity
-                        ? ` · ${apiClaim.outletCity}`
-                        : ''}
+                      {placeLabel || 'Partner outlet'}
                     </p>
                   </div>
                   <div className="relative h-20 w-24 overflow-hidden rounded-2xl ring-1 ring-white/10 sm:h-24 sm:w-28">
@@ -525,7 +466,6 @@ export function ClaimCouponPage() {
                       alt=""
                       className="size-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
                   </div>
                 </div>
 
@@ -556,9 +496,9 @@ export function ClaimCouponPage() {
                   <div className="flex items-start gap-2">
                     <Users className="mt-0.5 size-3.5 shrink-0 text-[var(--redeem-red)]" />
                     <span>
-                      Applicable at{' '}
+                      Only at{' '}
                       <span className="font-semibold text-white/85">
-                        {placeLabel || 'partner outlets'}
+                        {apiClaim.outletName || 'this outlet'}
                       </span>
                     </span>
                   </div>
@@ -575,132 +515,166 @@ export function ClaimCouponPage() {
                 <ChevronRight className="size-4" />
               </button>
 
-              {/* How to use */}
               <div className="mt-4 overflow-hidden rounded-[1.35rem] border border-white/10 bg-[#0d1118] p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="grid size-8 place-items-center rounded-lg bg-[var(--redeem-red)]/15 text-[var(--redeem-red)]">
-                        <Info className="size-4" />
-                      </span>
-                      <p className="font-display text-base font-extrabold text-white">
-                        How to use?
-                      </p>
-                    </div>
-                    <ol className="relative mt-4 space-y-3.5 border-l border-dashed border-white/15 pl-4">
-                      {[
-                        'Find a nearby outlet',
-                        'Show this code or QR at billing counter',
-                        'Enjoy your free offer!',
-                      ].map((step, i) => (
-                        <li key={step} className="relative text-sm text-white/65">
-                          <span className="absolute -left-[1.4rem] top-0.5 grid size-5 place-items-center rounded-full bg-[var(--redeem-red)] text-[10px] font-bold text-white">
-                            {i + 1}
-                          </span>
-                          {step}
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                  <PhoneQrArt />
+                <div className="flex items-center gap-2">
+                  <span className="grid size-8 place-items-center rounded-lg bg-[var(--redeem-red)]/15 text-[var(--redeem-red)]">
+                    <Info className="size-4" />
+                  </span>
+                  <p className="font-display text-base font-extrabold text-white">
+                    How to use?
+                  </p>
                 </div>
+                <ol className="relative mt-4 space-y-3.5 border-l border-dashed border-white/15 pl-4">
+                  {[
+                    `Visit ${apiClaim.outletName || 'the outlet'}`,
+                    'Show this code or QR at billing counter',
+                    'Enjoy your free welcome offer!',
+                  ].map((step, i) => (
+                    <li key={step} className="relative text-sm text-white/65">
+                      <span className="absolute -left-[1.4rem] top-0.5 grid size-5 place-items-center rounded-full bg-[var(--redeem-red)] text-[10px] font-bold text-white">
+                        {i + 1}
+                      </span>
+                      {step}
+                    </li>
+                  ))}
+                </ol>
               </div>
             </>
-          ) : !authed ? (
-            <div className="rounded-[1.35rem] border border-white/10 bg-[#0d1118] p-5">
-              <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)]">
-                <span className="h-px w-5 bg-[var(--redeem-red)]" />
-                Free welcome coupon
-              </p>
-              <h1 className="mt-2 font-display text-2xl font-extrabold text-white">
-                Claim your free offer
-              </h1>
-              <p className="mt-2 text-sm text-[var(--redeem-red)]">
-                {benefitLabel}
-              </p>
-              <p className="mt-2 text-sm text-white/50">
-                {[
-                  preview?.outlet?.businessName,
-                  preview?.outlet?.city,
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || 'At participating Lo-ji outlets'}
-              </p>
-              <p className="mt-3 text-sm text-white/45">
-                Sign up once — after OTP you can claim this free offer (one per
-                account).
-              </p>
-              <div className="mt-5 flex flex-col gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('signup')
-                    setAuthOpen(true)
-                  }}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[var(--redeem-red)] text-sm font-bold text-white"
-                >
-                  Sign up &amp; claim <ArrowRight className="size-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('login')
-                    setAuthOpen(true)
-                  }}
-                  className="inline-flex h-11 items-center justify-center rounded-full border border-white/20 text-sm font-bold text-white/85"
-                >
-                  Log in
-                </button>
-              </div>
-            </div>
           ) : (
-            <div className="rounded-[1.35rem] border border-white/10 bg-[#0d1118] p-5">
-              <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)]">
+            <>
+              <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--redeem-red)]">
                 <span className="h-px w-5 bg-[var(--redeem-red)]" />
-                Free welcome coupon
+                Free welcome offers
               </p>
-              <h1 className="mt-2 font-display text-2xl font-extrabold text-white">
-                {preview?.title || 'Free welcome offer'}
+              <h1 className="mt-2 font-display text-2xl font-extrabold text-white sm:text-[1.85rem]">
+                Pick <span className="text-[#ffb020]">one free</span> outlet
+                offer
               </h1>
-              <p className="mt-2 text-sm font-semibold text-[#ffb020]">
-                {benefitLabel}
+              <p className="mt-2 text-sm text-white/50">
+                Choose any partner below. You can claim only one free welcome
+                coupon per account — then show QR at that outlet.
               </p>
-              <p className="mt-2 flex items-start gap-2 text-sm text-white/50">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-[var(--redeem-red)]" />
-                {[preview?.outlet?.businessName, preview?.outlet?.city]
-                  .filter(Boolean)
-                  .join(' · ') || 'Partner outlets'}
-              </p>
-              {fmtDate(preview?.validUntil) ? (
-                <p className="mt-1 text-xs text-white/35">
-                  Valid until {fmtDate(preview?.validUntil)}
-                </p>
+
+              {!authed ? (
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                  <p className="text-sm text-white/55">
+                    Sign up once with OTP, then claim your free offer.
+                  </p>
+                  <div className="mt-3 flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('signup')
+                        setAuthOpen(true)
+                      }}
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--redeem-red)] text-sm font-bold text-white"
+                    >
+                      Sign up to claim <ArrowRight className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthMode('login')
+                        setAuthOpen(true)
+                      }}
+                      className="inline-flex h-10 items-center justify-center rounded-full border border-white/20 text-sm font-bold text-white/85"
+                    >
+                      Log in
+                    </button>
+                  </div>
+                </div>
               ) : null}
+
               {error ? (
                 <p className="mt-3 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-300">
                   {error}
                 </p>
               ) : null}
-              {!preview ? (
-                <p className="mt-3 text-sm text-white/45">
-                  No free welcome offer is configured right now.
+
+              {!offers.length ? (
+                <p className="mt-6 text-sm text-white/45">
+                  No free welcome offers are live right now.
                 </p>
               ) : (
-                <button
-                  type="button"
-                  disabled={claiming}
-                  onClick={() => void claimWelcome()}
-                  className="mt-5 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
-                >
-                  {claiming ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Ticket className="size-4" />
-                  )}
-                  Claim free offer
-                </button>
+                <ul className="mt-5 space-y-3">
+                  {offers.map((offer) => {
+                    const name =
+                      offer.outlet?.businessName || 'Partner outlet'
+                    const city = offer.outlet?.city
+                    const img =
+                      offer.image ||
+                      offer.outlet?.coverImage ||
+                      offer.outlet?.logo ||
+                      FALLBACK_FOOD
+                    const what =
+                      offer.whatYouGet ||
+                      offer.benefit ||
+                      offer.shortDescription ||
+                      offer.title
+                    const busy = claimingId === offer.id
+                    return (
+                      <li
+                        key={offer.id}
+                        className="overflow-hidden rounded-[1.25rem] border border-white/10 bg-[#0d1118]"
+                      >
+                        <div className="grid grid-cols-[5.5rem_1fr] gap-0 sm:grid-cols-[6.5rem_1fr]">
+                          <div className="relative min-h-[7.5rem] bg-black/40">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={img}
+                              alt=""
+                              className="absolute inset-0 size-full object-cover"
+                            />
+                          </div>
+                          <div className="flex min-w-0 flex-col p-3.5">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--redeem-red)]">
+                              Free welcome
+                            </p>
+                            <h2 className="mt-0.5 truncate font-display text-base font-extrabold text-white">
+                              {name}
+                            </h2>
+                            <p className="mt-0.5 flex items-center gap-1 text-xs text-white/45">
+                              <MapPin className="size-3 shrink-0" />
+                              {[city, offer.outlet?.address]
+                                .filter(Boolean)
+                                .join(' · ') || 'Rohtak'}
+                            </p>
+                            <p className="mt-2 text-sm font-semibold text-[#ffb020]">
+                              {what}
+                            </p>
+                            {offer.ruleSummary?.length ? (
+                              <p className="mt-1 line-clamp-2 text-[11px] text-white/40">
+                                {offer.ruleSummary.slice(0, 2).join(' · ')}
+                              </p>
+                            ) : null}
+                            {fmtDate(offer.validUntil) ? (
+                              <p className="mt-1 text-[10px] text-white/35">
+                                Valid till {fmtDate(offer.validUntil)}
+                              </p>
+                            ) : null}
+                            <button
+                              type="button"
+                              disabled={Boolean(claimingId)}
+                              onClick={() => void claimWelcome(offer.id, offer)}
+                              className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[var(--redeem-red)] text-xs font-bold text-white disabled:opacity-60"
+                            >
+                              {busy ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : (
+                                <Ticket className="size-3.5" />
+                              )}
+                              {authed
+                                ? 'Claim free at this outlet'
+                                : 'Sign up & claim'}
+                            </button>
+                          </div>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
-            </div>
+            </>
           )}
         </div>
       </main>
@@ -736,64 +710,20 @@ export function ClaimCouponPage() {
         open={authOpen}
         mode={authMode}
         onClose={() => setAuthOpen(false)}
-        onAuthed={async (payload) => {
+        onAuthed={async () => {
           setAuthed(true)
-          if (payload.isNewUser === false) {
-            setAuthOpen(false)
-            await refresh()
+          setAuthOpen(false)
+          const pendingId = pendingClaimId
+          const pending = pendingOffer
+          setPendingClaimId(null)
+          setPendingOffer(null)
+          if (pendingId) {
+            await claimWelcome(pendingId, pending ?? undefined, {
+              skipAuthCheck: true,
+            })
             return
           }
-          const wc = payload.welcomeCoupon as
-            | {
-                uniqueCustomerCouponCode?: string
-                qrToken?: string
-                expiresAt?: string
-                coupon?: {
-                  title?: string
-                  shortDescription?: string | null
-                  discountValue?: number | string
-                  couponType?: string
-                  image?: string | null
-                  outlet?: {
-                    businessName?: string
-                    city?: string | null
-                    logo?: string | null
-                    coverImage?: string | null
-                  } | null
-                }
-                status?: string
-              }
-            | undefined
-          if (wc?.uniqueCustomerCouponCode && wc.qrToken) {
-            const title =
-              wc.coupon?.title || preview?.title || 'Free welcome offer'
-            setApiClaim(
-              buildClaimView({
-                code: wc.uniqueCustomerCouponCode,
-                qrToken: wc.qrToken,
-                title,
-                status: wc.status || 'ACTIVE',
-                outletName: wc.coupon?.outlet?.businessName,
-                outletCity: wc.coupon?.outlet?.city ?? undefined,
-                benefit:
-                  wc.coupon?.shortDescription ||
-                  preview?.benefit ||
-                  undefined,
-                discountValue:
-                  wc.coupon?.discountValue ?? preview?.discountValue,
-                couponType: wc.coupon?.couponType || preview?.couponType,
-                image:
-                  wc.coupon?.image ||
-                  wc.coupon?.outlet?.coverImage ||
-                  preview?.image ||
-                  null,
-                validUntil: wc.expiresAt,
-              }),
-            )
-            setPassOpen(false)
-          } else {
-            await refresh()
-          }
+          await refresh()
         }}
         onContinue={() => {
           setAuthOpen(false)

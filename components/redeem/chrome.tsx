@@ -3,8 +3,6 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  Check,
-  ChevronDown,
   Crown,
   Home,
   LogOut,
@@ -14,14 +12,9 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, BRAND } from '@/lib/redeem'
-import {
-  CITY_CHANGED_EVENT,
-  DEFAULT_CITIES,
-  getStoredCity,
-  setStoredCity,
-} from '@/lib/city'
+import { DEFAULT_CITY, setStoredCity } from '@/lib/city'
 
 export type NavUser = {
   id: string
@@ -123,132 +116,29 @@ export function WeekendBrand() {
   )
 }
 
-/** Working city picker — persists + syncs with outlets section */
+/** Fixed launch city — Rohtak only (no other cities) */
 export function CityPicker({ compact = false }: { compact?: boolean }) {
-  const [city, setCity] = useState('Jaipur')
-  const [open, setOpen] = useState(false)
-  const [cities, setCities] = useState<string[]>([...DEFAULT_CITIES])
-  const root = useRef<HTMLDivElement>(null)
-
   useEffect(() => {
-    setCity(getStoredCity())
-    const onCity = (e: Event) => {
-      const next = (e as CustomEvent<{ city: string }>).detail?.city
-      if (next) setCity(next)
-    }
-    window.addEventListener(CITY_CHANGED_EVENT, onCity)
-    return () => window.removeEventListener(CITY_CHANGED_EVENT, onCity)
+    setStoredCity(DEFAULT_CITY)
   }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    api<{ items: { city?: string | null }[] }>('/outlets?limit=80')
-      .then((res) => {
-        if (cancelled) return
-        const fromApi = (res.data?.items ?? [])
-          .map((o) => o.city?.trim())
-          .filter((c): c is string => Boolean(c))
-        const merged = Array.from(
-          new Set([...DEFAULT_CITIES, ...fromApi]),
-        ).sort((a, b) => a.localeCompare(b))
-        setCities(merged)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!open) return
-    function onDoc(e: MouseEvent) {
-      if (!root.current?.contains(e.target as Node)) setOpen(false)
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDoc)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDoc)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  function pick(next: string) {
-    setCity(next)
-    setStoredCity(next)
-    setOpen(false)
-    // Scroll outlets into view when on home
-    if (typeof window !== 'undefined' && window.location.pathname === '/') {
-      const el = document.getElementById('outlets')
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-  }
 
   return (
-    <div ref={root} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={`inline-flex min-h-10 items-center gap-1 text-white transition hover:opacity-90 ${
-          compact
-            ? 'rounded-full px-2.5 py-2'
-            : 'rounded-full border border-white/15 bg-white/5 px-2.5 py-1.5'
-        }`}
-        aria-label="Select city"
-        aria-expanded={open}
-        aria-haspopup="listbox"
-      >
-        <MapPin className="size-3.5 shrink-0 text-[var(--redeem-red)]" fill="currentColor" />
-        <span className={`font-semibold ${compact ? 'text-[12px]' : 'text-[13px]'}`}>
-          {city}
-        </span>
-        <ChevronDown
-          className={`size-3.5 opacity-80 transition ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-
-      {open ? (
-        <div
-          role="listbox"
-          className="no-scrollbar absolute right-0 top-[calc(100%+10px)] z-[60] max-h-56 w-[11.5rem] overflow-y-auto rounded-2xl border border-white/12 bg-[#0a0c10]/95 p-1.5 shadow-[0_20px_50px_rgba(0,0,0,.65)] backdrop-blur-xl"
-        >
-          <p className="px-2.5 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white/35">
-            Choose city
-          </p>
-          {cities.map((c) => {
-            const active = c.toLowerCase() === city.toLowerCase()
-            return (
-              <button
-                key={c}
-                type="button"
-                role="option"
-                aria-selected={active}
-                onClick={() => pick(c)}
-                className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[13px] transition ${
-                  active
-                    ? 'bg-[var(--redeem-red)]/15 font-bold text-white'
-                    : 'font-medium text-white/75 hover:bg-white/8 hover:text-white'
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <MapPin
-                    className={`size-3.5 shrink-0 ${
-                      active ? 'text-[var(--redeem-red)]' : 'text-white/30'
-                    }`}
-                    fill={active ? 'currentColor' : 'none'}
-                  />
-                  {c}
-                </span>
-                {active ? (
-                  <Check className="size-3.5 shrink-0 text-[#ffd24a]" strokeWidth={2.75} />
-                ) : null}
-              </button>
-            )
-          })}
-        </div>
-      ) : null}
+    <div
+      className={`inline-flex min-h-10 items-center gap-1 text-white ${
+        compact
+          ? 'rounded-full px-2.5 py-2'
+          : 'rounded-full border border-white/15 bg-white/5 px-2.5 py-1.5'
+      }`}
+      aria-label="City: Rohtak"
+      title="Rohtak"
+    >
+      <MapPin
+        className="size-3.5 shrink-0 text-[var(--redeem-red)]"
+        fill="currentColor"
+      />
+      <span className={`font-semibold ${compact ? 'text-[12px]' : 'text-[13px]'}`}>
+        Rohtak
+      </span>
     </div>
   )
 }

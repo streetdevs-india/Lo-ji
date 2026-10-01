@@ -27,7 +27,6 @@ import { buildRedeemQrPayload } from '@/lib/offer-rules'
 import {
   api,
   MEMBERSHIP_PLANS,
-  PLAN_OUTLET_META,
   type MembershipPlanKey,
 } from '@/lib/redeem'
 
@@ -207,70 +206,7 @@ function enrichPlan(p: Plan): Plan {
   }
 }
 
-const FALLBACK_OUTLETS: PartnerOutlet[] = [
-  {
-    id: 'demo-1',
-    matchKey: 'zest-kitchen',
-    businessName: 'Zest Kitchen',
-    address: '12 MG Road',
-    city: 'Bengaluru',
-    state: 'Karnataka',
-    pincode: '560001',
-    category: { name: 'Food & Dining' },
-    openingInfo: {
-      days: 'Mon–Sun',
-      open: '10:00 AM',
-      close: '11:00 PM',
-      note: 'Last coupon redemption 30 mins before closing',
-    },
-    coupons: [
-      { id: 'c1', title: 'Flat 20% OFF', membershipRequired: false },
-      { id: 'c2', title: 'Member Extra 10% OFF', membershipRequired: true },
-    ],
-  },
-  {
-    id: 'demo-2',
-    matchKey: 'urban-thread',
-    businessName: 'Urban Thread Boutique',
-    address: '45 Linking Road, Bandra West',
-    city: 'Mumbai',
-    state: 'Maharashtra',
-    pincode: '400050',
-    category: { name: 'Fashion' },
-    openingInfo: {
-      days: 'Tue–Sun',
-      open: '11:00 AM',
-      close: '9:00 PM',
-      note: 'Closed on Mondays',
-    },
-    coupons: [{ id: 'c3', title: 'Flat 50% OFF Fashion', membershipRequired: true }],
-  },
-  {
-    id: 'demo-3',
-    matchKey: 'glow-studio',
-    businessName: 'Glow Studio Salon',
-    address: '8 Sector 18 Market',
-    city: 'Noida',
-    state: 'Uttar Pradesh',
-    pincode: '201301',
-    category: { name: 'Beauty' },
-    openingInfo: {
-      days: 'Mon–Sat',
-      open: '10:30 AM',
-      close: '8:30 PM',
-      note: 'Appointments preferred for member offers',
-    },
-    coupons: [{ id: 'c4', title: 'Member Spa Package', membershipRequired: true }],
-  },
-]
-
-function outletMatchesKey(o: PartnerOutlet, key: string) {
-  if (o.matchKey === key) return true
-  const meta = PLAN_OUTLET_META[key]
-  if (!meta) return false
-  const first = meta.name.toLowerCase().split(' ')[0]!
-  return o.businessName.toLowerCase().includes(first)
-}
+const FALLBACK_OUTLETS: PartnerOutlet[] = []
 
 function formatHours(info?: OpeningInfo | null) {
   if (!info) return 'Timings shared at outlet'
@@ -514,11 +450,8 @@ export function MembershipPage() {
       return activePlan.outlets
     }
     if (outletsFromApi && outlets.length > 0) return outlets
-    const keys = [...activeMeta.outletKeys]
-    return FALLBACK_OUTLETS.filter((o) =>
-      keys.some((k) => outletMatchesKey(o, k)),
-    )
-  }, [activeMeta, activePlan, outlets, outletsFromApi])
+    return []
+  }, [activePlan, outlets, outletsFromApi])
 
   const filteredOutlets = useMemo(() => {
     const q = outletQuery.trim().toLowerCase()

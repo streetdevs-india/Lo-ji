@@ -229,13 +229,17 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
     }
 
     if (method === 'GET' && match(parts, 'coupons/welcome')) {
-      const preview = await couponService.getWelcomeOfferPreview();
-      return jsonOk(preview);
+      const items = await couponService.listWelcomeOffers();
+      return jsonOk({ items });
     }
 
     if (method === 'POST' && match(parts, 'coupons/welcome/claim')) {
       const user = await requireCustomer(req);
-      const claim = await couponService.claimWelcomeCouponOrThrow(user.id);
+      const body = (await readJson(req)) as { couponId?: string };
+      const claim = await couponService.claimWelcomeCouponOrThrow(
+        user.id,
+        body.couponId,
+      );
       return jsonOk(claim, 'Welcome coupon claimed', 201);
     }
 

@@ -83,70 +83,23 @@ export const MEMBERSHIP_PLANS = [
       'Outlet-wise coupons & vouchers included',
       'OTP + QR redemption at partner counters',
     ],
-    outletKeys: [
-      'chai-nagri',
-      'mohalla-restaurant',
-      'velora-lux',
-      'punjab-da-dhaba',
-    ] as const,
+    outletKeys: [] as const,
     detailBlurb:
       'One yearly membership unlocks partner outlets — each with its own offers.',
   },
 ] as const
 
-/** Demo outlet keys used to map plans → which stores unlock */
+/** Optional map for plan → outlet keys (real outlets come from API / plan links) */
 export const PLAN_OUTLET_META: Record<
   string,
   { key: string; name: string; city: string }
-> = {
-  'chai-nagri': { key: 'chai-nagri', name: 'Chai Nagri', city: 'Rohtak' },
-  'mohalla-restaurant': {
-    key: 'mohalla-restaurant',
-    name: 'Mohalla Restaurant',
-    city: 'Rohtak',
-  },
-  'velora-lux': {
-    key: 'velora-lux',
-    name: 'Velora Lux Unisex Aesthetic Salon',
-    city: 'Rohtak',
-  },
-  'punjab-da-dhaba': {
-    key: 'punjab-da-dhaba',
-    name: 'Punjab Da Dhaba',
-    city: 'Noida',
-  },
-  'zest-kitchen': { key: 'zest-kitchen', name: 'Zest Kitchen', city: 'Bengaluru' },
-  'urban-thread': {
-    key: 'urban-thread',
-    name: 'Urban Thread Boutique',
-    city: 'Mumbai',
-  },
-  'glow-studio': { key: 'glow-studio', name: 'Glow Studio Salon', city: 'Noida' },
-}
+> = {}
 
-export const SAMPLE_COUPONS = [
-  {
-    brand: 'Myntra',
-    title: 'Flat 50% OFF',
-    detail: 'On fashion & accessories',
-    category: 'Fashion',
-    color: 'from-[rgba(255,48,56,0.1)] to-orange-50',
-    icon: 'M',
-  },
-  {
-    brand: 'Zomato',
-    title: 'Up to 40% OFF',
-    detail: 'On your next order',
-    category: 'Food & Dining',
-    color: 'from-[rgba(255,48,56,0.12)] to-amber-50',
-    icon: 'z',
-  },
-  {
-    brand: 'Amazon',
-    title: 'Up to 60% OFF',
-    detail: 'On selected products',
-    category: 'Shopping',
-    color: 'from-amber-100 to-yellow-50',
-    icon: 'a',
-  },
-]
+export const SAMPLE_COUPONS: Array<{
+  brand: string
+  title: string
+  detail: string
+  category: string
+  color: string
+  icon: string
+}> = []

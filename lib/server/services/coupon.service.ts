@@ -135,6 +135,29 @@ export async function claimCoupon(
       }
     }
 
+    // One free-welcome claim per account across all partner outlets
+    if (coupon.isWelcomeCoupon) {
+      const priorWelcome = await tx.couponClaim.findFirst({
+        where: {
+          userId,
+          coupon: { isWelcomeCoupon: true },
+          NOT: { couponId },
+        },
+        include: { coupon: { select: publicCouponSelect } },
+        orderBy: { claimedAt: 'asc' },
+      })
+      if (priorWelcome) {
+        if (priorWelcome.status === 'ACTIVE') {
+          return { claim: priorWelcome, created: false as const }
+        }
+        throw new AppError(
+          'You already used your free welcome offer',
+          409,
+          ErrorCodes.COUPON_LIMIT_REACHED,
+        )
+      }
+    }
+
     const { parseOfferRules } = await import('@/lib/offer-rules');
     const rules = parseOfferRules(coupon.offerRules);
     const quotaRaw =
@@ -336,6 +359,106 @@ export async function claimCoupon(
   });
 }
 
+const welcomeCouponSelect = {
+  id: true,
+  title: true,
+  shortDescription: true,
+  description: true,
+  couponType: true,
+  discountValue: true,
+  image: true,
+  bannerImage: true,
+  validFrom: true,
+  validUntil: true,
+  termsConditions: true,
+  offerRules: true,
+  isWelcomeCoupon: true,
+  membershipRequired: true,
+  outlet: {
+    select: {
+      id: true,
+      businessName: true,
+      city: true,
+      address: true,
+      logo: true,
+      coverImage: true,
+    },
+  },
+} as const
+
+type WelcomeCouponRow = {
+  id: string
+  title: string
+  shortDescription: string | null
+  description: string | null
+  couponType: string
+  discountValue: unknown
+  image: string | null
+  bannerImage: string | null
+  validFrom: Date
+  validUntil: Date
+  termsConditions: string | null
+  offerRules: unknown
+  isWelcomeCoupon: boolean
+  membershipRequired: boolean
+  outlet: {
+    id: string
+    businessName: string
+    city: string | null
+    address: string | null
+    logo: string | null
+    coverImage: string | null
+  } | null
+}
+
+async function formatWelcomeOffer(coupon: WelcomeCouponRow) {
+  const { summarizeOfferRules, parseOfferRules } = await import(
+    '@/lib/offer-rules'
+  )
+  const rules = parseOfferRules(coupon.offerRules)
+  const benefit = rules.complimentaryLabel
+    ? rules.complimentaryLabel
+    : rules.pickOneOptions?.length
+      ? rules.pickOneOptions.map((o) => o.label).join(' / ')
+      : coupon.couponType === 'PERCENTAGE'
+        ? `${coupon.discountValue}% OFF`
+        : coupon.couponType === 'BOGO'
+          ? 'Buy 1 Get 1'
+          : coupon.couponType === 'FIXED_AMOUNT' ||
+              coupon.couponType === 'COMPLIMENTARY_VALUE'
+            ? `₹${coupon.discountValue} free`
+            : coupon.shortDescription || coupon.title
+
+  return {
+    id: coupon.id,
+    title: coupon.title,
+    shortDescription: coupon.shortDescription,
+    description: coupon.description,
+    couponType: coupon.couponType,
+    discountValue: coupon.discountValue,
+    benefit,
+    whatYouGet:
+      rules.complimentaryLabel ||
+      (rules.pickOneOptions?.length
+        ? rules.pickOneOptions.map((o) => o.label).join(', ')
+        : null) ||
+      (rules.applicableItems?.length ? rules.applicableItems.join(', ') : null) ||
+      benefit,
+    image:
+      coupon.image ||
+      coupon.bannerImage ||
+      coupon.outlet?.coverImage ||
+      coupon.outlet?.logo ||
+      null,
+    validFrom: coupon.validFrom,
+    validUntil: coupon.validUntil,
+    termsConditions: coupon.termsConditions,
+    ruleSummary: summarizeOfferRules(rules),
+    outlet: coupon.outlet,
+    isWelcomeCoupon: coupon.isWelcomeCoupon,
+  }
+}
+
 export async function resolveWelcomeCouponId(): Promise<string | null> {
   const setting = await prisma.systemSetting.findUnique({
     where: { key: 'welcome_coupon_id' },
@@ -361,159 +484,103 @@ export async function resolveWelcomeCouponId(): Promise<string | null> {
   return welcomeCouponId;
 }
 
-/** Public preview of the configured free welcome offer (no claim) */
-export async function getWelcomeOfferPreview() {
-  const id = await resolveWelcomeCouponId();
-  if (!id) return null;
-
-  const coupon = await prisma.coupon.findFirst({
-    where: { id, status: 'ACTIVE' },
-    select: {
-      id: true,
-      title: true,
-      shortDescription: true,
-      description: true,
-      couponType: true,
-      discountValue: true,
-      image: true,
-      bannerImage: true,
-      validFrom: true,
-      validUntil: true,
-      termsConditions: true,
-      offerRules: true,
+/** All active free-welcome offers across partner outlets */
+export async function listWelcomeOffers() {
+  const coupons = await prisma.coupon.findMany({
+    where: {
       isWelcomeCoupon: true,
-      membershipRequired: true,
-      outlet: {
-        select: {
-          id: true,
-          businessName: true,
-          city: true,
-          address: true,
-          logo: true,
-          coverImage: true,
-        },
-      },
+      status: 'ACTIVE',
+      membershipRequired: false,
+      OR: [
+        { outletId: null },
+        { outlet: { status: 'ACTIVE' } },
+      ],
     },
-  });
-  if (!coupon) return null;
-
-  const { summarizeOfferRules, parseOfferRules } = await import(
-    '@/lib/offer-rules'
-  );
-  const rules = parseOfferRules(coupon.offerRules);
-  const benefit =
-    coupon.couponType === 'PERCENTAGE'
-      ? `${coupon.discountValue}% OFF`
-      : coupon.couponType === 'BOGO'
-        ? 'Buy 1 Get 1'
-        : coupon.couponType === 'FIXED_AMOUNT' ||
-            coupon.couponType === 'COMPLIMENTARY_VALUE'
-          ? `₹${coupon.discountValue}`
-          : coupon.shortDescription || coupon.title;
-
-  return {
-    id: coupon.id,
-    title: coupon.title,
-    shortDescription: coupon.shortDescription,
-    description: coupon.description,
-    couponType: coupon.couponType,
-    discountValue: coupon.discountValue,
-    benefit,
-    image:
-      coupon.image ||
-      coupon.bannerImage ||
-      coupon.outlet?.coverImage ||
-      coupon.outlet?.logo ||
-      null,
-    validFrom: coupon.validFrom,
-    validUntil: coupon.validUntil,
-    termsConditions: coupon.termsConditions,
-    ruleSummary: summarizeOfferRules(rules),
-    outlet: coupon.outlet,
-    isWelcomeCoupon: coupon.isWelcomeCoupon,
-  };
+    select: welcomeCouponSelect,
+    orderBy: [{ outlet: { businessName: 'asc' } }, { title: 'asc' }],
+  })
+  return Promise.all(coupons.map((c) => formatWelcomeOffer(c)))
 }
 
-export async function claimWelcomeCoupon(userId: string) {
-  const welcomeCouponId = await resolveWelcomeCouponId();
+/** Public preview — first welcome offer (legacy) + full list */
+export async function getWelcomeOfferPreview() {
+  const items = await listWelcomeOffers()
+  if (!items.length) return null
+  return { ...items[0], items }
+}
 
-  if (!welcomeCouponId) return null;
-
-  // One free welcome per user — ever (active, redeemed, or expired)
-  const alreadyHadWelcome = await prisma.couponClaim.findFirst({
+async function findExistingWelcomeClaim(userId: string) {
+  return prisma.couponClaim.findFirst({
     where: {
       userId,
-      OR: [
-        { couponId: welcomeCouponId },
-        { coupon: { isWelcomeCoupon: true } },
-      ],
+      coupon: { isWelcomeCoupon: true },
     },
     include: { coupon: { select: publicCouponSelect } },
     orderBy: { claimedAt: 'asc' },
-  });
-
-  if (alreadyHadWelcome) {
-    // Still show active unredeemed claim; never issue a second free coupon
-    if (alreadyHadWelcome.status === 'ACTIVE') {
-      return sanitizeClaim(alreadyHadWelcome);
-    }
-    return null;
-  }
-
-  try {
-    return await claimCoupon(userId, welcomeCouponId);
-  } catch {
-    return null;
-  }
+  })
 }
 
-/** Explicit welcome claim for logged-in customer (throws on failure) */
-export async function claimWelcomeCouponOrThrow(userId: string) {
-  const welcomeCouponId = await resolveWelcomeCouponId();
-  if (!welcomeCouponId) {
-    throw new AppError(
-      'No free welcome offer is configured right now',
-      404,
-      ErrorCodes.COUPON_NOT_FOUND,
-    );
-  }
+/**
+ * Signup helper — do NOT auto-pick an outlet free offer.
+ * User must choose one free welcome on /claim (one per account ever).
+ */
+export async function claimWelcomeCoupon(_userId: string) {
+  return null
+}
 
-  const alreadyHadWelcome = await prisma.couponClaim.findFirst({
-    where: {
-      userId,
-      OR: [
-        { couponId: welcomeCouponId },
-        { coupon: { isWelcomeCoupon: true } },
-      ],
-    },
-    include: { coupon: { select: publicCouponSelect } },
-    orderBy: { claimedAt: 'asc' },
-  });
+/** Explicit welcome claim — user picks one outlet free offer */
+export async function claimWelcomeCouponOrThrow(
+  userId: string,
+  couponId?: string | null,
+) {
+  const alreadyHadWelcome = await findExistingWelcomeClaim(userId)
 
   if (alreadyHadWelcome) {
     if (alreadyHadWelcome.status === 'ACTIVE') {
-      return sanitizeClaim(alreadyHadWelcome);
+      return sanitizeClaim(alreadyHadWelcome)
     }
     throw new AppError(
       'You already used your free welcome offer',
       409,
       ErrorCodes.COUPON_LIMIT_REACHED,
-    );
+    )
   }
 
-  return claimCoupon(userId, welcomeCouponId);
+  const targetId = couponId?.trim() || (await resolveWelcomeCouponId())
+  if (!targetId) {
+    throw new AppError(
+      'No free welcome offer is configured right now',
+      404,
+      ErrorCodes.COUPON_NOT_FOUND,
+    )
+  }
+
+  const coupon = await prisma.coupon.findFirst({
+    where: {
+      id: targetId,
+      isWelcomeCoupon: true,
+      status: 'ACTIVE',
+      membershipRequired: false,
+    },
+    select: { id: true },
+  })
+  if (!coupon) {
+    throw new AppError(
+      'That free welcome offer is not available',
+      404,
+      ErrorCodes.COUPON_NOT_FOUND,
+    )
+  }
+
+  return claimCoupon(userId, coupon.id)
 }
 
-/** Admin: mark this offer as the platform Free Welcome offer */
+/** Admin: add this offer to the free-welcome pool (multiple outlets allowed) */
 export async function linkAsWelcomeOffer(couponId: string) {
   const coupon = await prisma.coupon.findUnique({ where: { id: couponId } })
   if (!coupon) throw new AppError('Coupon not found', 404, ErrorCodes.COUPON_NOT_FOUND)
 
   await prisma.$transaction([
-    prisma.coupon.updateMany({
-      where: { isWelcomeCoupon: true, NOT: { id: couponId } },
-      data: { isWelcomeCoupon: false },
-    }),
     prisma.coupon.update({
       where: { id: couponId },
       data: {
@@ -614,11 +681,22 @@ export async function adminCreateCoupon(
     await ensureCouponUnits(coupon.id, qty)
   }
 
-  if (data.isWelcomeCoupon === true) {
+  const type = String(data.couponType || coupon.couponType)
+  const autoWelcome =
+    data.isWelcomeCoupon === true ||
+    type === 'FREE_ITEM' ||
+    type === 'COMPLIMENTARY_VALUE' ||
+    type === 'PICK_ONE_FREE'
+
+  if (autoWelcome) {
     await linkAsWelcomeOffer(coupon.id)
     return adminGetOffer(coupon.id)
   }
 
+  await prisma.coupon.update({
+    where: { id: coupon.id },
+    data: { isWelcomeCoupon: false, membershipRequired: true },
+  })
   return adminGetOffer(coupon.id)
 }
 
@@ -713,6 +791,24 @@ export async function adminUpdateCoupon(
 
   if (data.isWelcomeCoupon === true) {
     await linkAsWelcomeOffer(id)
+    return adminGetOffer(id)
+  }
+
+  const type = String(coupon.couponType)
+  if (
+    type === 'FREE_ITEM' ||
+    type === 'COMPLIMENTARY_VALUE' ||
+    type === 'PICK_ONE_FREE'
+  ) {
+    await linkAsWelcomeOffer(id)
+    return adminGetOffer(id)
+  }
+
+  if (data.isWelcomeCoupon === false || data.membershipRequired === true) {
+    await prisma.coupon.update({
+      where: { id },
+      data: { isWelcomeCoupon: false, membershipRequired: true },
+    })
   }
 
   return adminGetOffer(id)

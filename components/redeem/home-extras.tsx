@@ -18,11 +18,7 @@ import {
   Ticket,
 } from 'lucide-react'
 import { api, BRAND } from '@/lib/redeem'
-import {
-  CITY_CHANGED_EVENT,
-  getStoredCity,
-  setStoredCity,
-} from '@/lib/city'
+import { DEFAULT_CITY, setStoredCity } from '@/lib/city'
 import { GsapReveal, revealOnScroll } from '@/components/redeem/motion'
 import { AnimatePresence, motion } from 'motion/react'
 import gsap from 'gsap'
@@ -67,38 +63,7 @@ const COVER_BY_CATEGORY: Record<string, string> = {
 const DEFAULT_COVER =
   'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=900&q=80'
 
-const FALLBACK_OUTLETS: Outlet[] = [
-  {
-    id: '1',
-    businessName: 'Zest Kitchen',
-    address: '12 MG Road',
-    city: 'Bengaluru',
-    state: 'Karnataka',
-    coverImage: COVER_BY_CATEGORY['food-dining'],
-    category: { name: 'Food & Dining', slug: 'food-dining' },
-    openingInfo: { days: 'Mon–Sun', open: '10:00 AM', close: '11:00 PM' },
-  },
-  {
-    id: '2',
-    businessName: 'Urban Thread Boutique',
-    address: '45 Linking Road',
-    city: 'Mumbai',
-    state: 'Maharashtra',
-    coverImage: COVER_BY_CATEGORY.fashion,
-    category: { name: 'Fashion', slug: 'fashion' },
-    openingInfo: { days: 'Tue–Sun', open: '11:00 AM', close: '9:00 PM' },
-  },
-  {
-    id: '3',
-    businessName: 'Glow Studio Salon',
-    address: '8 Sector 18 Market',
-    city: 'Noida',
-    state: 'Uttar Pradesh',
-    coverImage: COVER_BY_CATEGORY.beauty,
-    category: { name: 'Beauty', slug: 'beauty' },
-    openingInfo: { days: 'Mon–Sat', open: '10:30 AM', close: '8:30 PM' },
-  },
-]
+const FALLBACK_OUTLETS: Outlet[] = []
 
 function hours(o: Outlet) {
   const i = o.openingInfo
@@ -376,25 +341,14 @@ export function TrendingOffersSection() {
   )
 }
 
-/** Home outlets — filter by detected / selected city */
+/** Home outlets — Rohtak launch city */
 export function HomeOutletsSection() {
   const root = useRef<HTMLElement>(null)
   const [allOutlets, setAllOutlets] = useState<Outlet[]>(FALLBACK_OUTLETS)
-  const [city, setCity] = useState<string>('All')
-  const [locStatus, setLocStatus] = useState<'idle' | 'detecting' | 'ok' | 'denied'>(
-    'idle',
-  )
-  const [detectedLabel, setDetectedLabel] = useState('')
+  const city = DEFAULT_CITY
 
   useEffect(() => {
-    const stored = getStoredCity()
-    if (stored) setCity(stored)
-    const onCity = (e: Event) => {
-      const next = (e as CustomEvent<{ city: string }>).detail?.city
-      if (next) setCity(next)
-    }
-    window.addEventListener(CITY_CHANGED_EVENT, onCity)
-    return () => window.removeEventListener(CITY_CHANGED_EVENT, onCity)
+    setStoredCity(DEFAULT_CITY)
   }, [])
 
   useEffect(() => {
@@ -412,103 +366,10 @@ export function HomeOutletsSection() {
     }
   }, [])
 
-  const cities = Array.from(
-    new Set(
-      allOutlets
-        .map((o) => o.city?.trim())
-        .filter((c): c is string => Boolean(c)),
-    ),
-  ).sort((a, b) => a.localeCompare(b))
-
-  useEffect(() => {
-    if (!navigator.geolocation) {
-      setLocStatus('denied')
-      return
-    }
-    // Skip auto-detect if user already picked a city in nav
-    if (getStoredCity() && getStoredCity() !== 'Jaipur') {
-      setLocStatus('ok')
-      return
-    }
-    setLocStatus('detecting')
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const { latitude, longitude } = pos.coords
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10`,
-            { headers: { Accept: 'application/json' } },
-          )
-          const data = (await res.json()) as {
-            address?: {
-              city?: string
-              town?: string
-              state_district?: string
-              suburb?: string
-            }
-          }
-          const guessed =
-            data.address?.city ||
-            data.address?.town ||
-            data.address?.state_district ||
-            data.address?.suburb ||
-            ''
-          setDetectedLabel(guessed)
-          if (guessed) {
-            const match = cities.find(
-              (c) =>
-                c.toLowerCase() === guessed.toLowerCase() ||
-                guessed.toLowerCase().includes(c.toLowerCase()) ||
-                c.toLowerCase().includes(guessed.toLowerCase()),
-            )
-            if (match) {
-              setCity(match)
-              setStoredCity(match)
-            }
-          }
-          setLocStatus('ok')
-        } catch {
-          setLocStatus('denied')
-        }
-      },
-      () => setLocStatus('denied'),
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
-    )
-    // Only run once on mount for geolocation; cities may update later
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // When API cities load, try rematch detected label
-  useEffect(() => {
-    if (!detectedLabel || cities.length === 0) return
-    const match = cities.find(
-      (c) =>
-        c.toLowerCase() === detectedLabel.toLowerCase() ||
-        detectedLabel.toLowerCase().includes(c.toLowerCase()) ||
-        c.toLowerCase().includes(detectedLabel.toLowerCase()),
-    )
-    if (match) {
-      setCity(match)
-      setStoredCity(match)
-    }
-  }, [cities, detectedLabel])
-
-  function selectCity(next: string) {
-    setCity(next)
-    if (next !== 'All') setStoredCity(next)
-  }
-
-  const filtered =
-    city === 'All'
-      ? allOutlets
-      : allOutlets.filter(
-          (o) => o.city?.toLowerCase() === city.toLowerCase(),
-        )
-
-  // If nav city has no partners yet, show all so the section isn't empty
-  const displayList =
-    filtered.length > 0 || city === 'All' ? filtered : allOutlets
-
+  const filtered = allOutlets.filter(
+    (o) => !o.city || o.city.toLowerCase() === city.toLowerCase(),
+  )
+  const displayList = filtered
   const visible = displayList.slice(0, 6)
 
   useGSAP(
@@ -520,12 +381,6 @@ export function HomeOutletsSection() {
           stagger: 0.07,
           duration: 0.5,
         })
-        revealOnScroll(root.current, '.out-chip', {
-          y: 14,
-          stagger: 0.05,
-          duration: 0.4,
-          delay: 0.1,
-        })
       })
       return () => mm.revert()
     },
@@ -536,30 +391,19 @@ export function HomeOutletsSection() {
     () => {
       const mm = gsap.matchMedia()
       mm.add('(prefers-reduced-motion: no-preference)', () => {
-        revealOnScroll(root.current, '.out-card', {
-          y: 40,
-          stagger: 0.1,
-          duration: 0.65,
-          scale: 0.96,
-          start: 'top 90%',
-        })
-        gsap.fromTo(
-          gsap.utils.toArray<HTMLElement>('.out-card img', root.current!),
-          { scale: 1.1 },
-          {
-            scale: 1,
-            duration: 0.9,
-            stagger: 0.1,
-            ease: 'power2.out',
-            clearProps: 'transform',
-            overwrite: 'auto',
-            scrollTrigger: {
-              trigger: root.current,
-              start: 'top 90%',
-              once: true,
-            },
+        gsap.from('.out-card', {
+          scrollTrigger: {
+            trigger: root.current,
+            start: 'top 82%',
           },
-        )
+          y: 22,
+          opacity: 0,
+          scale: 0.98,
+          duration: 0.45,
+          stagger: 0.07,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+        })
       })
       mm.add('(prefers-reduced-motion: reduce)', () => {
         gsap.set('.out-card', { clearProps: 'all', opacity: 1, y: 0, scale: 1 })
@@ -568,7 +412,7 @@ export function HomeOutletsSection() {
     },
     {
       scope: root,
-      dependencies: [city],
+      dependencies: [visible.length],
       revertOnUpdate: true,
     },
   )
@@ -586,88 +430,20 @@ export function HomeOutletsSection() {
               Partner Outlets
             </h2>
             <p className="out-head-item mt-1 text-[13px] text-white/60 sm:text-sm">
-              {locStatus === 'detecting'
-                ? 'Detecting your city…'
-                : locStatus === 'ok' && detectedLabel
-                  ? `Near ${detectedLabel} — pick a city to filter`
-                  : 'Redeem offers at places near you'}
+              Redeem offers at places in {DEFAULT_CITY}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setLocStatus('detecting')
-              navigator.geolocation?.getCurrentPosition(
-                async (pos) => {
-                  try {
-                    const { latitude, longitude } = pos.coords
-                    const res = await fetch(
-                      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10`,
-                      { headers: { Accept: 'application/json' } },
-                    )
-                    const data = (await res.json()) as {
-                      address?: { city?: string; town?: string }
-                    }
-                    const guessed = data.address?.city || data.address?.town || ''
-                    setDetectedLabel(guessed)
-                    const match = cities.find(
-                      (c) =>
-                        guessed &&
-                        (c.toLowerCase() === guessed.toLowerCase() ||
-                          guessed.toLowerCase().includes(c.toLowerCase())),
-                    )
-                    if (match) {
-                      setCity(match)
-                      setStoredCity(match)
-                    }
-                    setLocStatus('ok')
-                  } catch {
-                    setLocStatus('denied')
-                  }
-                },
-                () => setLocStatus('denied'),
-              )
-            }}
-            className="out-head-item inline-flex shrink-0 items-center gap-1.5 pb-0.5 text-[12px] font-semibold text-white/80 transition hover:text-white sm:text-sm"
-          >
+          <span className="out-head-item inline-flex shrink-0 items-center gap-1.5 pb-0.5 text-[12px] font-semibold text-white/80 sm:text-sm">
             <MapPin className="size-3.5 text-[#ff2d6f]" />
-            Near me
-          </button>
-        </div>
-
-        <div className="mt-4 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button
-            type="button"
-            onClick={() => selectCity('All')}
-            className={`out-chip shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition sm:text-xs ${
-              city === 'All'
-                ? 'bg-[#ff2d6f] text-white shadow-[0_6px_16px_rgba(255,45,111,.35)]'
-                : 'border border-white/12 bg-white/5 text-white/75 hover:border-white/25 hover:bg-white/10'
-            }`}
-          >
-            All cities
-          </button>
-          {cities.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => selectCity(c)}
-              className={`out-chip shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition sm:text-xs ${
-                city === c
-                  ? 'bg-[#ff2d6f] text-white shadow-[0_6px_16px_rgba(255,45,111,.35)]'
-                  : 'border border-white/12 bg-white/5 text-white/75 hover:border-white/25 hover:bg-white/10'
-              }`}
-            >
-              {c}
-            </button>
-          ))}
+            {DEFAULT_CITY}
+          </span>
         </div>
 
         {visible.length === 0 ? (
           <p className="mt-8 rounded-[1.15rem] border border-dashed border-white/15 bg-[#151a24] px-6 py-10 text-center text-sm text-white/55">
-            No outlets in {city} yet. Try another city or{' '}
+            No outlets in {DEFAULT_CITY} yet.{' '}
             <a href="/join-outlet" className="font-semibold text-[#ff2d6f]">
-              join as an outlet
+              Join as an outlet
             </a>
             .
           </p>
@@ -813,8 +589,8 @@ export function FeaturedDealsSection() {
   const deals = [
     {
       tag: 'Welcome',
-      title: 'Free 20% OFF coupon',
-      desc: 'One-time welcome offer for new users. Claim after OTP signup.',
+      title: 'Free welcome coupon',
+      desc: 'Pick one outlet free offer — claim once after OTP, then show QR.',
       href: '/claim',
       cta: 'Claim free',
       icon: Ticket,
@@ -942,7 +718,7 @@ export function TrustSection() {
       icon: Store,
       stat: '120+',
       title: 'Partner outlets',
-      label: 'Live across Noida, Mumbai, Bengaluru & more cities',
+      label: 'Live in Rohtak — more cities coming soon',
     },
     {
       icon: ShieldCheck,

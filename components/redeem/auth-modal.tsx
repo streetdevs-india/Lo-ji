@@ -604,6 +604,11 @@ export function AuthModal({
         </div>
 
         <div className="space-y-3.5 px-6 pb-6 pt-1 sm:px-7">
+          {/* Always mounted while modal open — MSG91 captcha appendChild needs this node */}
+          <div
+            id="msg91-captcha"
+            className="[&:empty]:hidden [&:not(:empty)]:mb-2"
+          />
           {step === 'details' && channel === 'phone' && (
             <>
               {authMode === 'signup' && (
@@ -817,7 +822,6 @@ export function AuthModal({
 
           {step === 'otp' && (
             <>
-              <div id="msg91-captcha" className="min-h-0 empty:hidden" />
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   {phoneOtpViaMsg91 ? 'OTP from SMS' : '6-digit OTP'}
@@ -854,7 +858,7 @@ export function AuthModal({
                   </span>
                 </p>
               )}
-              {email.trim() && !debugOtp ? (
+              {email.trim() && !debugOtp && !phoneOtpViaMsg91 ? (
                 <p className="text-center text-xs text-slate-500">
                   OTP sent to <span className="text-slate-300">{email.trim()}</span>
                 </p>

@@ -44,6 +44,18 @@ let scriptPromise: Promise<void> | null = null
 let initPromise: Promise<void> | null = null
 let activeConfigKey = ''
 
+function ensureCaptchaMount(): HTMLElement {
+  let el = document.getElementById('msg91-captcha')
+  if (el) return el
+  el = document.createElement('div')
+  el.id = 'msg91-captcha'
+  el.setAttribute('aria-hidden', 'true')
+  el.style.cssText = 'min-height:0;width:100%;max-width:360px;margin:0 auto;'
+  // Fallback only if modal mount not painted yet
+  document.body.appendChild(el)
+  return el
+}
+
 function loadScript(): Promise<void> {
   if (typeof window === 'undefined') return Promise.reject(new Error('No window'))
   if (scriptPromise) return scriptPromise
@@ -94,6 +106,7 @@ export async function ensureMsg91Widget(config: Msg91WidgetConfig): Promise<void
 
   activeConfigKey = key
   initPromise = (async () => {
+    ensureCaptchaMount()
     await loadScript()
     if (typeof window.initSendOTP !== 'function') {
       throw new Error('MSG91 widget script did not load')
@@ -101,6 +114,8 @@ export async function ensureMsg91Widget(config: Msg91WidgetConfig): Promise<void
 
     await new Promise<void>((resolve, reject) => {
       try {
+        // Captcha container must exist before init (MSG91 appendChild)
+        ensureCaptchaMount()
         window.initSendOTP!({
           widgetId: config.widgetId,
           tokenAuth: config.tokenAuth,
@@ -129,7 +144,12 @@ export async function ensureMsg91Widget(config: Msg91WidgetConfig): Promise<void
         reject(e instanceof Error ? e : new Error('MSG91 init failed'))
       }
     })
-  })()
+  })().catch((err) => {
+    // Allow retry after failed init (e.g. missing captcha mount)
+    initPromise = null
+    activeConfigKey = ''
+    throw err
+  })
 
   return initPromise
 }
@@ -140,6 +160,7 @@ export function msg91SendOtp(mobileWithCountryCode: string): Promise<void> {
       reject(new Error('MSG91 sendOtp not available'))
       return
     }
+    ensureCaptchaMount()
     window.sendOtp(
       mobileWithCountryCode,
       () => resolve(),

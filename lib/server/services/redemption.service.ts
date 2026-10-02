@@ -311,36 +311,6 @@ export async function redeemCouponForOutlet(input: {
         }
       }
 
-      // One Offer Type per visit/session (backend-enforced when enabled on offer)
-      if (rules.exclusivePerVisit === true || rules.onePerVisit === true) {
-        const hoursRaw =
-          typeof (rules as { visitSessionHours?: number }).visitSessionHours ===
-          'number'
-            ? (rules as { visitSessionHours: number }).visitSessionHours
-            : Number(process.env.VISIT_SESSION_HOURS || 4)
-        const hours = Number.isFinite(hoursRaw) && hoursRaw > 0 ? hoursRaw : 4
-        const since = new Date(Date.now() - hours * 60 * 60 * 1000)
-        const otherType = await tx.redemption.findFirst({
-          where: {
-            userId: claimRow.user_id,
-            outletId: input.outletId,
-            status: 'SUCCESSFUL',
-            redeemedAt: { gte: since },
-            NOT: { couponId: coupon.id },
-          },
-          select: { id: true, coupon: { select: { title: true } } },
-        })
-        if (otherType) {
-          throw new AppError(
-            `Only one offer type per visit. Already redeemed${
-              otherType.coupon?.title ? `: ${otherType.coupon.title}` : ''
-            }. Try again after ${hours}h.`,
-            409,
-            ErrorCodes.COUPON_LIMIT_REACHED,
-          )
-        }
-      }
-
       if (coupon.membershipRequired) {
         const membership = await tx.userMembership.findFirst({
           where: {
@@ -631,32 +601,6 @@ async function evaluateClaim(
   const rules = parseOfferRules(claim.coupon.offerRules);
   if (isBlackoutToday(rules)) {
     return { status: 'BLACKOUT', message: 'Offer not valid today (blackout date)' };
-  }
-
-  if (rules.exclusivePerVisit === true || rules.onePerVisit === true) {
-    const hoursRaw =
-      typeof (rules as { visitSessionHours?: number }).visitSessionHours ===
-      'number'
-        ? (rules as { visitSessionHours: number }).visitSessionHours
-        : Number(process.env.VISIT_SESSION_HOURS || 4)
-    const hours = Number.isFinite(hoursRaw) && hoursRaw > 0 ? hoursRaw : 4
-    const since = new Date(Date.now() - hours * 60 * 60 * 1000)
-    const otherType = await prisma.redemption.findFirst({
-      where: {
-        userId: claim.userId,
-        outletId,
-        status: 'SUCCESSFUL',
-        redeemedAt: { gte: since },
-        NOT: { couponId: claim.couponId },
-      },
-      select: { id: true },
-    })
-    if (otherType) {
-      return {
-        status: 'LIMIT_REACHED',
-        message: `Only one offer type per visit (within ${hours}h). Another offer was already redeemed.`,
-      }
-    }
   }
 
   return { status: 'VALID', message: 'Coupon is valid' };

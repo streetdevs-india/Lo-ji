@@ -64,6 +64,19 @@ type OpeningInfo = {
   note?: string
 }
 
+type OfferClaimState = {
+  remaining?: number | null
+  totalQuota?: number | null
+  used?: number
+  claim?: {
+    id: string
+    status: string
+    uniqueCustomerCouponCode: string
+    qrToken: string
+    expiresAt?: string
+  } | null
+}
+
 type OutletCoupon = {
   id: string
   title: string
@@ -277,6 +290,10 @@ export function MembershipPage() {
     expiryDate?: string
   } | null>(null)
   const [claimingId, setClaimingId] = useState<string | null>(null)
+  const [claimStateByCouponId, setClaimStateByCouponId] = useState<
+    Record<string, OfferClaimState>
+  >({})
+  const [claimRefreshKey, setClaimRefreshKey] = useState(0)
   const [activePass, setActivePass] = useState<{
     title: string
     code: string
@@ -337,32 +354,77 @@ export function MembershipPage() {
       try {
         const act = await api<{
           hasMembership?: boolean
+          outlets?: Array<{
+            coupons?: Array<{
+              id: string
+              remaining?: number | null
+              totalQuota?: number | null
+              used?: number
+              claim?: OfferClaimState['claim']
+            }>
+          }>
           membership?: {
             status: string
             plan: string
             planId?: string
             startDate?: string
             expiryDate?: string
+            outlets?: Array<{
+              coupons?: Array<{
+                id: string
+                remaining?: number | null
+                totalQuota?: number | null
+                used?: number
+                claim?: OfferClaimState['claim']
+              }>
+            }>
           } | null
         }>('/users/me/activity')
         if (!cancelled) {
           const mem = act.data?.membership ?? null
-          setMyMembership(mem)
+          setMyMembership(
+            mem
+              ? {
+                  status: mem.status,
+                  plan: mem.plan,
+                  planId: mem.planId,
+                  startDate: mem.startDate,
+                  expiryDate: mem.expiryDate,
+                }
+              : null,
+          )
           setHasMembership(
             Boolean(act.data?.hasMembership) || Boolean(mem),
           )
+          const map: Record<string, OfferClaimState> = {}
+          const outletLists = [
+            ...(act.data?.outlets ?? []),
+            ...(mem?.outlets ?? []),
+          ]
+          for (const o of outletLists) {
+            for (const c of o.coupons ?? []) {
+              map[c.id] = {
+                remaining: c.remaining,
+                totalQuota: c.totalQuota,
+                used: c.used,
+                claim: c.claim ?? null,
+              }
+            }
+          }
+          setClaimStateByCouponId(map)
         }
       } catch {
         if (!cancelled) {
           setHasMembership(false)
           setMyMembership(null)
+          setClaimStateByCouponId({})
         }
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [success, authOpen])
+  }, [success, authOpen, claimRefreshKey])
 
   async function claimOffer(
     couponId: string,
@@ -405,18 +467,79 @@ export function MembershipPage() {
       setDetailOutlet(null)
       setDetailOffer(null)
       setSuccess('Coupon claimed — show QR / code at the outlet.')
+      setClaimRefreshKey((k) => k + 1)
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not claim'
       if (/membership/i.test(msg)) {
         setError('Membership required — buy a plan first.')
       } else if (/already|unused|show QR/i.test(msg)) {
-        setError('You already have this coupon — open Profile → Coupons for QR.')
+        const existing = claimStateByCouponId[couponId]?.claim
+        if (
+          existing?.status === 'ACTIVE' &&
+          existing.uniqueCustomerCouponCode &&
+          existing.qrToken
+        ) {
+          setActivePass({
+            title,
+            code: existing.uniqueCustomerCouponCode,
+            qr: buildRedeemQrPayload({
+              qrToken: existing.qrToken,
+              code: existing.uniqueCustomerCouponCode,
+              couponTitle: title,
+              outletId,
+              outletName,
+              expiresAt: existing.expiresAt,
+            }),
+            subtitle: `${outletName} · show at counter`,
+            brochureNote: brochurePack,
+            status: existing.status,
+            validUntil: existing.expiresAt ?? null,
+          })
+          setDetailOutlet(null)
+          setDetailOffer(null)
+          setSuccess('You already have this coupon — show QR at the outlet.')
+        } else {
+          setError('You already have this coupon — open Profile → Coupons for QR.')
+        }
       } else {
         setError(msg)
       }
     } finally {
       setClaimingId(null)
     }
+  }
+
+  function showExistingPass(
+    offer: OutletCoupon,
+    outletName: string,
+    outletId: string,
+  ) {
+    const existing = claimStateByCouponId[offer.id]?.claim
+    if (
+      !existing ||
+      existing.status !== 'ACTIVE' ||
+      !existing.uniqueCustomerCouponCode ||
+      !existing.qrToken
+    ) {
+      return
+    }
+    setActivePass({
+      title: offer.title,
+      code: existing.uniqueCustomerCouponCode,
+      qr: buildRedeemQrPayload({
+        qrToken: existing.qrToken,
+        code: existing.uniqueCustomerCouponCode,
+        couponTitle: offer.title,
+        couponType: offer.couponType,
+        outletId,
+        outletName,
+        expiresAt: existing.expiresAt,
+      }),
+      subtitle: `${outletName} · show at counter`,
+      brochureNote: offer.brochurePack,
+      status: existing.status,
+      validUntil: existing.expiresAt ?? null,
+    })
   }
 
   const activeMeta =
@@ -673,6 +796,7 @@ export function MembershipPage() {
               offer={detailOffer}
               hasMembership={hasMembership}
               claimingId={claimingId}
+              claimStateByCouponId={claimStateByCouponId}
               onBack={() => {
                 if (detailOffer) {
                   setDetailOffer(null)
@@ -692,6 +816,9 @@ export function MembershipPage() {
                   detailOutlet.id,
                   c.brochurePack,
                 )
+              }
+              onShowQr={(c) =>
+                showExistingPass(c, detailOutlet.businessName, detailOutlet.id)
               }
               onNeedMembership={() => setAuthOpen(true)}
             />
@@ -1259,18 +1386,22 @@ function OutletDetailsPage({
   offer,
   hasMembership,
   claimingId,
+  claimStateByCouponId,
   onBack,
   onSelectOffer,
   onClaim,
+  onShowQr,
   onNeedMembership,
 }: {
   outlet: PartnerOutlet
   offer: OutletCoupon | null
   hasMembership: boolean
   claimingId: string | null
+  claimStateByCouponId: Record<string, OfferClaimState>
   onBack: () => void
   onSelectOffer: (c: OutletCoupon) => void
   onClaim: (c: OutletCoupon) => void
+  onShowQr: (c: OutletCoupon) => void
   onNeedMembership: () => void
 }) {
   const coupons = (outlet.coupons ?? []).filter(
@@ -1361,6 +1492,17 @@ function OutletDetailsPage({
                       year: 'numeric',
                     })
                   : null
+                const st = claimStateByCouponId[c.id]
+                const ready = st?.claim?.status === 'ACTIVE'
+                const used = st?.used ?? 0
+                const rem = st?.remaining
+                const statusLine = ready
+                  ? 'Ready · Show QR'
+                  : rem != null && rem <= 0 && used > 0
+                    ? 'All uses redeemed'
+                    : used > 0 && (rem == null || rem > 0)
+                      ? 'Claim again available'
+                      : null
                 return (
                   <li key={c.id}>
                     <button
@@ -1391,6 +1533,11 @@ function OutletDetailsPage({
                             : 'Included with membership')}
                         {until ? ` · till ${until}` : ''}
                       </p>
+                      {statusLine ? (
+                        <p className="mt-1 text-[11px] font-bold text-emerald-700">
+                          {statusLine}
+                        </p>
+                      ) : null}
                       <span className="mt-3 inline-flex h-10 items-center justify-center rounded-xl bg-[#0a0d10] text-xs font-bold text-white">
                         View details
                       </span>
@@ -1421,7 +1568,9 @@ function OutletDetailsPage({
               offer={offer}
               hasMembership={hasMembership}
               claimingId={claimingId}
+              claimState={claimStateByCouponId[offer.id]}
               onClaim={() => onClaim(offer)}
+              onShowQr={() => onShowQr(offer)}
               onNeedMembership={onNeedMembership}
             />
           </div>
@@ -1435,13 +1584,17 @@ function OfferDetailBody({
   offer,
   hasMembership,
   claimingId,
+  claimState,
   onClaim,
+  onShowQr,
   onNeedMembership,
 }: {
   offer: OutletCoupon
   hasMembership: boolean
   claimingId: string | null
+  claimState?: OfferClaimState
   onClaim: () => void
+  onShowQr: () => void
   onNeedMembership: () => void
 }) {
   const until = offer.validUntil
@@ -1459,13 +1612,32 @@ function OfferDetailBody({
       })
     : null
 
+  const used = claimState?.used ?? 0
+  const remaining = claimState?.remaining
+  const activeClaim = claimState?.claim?.status === 'ACTIVE'
+  const canClaimMore =
+    remaining == null ? !activeClaim : remaining > 0 && !activeClaim
+  const allUsed =
+    typeof remaining === 'number' &&
+    remaining <= 0 &&
+    !activeClaim &&
+    used > 0
+
   const usesLabel =
-    offer.brochurePack ||
-    (offer.brochureCount != null
-      ? `${offer.brochureCount} uses`
-      : offer.perUserLimit
-        ? `${offer.perUserLimit} uses`
-        : '—')
+    claimState?.totalQuota != null
+      ? activeClaim
+        ? `${used} of ${claimState.totalQuota} used · ready to show`
+        : used > 0
+          ? `${used} of ${claimState.totalQuota} used${
+              remaining != null && remaining > 0 ? ` · ${remaining} left` : ''
+            }`
+          : `${claimState.totalQuota} uses`
+      : offer.brochurePack ||
+        (offer.brochureCount != null
+          ? `${offer.brochureCount} uses`
+          : offer.perUserLimit
+            ? `${offer.perUserLimit} uses`
+            : '—')
 
   return (
     <div className="space-y-3 pb-24 sm:space-y-4 sm:pb-4">
@@ -1547,7 +1719,25 @@ function OfferDetailBody({
 
       {/* Sticky CTA on mobile */}
       <div className="fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-40 border-t border-slate-200 bg-white/95 px-3.5 py-3 backdrop-blur sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
-        {hasMembership ? (
+        {!hasMembership ? (
+          <button
+            type="button"
+            onClick={onNeedMembership}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
+          >
+            Get membership to claim
+            <ArrowRight className="size-4" />
+          </button>
+        ) : activeClaim ? (
+          <button
+            type="button"
+            onClick={onShowQr}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-900"
+          >
+            Show QR
+            <Ticket className="size-4" />
+          </button>
+        ) : canClaimMore ? (
           <button
             type="button"
             disabled={claimingId === offer.id}
@@ -1558,19 +1748,30 @@ function OfferDetailBody({
               <Loader2 className="size-4 animate-spin" />
             ) : (
               <>
-                Show QR / Claim
+                {used > 0 ? 'Claim again' : 'Claim'}
                 <Ticket className="size-4" />
               </>
             )}
           </button>
+        ) : allUsed ? (
+          <div className="flex h-12 w-full items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-600">
+            All uses redeemed
+          </div>
         ) : (
           <button
             type="button"
-            onClick={onNeedMembership}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
+            disabled={claimingId === offer.id}
+            onClick={onClaim}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
           >
-            Get membership to claim
-            <ArrowRight className="size-4" />
+            {claimingId === offer.id ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <>
+                Claim
+                <Ticket className="size-4" />
+              </>
+            )}
           </button>
         )}
       </div>

@@ -109,7 +109,6 @@ export function summarizeOfferRules(rules: OfferRules): string[] {
   if (rules.channel === 'both') lines.push('Dine-in + takeaway')
   if (rules.stackable === false) lines.push('Cannot combine with other offers')
   if (rules.reservationRequired) lines.push('Reservation required')
-  if (rules.exclusivePerVisit) lines.push('One offer type per visit')
   if (rules.applicableItems?.length)
     lines.push(`Items: ${rules.applicableItems.join(', ')}`)
   if (rules.applicableCategories?.length)

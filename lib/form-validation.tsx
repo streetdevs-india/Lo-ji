@@ -37,6 +37,13 @@ export function otpCode(value: string): string | null {
   return null
 }
 
+/** MSG91 widget OTP (4 / 6 / 8 per widget settings) */
+export function otpCodeWidget(value: string): string | null {
+  const d = digitsOnly(value)
+  if (d.length < 4 || d.length > 8) return 'Enter the OTP sent to your phone'
+  return null
+}
+
 export function passwordRules(value: string): string | null {
   if (value.length < 8) return 'Password must be at least 8 characters'
   if (value.length > 72) return 'Password is too long'

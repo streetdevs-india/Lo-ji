@@ -13,13 +13,21 @@ export const requestOtpSchema = z.object({
   email: z.string().email().optional(),
 });
 
-export const verifyOtpSchema = z.object({
-  mobile: mobileSchema,
-  otp: z.string().length(6),
-  purpose: z.enum(['SIGNUP', 'LOGIN', 'CHANGE_MOBILE']).default('LOGIN'),
-  fullName: z.string().min(2).max(120).optional(),
-  email: z.string().email().optional(),
-});
+export const verifyOtpSchema = z
+  .object({
+    mobile: mobileSchema,
+    otp: z.string().min(4).max(8).optional(),
+    msg91AccessToken: z.string().min(20).max(4096).optional(),
+    purpose: z.enum(['SIGNUP', 'LOGIN', 'CHANGE_MOBILE']).default('LOGIN'),
+    fullName: z.string().min(2).max(120).optional(),
+    email: z.string().email().optional(),
+  })
+  .refine((d) => Boolean(d.otp || d.msg91AccessToken), {
+    message: 'OTP or MSG91 access token is required',
+  })
+  .refine((d) => !(d.otp && d.msg91AccessToken), {
+    message: 'Send either OTP or MSG91 access token, not both',
+  });
 
 export const customerEmailRegisterSchema = z.object({
   fullName: z.string().min(2).max(120),

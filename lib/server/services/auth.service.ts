@@ -1,6 +1,8 @@
 import { createHash } from 'crypto';
 import { OtpPurpose, UserRole } from '@prisma/client';
+import { env } from '../config/env';
 import { prisma } from '../models/prisma';
+import { verifyWidgetAccessToken } from '../integrations/msg91/client';
 import { requestOtp, verifyOtp } from './otp.service';
 import { claimWelcomeCoupon } from './coupon.service';
 import {
@@ -44,20 +46,12 @@ export async function customerRequestOtp(input: {
   });
 }
 
-export async function customerVerifyOtp(input: {
+async function completeCustomerMobileAuth(input: {
   mobile: string;
-  otp: string;
-  purpose?: OtpPurpose;
   fullName?: string;
   email?: string | null;
 }) {
-  const purpose = input.purpose ?? 'LOGIN';
-  const { mobile } = await verifyOtp({
-    mobile: input.mobile,
-    otp: input.otp,
-    purpose,
-  });
-
+  const mobile = normalizeMobile(input.mobile);
   const email = input.email?.trim().toLowerCase() || null;
   if (email) {
     const taken = await prisma.user.findFirst({
@@ -160,6 +154,73 @@ export async function customerVerifyOtp(input: {
           apiEnabled: false,
         }
       : null,
+  };
+}
+
+export async function customerVerifyOtp(input: {
+  mobile: string;
+  otp: string;
+  purpose?: OtpPurpose;
+  fullName?: string;
+  email?: string | null;
+}) {
+  const purpose = input.purpose ?? 'LOGIN';
+  const { mobile } = await verifyOtp({
+    mobile: input.mobile,
+    otp: input.otp,
+    purpose,
+  });
+  return completeCustomerMobileAuth({
+    mobile,
+    fullName: input.fullName,
+    email: input.email,
+  });
+}
+
+export async function customerVerifyMsg91Widget(input: {
+  mobile: string;
+  msg91AccessToken: string;
+  purpose?: OtpPurpose;
+  fullName?: string;
+  email?: string | null;
+}) {
+  const expected = normalizeMobile(input.mobile);
+  let verified;
+  try {
+    verified = await verifyWidgetAccessToken(input.msg91AccessToken);
+  } catch (e) {
+    throw new AppError(
+      e instanceof Error ? e.message : 'OTP verification failed',
+      400,
+      ErrorCodes.INVALID_REQUEST,
+    );
+  }
+  const fromToken = normalizeMobile(verified.identifier);
+  if (fromToken !== expected) {
+    throw new AppError(
+      'Verified mobile does not match the number you entered',
+      400,
+      ErrorCodes.INVALID_REQUEST,
+    );
+  }
+
+  return completeCustomerMobileAuth({
+    mobile: expected,
+    fullName: input.fullName,
+    email: input.email,
+  });
+}
+
+export function getMsg91WidgetPublicConfig() {
+  if (!env.msg91WidgetEnabled) {
+    return { enabled: false as const };
+  }
+  const serverVerifyReady = Boolean(env.msg91.authKey || env.msg91.apiKey);
+  return {
+    enabled: true as const,
+    widgetId: env.msg91.widgetId,
+    tokenAuth: env.msg91.widgetTokenAuth,
+    serverVerifyReady,
   };
 }
 

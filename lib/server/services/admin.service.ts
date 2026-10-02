@@ -861,6 +861,8 @@ export async function updateSettings(
   const sensitive = [
     'MSG91_API_KEY',
     'MSG91_AUTH_KEY',
+    'MSG91_WIDGET_ID',
+    'MSG91_WIDGET_TOKEN_AUTH',
     'AISENSY_API_KEY',
     'RAZORPAY_KEY_SECRET',
     'RAZORPAY_WEBHOOK_SECRET',

@@ -93,10 +93,28 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
       return jsonOk(data, 'OTP sent successfully');
     }
 
+    if (method === 'GET' && match(parts, 'auth/msg91-widget-config')) {
+      return jsonOk(authService.getMsg91WidgetPublicConfig(), 'MSG91 widget config');
+    }
+
     if (method === 'POST' && match(parts, 'auth/verify-otp')) {
       rateLimit(`otp-verify:${clientIp(req)}`, 30, 15 * 60_000);
       const body = parseOrThrow<typeof verifyOtpSchema._type>(verifyOtpSchema, await readJson(req));
-      const data = await authService.customerVerifyOtp(body);
+      const data = body.msg91AccessToken
+        ? await authService.customerVerifyMsg91Widget({
+            mobile: body.mobile,
+            msg91AccessToken: body.msg91AccessToken,
+            purpose: body.purpose,
+            fullName: body.fullName,
+            email: body.email,
+          })
+        : await authService.customerVerifyOtp({
+            mobile: body.mobile,
+            otp: body.otp!,
+            purpose: body.purpose,
+            fullName: body.fullName,
+            email: body.email,
+          });
       await setAuthCookie('customer', data.token);
       return jsonOk(
         {

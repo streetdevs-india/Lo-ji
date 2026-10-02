@@ -6,10 +6,17 @@ import { ArrowRight, Eye, EyeOff, Loader2, MessageCircle, X } from 'lucide-react
 import { notifyAuthChanged } from '@/components/redeem/chrome'
 import { api, buildWhatsAppVerifyUrl, BRAND } from '@/lib/redeem'
 import {
+  ensureMsg91Widget,
+  msg91RetryOtp,
+  msg91SendOtp,
+  msg91VerifyOtp,
+} from '@/lib/redeem/msg91-widget'
+import {
   FieldHint,
   firstError,
   indianMobile,
   otpCode,
+  otpCodeWidget,
   passwordRules,
   requiredEmail,
   requiredName,
@@ -68,8 +75,47 @@ export function AuthModal({
     password?: string
     otp?: string
   }>({})
+  const [msg91Config, setMsg91Config] = useState<{
+    widgetId: string
+    tokenAuth: string
+  } | null>(null)
+  /** Phone OTP sent via MSG91 widget (not legacy server OTP). */
+  const [phoneOtpViaMsg91, setPhoneOtpViaMsg91] = useState(false)
 
   useEffect(() => setMounted(true), [])
+
+  useEffect(() => {
+    if (!open) return
+    void api<{
+      enabled?: boolean
+      serverVerifyReady?: boolean
+      widgetId?: string
+      tokenAuth?: string
+    }>('/auth/msg91-widget-config')
+      .then((res) => {
+        if (
+          res.data?.enabled &&
+          res.data.serverVerifyReady &&
+          res.data.widgetId &&
+          res.data.tokenAuth
+        ) {
+          setMsg91Config({
+            widgetId: res.data.widgetId,
+            tokenAuth: res.data.tokenAuth,
+          })
+        } else {
+          setMsg91Config(null)
+        }
+      })
+      .catch(() => setMsg91Config(null))
+  }, [open])
+
+  useEffect(() => {
+    if (!open || channel !== 'phone' || !msg91Config) return
+    void ensureMsg91Widget(msg91Config).catch((e) => {
+      console.warn('[msg91] widget init', e)
+    })
+  }, [open, channel, msg91Config])
 
   useEffect(() => {
     setError('')
@@ -80,6 +126,7 @@ export function AuthModal({
     setStep('details')
     setOtp('')
     setDebugOtp(null)
+    setPhoneOtpViaMsg91(false)
     setLoading(false)
     setWhatsappUrl('')
     setWhatsappOpened(false)
@@ -175,6 +222,15 @@ export function AuthModal({
     const digits = mobile.replace(/\D/g, '').slice(-10)
     setLoading(true)
     try {
+      if (msg91Config) {
+        await ensureMsg91Widget(msg91Config)
+        await msg91SendOtp(`91${digits}`)
+        setPhoneOtpViaMsg91(true)
+        setDebugOtp(null)
+        setStep('otp')
+        return
+      }
+
       const res = await api<{ debugOtp?: string; mobile: string; email?: string }>(
         '/auth/request-otp',
         {
@@ -188,6 +244,7 @@ export function AuthModal({
           }),
         },
       )
+      setPhoneOtpViaMsg91(false)
       setDebugOtp(res.data?.debugOtp ?? null)
       setStep('otp')
     } catch (e) {
@@ -197,9 +254,26 @@ export function AuthModal({
     }
   }
 
+  async function resendPhoneOtp() {
+    if (!phoneOtpViaMsg91 || !msg91Config) {
+      await requestOtp()
+      return
+    }
+    setError('')
+    setLoading(true)
+    try {
+      await ensureMsg91Widget(msg91Config)
+      await msg91RetryOtp()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not resend OTP')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function verify() {
     setError('')
-    const otpErr = otpCode(otp) ?? undefined
+    const otpErr = (phoneOtpViaMsg91 ? otpCodeWidget(otp) : otpCode(otp)) ?? undefined
     setFieldErrors({ otp: otpErr })
     if (otpErr) {
       setError(otpErr)
@@ -208,22 +282,46 @@ export function AuthModal({
     setLoading(true)
     try {
       const digits = mobile.replace(/\D/g, '').slice(-10)
-      const res = await api<{
-        user: { fullName: string | null; mobile: string }
-        isNewUser?: boolean
-        welcomeCoupon?: unknown
-        whatsapp?: { clickToChatUrl?: string } | null
-      }>('/auth/verify-otp', {
-        method: 'POST',
-        body: JSON.stringify({
-          mobile: digits,
-          otp: otp.replace(/\D/g, '').slice(0, 6),
-          purpose: authMode === 'signup' ? 'SIGNUP' : 'LOGIN',
-          fullName: name.trim() || undefined,
-          email:
-            authMode === 'signup' ? email.trim() : email.trim() || undefined,
-        }),
-      })
+      const purpose = authMode === 'signup' ? 'SIGNUP' : 'LOGIN'
+      const profile = {
+        fullName: name.trim() || undefined,
+        email:
+          authMode === 'signup' ? email.trim() : email.trim() || undefined,
+      }
+
+      let res: Awaited<
+        ReturnType<
+          typeof api<{
+            user: { fullName: string | null; mobile: string }
+            isNewUser?: boolean
+            welcomeCoupon?: unknown
+            whatsapp?: { clickToChatUrl?: string } | null
+          }>
+        >
+      >
+
+      if (phoneOtpViaMsg91 && msg91Config) {
+        const accessToken = await msg91VerifyOtp(otp)
+        res = await api('/auth/verify-otp', {
+          method: 'POST',
+          body: JSON.stringify({
+            mobile: digits,
+            msg91AccessToken: accessToken,
+            purpose,
+            ...profile,
+          }),
+        })
+      } else {
+        res = await api('/auth/verify-otp', {
+          method: 'POST',
+          body: JSON.stringify({
+            mobile: digits,
+            otp: otp.replace(/\D/g, '').slice(0, 6),
+            purpose,
+            ...profile,
+          }),
+        })
+      }
       const displayName = res.data?.user.fullName || name || 'Customer'
       const isNewUser = Boolean(res.data?.isNewUser)
       const url =
@@ -693,14 +791,16 @@ export function AuthModal({
 
           {step === 'otp' && (
             <>
+              <div id="msg91-captcha" className="min-h-0 empty:hidden" />
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  6-digit OTP
+                  {phoneOtpViaMsg91 ? 'OTP from SMS' : '6-digit OTP'}
                 </span>
                 <input
                   value={otp}
                   onChange={(e) => {
-                    setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    const max = phoneOtpViaMsg91 ? 8 : 6
+                    setOtp(e.target.value.replace(/\D/g, '').slice(0, max))
                     setFieldErrors((f) => ({ ...f, otp: undefined }))
                   }}
                   inputMode="numeric"
@@ -708,10 +808,18 @@ export function AuthModal({
                   className={`mt-2 h-14 w-full rounded-xl border bg-white/5 px-4 text-center font-mono text-2xl tracking-[0.4em] outline-none focus:border-[var(--redeem-red)] ${
                     fieldErrors.otp ? 'border-red-400/60' : 'border-white/10'
                   }`}
-                  placeholder="••••••"
+                  placeholder={phoneOtpViaMsg91 ? '••••' : '••••••'}
                 />
                 <FieldHint message={fieldErrors.otp} />
               </label>
+              {phoneOtpViaMsg91 ? (
+                <p className="text-center text-xs text-slate-500">
+                  OTP sent to{' '}
+                  <span className="text-slate-300">
+                    +91 {mobile.replace(/\D/g, '').slice(-10)}
+                  </span>
+                </p>
+              ) : null}
               {debugOtp && (
                 <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                   Test OTP (email/SMS off):{' '}
@@ -742,6 +850,16 @@ export function AuthModal({
                   ? 'Verify & create account'
                   : 'Verify OTP'}
               </button>
+              {phoneOtpViaMsg91 && channel === 'phone' ? (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void resendPhoneOtp()}
+                  className="w-full text-center text-xs font-semibold text-[var(--redeem-red)] disabled:opacity-50"
+                >
+                  Resend OTP
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setStep('details')}

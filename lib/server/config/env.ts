@@ -51,6 +51,12 @@ export const env = {
     authKey: optional('MSG91_AUTH_KEY'),
     templateId: optional('MSG91_TEMPLATE_ID'),
     senderId: optional('MSG91_SENDER_ID', 'REDEEM'),
+    /** OTP Widget (client init + server verifyAccessToken) */
+    widgetId: optional('MSG91_WIDGET_ID'),
+    widgetTokenAuth: optional('MSG91_WIDGET_TOKEN_AUTH'),
+  },
+  get msg91WidgetEnabled() {
+    return Boolean(env.msg91.widgetId && env.msg91.widgetTokenAuth)
   },
 
   whatsapp: {

@@ -710,9 +710,12 @@ export function ClaimCouponPage() {
         open={authOpen}
         mode={authMode}
         onClose={() => setAuthOpen(false)}
-        onAuthed={async () => {
+        onAuthed={() => {
           setAuthed(true)
+        }}
+        onContinue={async () => {
           setAuthOpen(false)
+          setAuthed(true)
           const pendingId = pendingClaimId
           const pending = pendingOffer
           setPendingClaimId(null)
@@ -724,10 +727,6 @@ export function ClaimCouponPage() {
             return
           }
           await refresh()
-        }}
-        onContinue={() => {
-          setAuthOpen(false)
-          void refresh()
         }}
       />
     </>

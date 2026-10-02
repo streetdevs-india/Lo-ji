@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, Eye, EyeOff, Loader2, MessageCircle, X } from 'lucide-react'
 import { notifyAuthChanged } from '@/components/redeem/chrome'
@@ -54,6 +54,13 @@ export function AuthModal({
   const [error, setError] = useState('')
   const [whatsappUrl, setWhatsappUrl] = useState('')
   const [whatsappOpened, setWhatsappOpened] = useState(false)
+  const pendingAfterWhatsApp = useRef<{
+    displayName: string
+    mobileOrEmail: string
+    isNewUser: boolean
+    welcomeCoupon?: unknown
+    whatsappUrl?: string
+  } | null>(null)
   const [fieldErrors, setFieldErrors] = useState<{
     name?: string
     mobile?: string
@@ -75,6 +82,8 @@ export function AuthModal({
     setDebugOtp(null)
     setLoading(false)
     setWhatsappUrl('')
+    setWhatsappOpened(false)
+    pendingAfterWhatsApp.current = null
     setPassword('')
     setShowPassword(false)
     const html = document.documentElement
@@ -92,6 +101,22 @@ export function AuthModal({
 
   if (!mounted || !open) return null
 
+  function fireAuthed(payload: {
+    displayName: string
+    mobileOrEmail: string
+    isNewUser: boolean
+    welcomeCoupon?: unknown
+    whatsappUrl?: string
+  }) {
+    onAuthed?.({
+      name: payload.displayName,
+      mobile: payload.mobileOrEmail,
+      whatsappUrl: payload.whatsappUrl || '',
+      welcomeCoupon: payload.welcomeCoupon,
+      isNewUser: payload.isNewUser,
+    })
+  }
+
   function finishAuth(payload: {
     displayName: string
     mobileOrEmail: string
@@ -100,20 +125,15 @@ export function AuthModal({
     whatsappUrl?: string
   }) {
     notifyAuthChanged()
-    onAuthed?.({
-      name: payload.displayName,
-      mobile: payload.mobileOrEmail,
-      whatsappUrl: payload.whatsappUrl || '',
-      welcomeCoupon: payload.welcomeCoupon,
-      isNewUser: payload.isNewUser,
-    })
 
     if (authMode === 'login' && !payload.isNewUser) {
+      fireAuthed(payload)
       onClose()
       return
     }
 
-    // Signup / new user — WhatsApp message is mandatory before continue
+    // Signup / new user — show WhatsApp first; onAuthed runs after they continue
+    pendingAfterWhatsApp.current = payload
     const wa =
       payload.whatsappUrl ||
       buildWhatsAppVerifyUrl({
@@ -123,6 +143,14 @@ export function AuthModal({
     setWhatsappUrl(wa)
     setWhatsappOpened(false)
     setStep('whatsapp')
+  }
+
+  function completeAfterWhatsApp() {
+    const payload = pendingAfterWhatsApp.current
+    pendingAfterWhatsApp.current = null
+    if (payload) fireAuthed(payload)
+    onClose()
+    onContinue?.()
   }
 
   async function requestOtp() {
@@ -746,10 +774,7 @@ export function AuthModal({
               {whatsappOpened ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose()
-                    onContinue?.()
-                  }}
+                  onClick={completeAfterWhatsApp}
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
                 >
                   I sent it — continue

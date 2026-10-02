@@ -132,6 +132,7 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
       const data = await authService.customerRequestEmailSignupOtp({
         fullName: body.fullName,
         email: body.email,
+        mobile: body.mobile,
         ipAddress: clientIp(req),
       });
       return jsonOk(data, 'OTP sent to email');
@@ -142,6 +143,7 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
       const body = parseOrThrow<{
         fullName: string;
         email: string;
+        mobile: string;
         password: string;
         otp: string;
       }>(customerEmailRegisterSchema, await readJson(req));

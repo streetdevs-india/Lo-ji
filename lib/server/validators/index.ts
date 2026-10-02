@@ -24,6 +24,7 @@ export const verifyOtpSchema = z.object({
 export const customerEmailRegisterSchema = z.object({
   fullName: z.string().min(2).max(120),
   email: z.string().email(),
+  mobile: mobileSchema,
   password: z.string().min(8).max(72),
   otp: z.string().length(6),
 });
@@ -31,6 +32,7 @@ export const customerEmailRegisterSchema = z.object({
 export const customerEmailSignupOtpSchema = z.object({
   fullName: z.string().min(2).max(120),
   email: z.string().email(),
+  mobile: mobileSchema,
   password: z.string().min(8).max(72),
 });
 

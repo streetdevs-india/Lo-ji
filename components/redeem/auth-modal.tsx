@@ -229,10 +229,14 @@ export function AuthModal({
           ? requiredName(name, 'Full name') ?? undefined
           : undefined,
       email: requiredEmail(email) ?? undefined,
+      mobile:
+        authMode === 'signup'
+          ? indianMobile(mobile) ?? undefined
+          : undefined,
       password: passwordRules(password) ?? undefined,
     }
     setFieldErrors(next)
-    const top = firstError(next.name, next.email, next.password)
+    const top = firstError(next.name, next.email, next.mobile, next.password)
     if (top) {
       setError(top)
       return
@@ -240,6 +244,7 @@ export function AuthModal({
     setLoading(true)
     try {
       if (authMode === 'signup') {
+        const digits = mobile.replace(/\D/g, '').slice(-10)
         const res = await api<{ debugOtp?: string; email?: string }>(
           '/auth/register-email/request-otp',
           {
@@ -247,6 +252,7 @@ export function AuthModal({
             body: JSON.stringify({
               fullName: name.trim(),
               email: email.trim(),
+              mobile: digits,
               password,
             }),
           },
@@ -285,8 +291,15 @@ export function AuthModal({
       setError(otpErr)
       return
     }
+    const mobileErr = indianMobile(mobile) ?? undefined
+    if (mobileErr) {
+      setFieldErrors((f) => ({ ...f, mobile: mobileErr }))
+      setError(mobileErr)
+      return
+    }
     setLoading(true)
     try {
+      const digits = mobile.replace(/\D/g, '').slice(-10)
       const res = await api<{
         user: { fullName: string | null; email?: string | null; mobile: string }
         isNewUser?: boolean
@@ -297,20 +310,22 @@ export function AuthModal({
         body: JSON.stringify({
           fullName: name.trim(),
           email: email.trim(),
+          mobile: digits,
           password,
           otp: otp.replace(/\D/g, '').slice(0, 6),
         }),
       })
       const displayName = res.data?.user.fullName || name || 'Customer'
+      const userMobile = res.data?.user.mobile || digits
       const url =
         res.data?.whatsapp?.clickToChatUrl ||
         buildWhatsAppVerifyUrl({
           name: displayName,
-          mobile: res.data?.user.mobile || email.trim(),
+          mobile: userMobile,
         })
       finishAuth({
         displayName,
-        mobileOrEmail: res.data?.user.email || email.trim(),
+        mobileOrEmail: userMobile,
         isNewUser: true,
         welcomeCoupon: res.data?.welcomeCoupon,
         whatsappUrl: url,
@@ -560,6 +575,38 @@ export function AuthModal({
                 />
                 <FieldHint message={fieldErrors.email} />
               </label>
+              {authMode === 'signup' ? (
+                <label className="block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Mobile number
+                  </span>
+                  <div
+                    className={`mt-2 flex overflow-hidden rounded-xl border bg-white/5 focus-within:border-[var(--redeem-red)] ${
+                      fieldErrors.mobile
+                        ? 'border-red-400/60'
+                        : 'border-white/10'
+                    }`}
+                  >
+                    <span className="grid place-items-center px-3 text-sm text-slate-400">
+                      +91
+                    </span>
+                    <input
+                      value={mobile}
+                      onChange={(e) => {
+                        setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))
+                        setFieldErrors((f) => ({ ...f, mobile: undefined }))
+                      }}
+                      inputMode="numeric"
+                      className="h-12 flex-1 bg-transparent px-2 text-sm outline-none placeholder:text-slate-600"
+                      placeholder="9876543210"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500">
+                    Needed for WhatsApp verification after signup.
+                  </p>
+                  <FieldHint message={fieldErrors.mobile} />
+                </label>
+              ) : null}
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Password

@@ -17,7 +17,7 @@ import {
   recordLoginFailure,
 } from '../utils/login-guard';
 
-/** Unique placeholder mobile for email-only customers (DB requires mobile). */
+/** OTP lookup key for email-channel signup (account not created yet). */
 function syntheticMobileFromEmail(email: string, salt = 0): string {
   const hex = createHash('sha256')
     .update(`${email.toLowerCase()}:${salt}`)
@@ -26,15 +26,6 @@ function syntheticMobileFromEmail(email: string, salt = 0): string {
   let s = n.toString().padStart(10, '0');
   if (s[0] < '6') s = `6${s.slice(1)}`;
   return normalizeMobile(s);
-}
-
-async function allocateEmailMobile(email: string): Promise<string> {
-  for (let salt = 0; salt < 20; salt++) {
-    const mobile = syntheticMobileFromEmail(email, salt);
-    const taken = await prisma.user.findUnique({ where: { mobile } });
-    if (!taken) return mobile;
-  }
-  throw new AppError('Could not allocate account id', 500, ErrorCodes.INTERNAL_SERVER_ERROR);
 }
 
 export async function customerRequestOtp(input: {
@@ -175,6 +166,7 @@ export async function customerVerifyOtp(input: {
 export async function customerRequestEmailSignupOtp(input: {
   fullName: string;
   email: string;
+  mobile: string;
   ipAddress?: string;
 }) {
   const email = input.email.trim().toLowerCase();
@@ -183,10 +175,23 @@ export async function customerRequestEmailSignupOtp(input: {
     throw new AppError('Email already registered', 409, ErrorCodes.CONFLICT);
   }
 
+  const mobile = normalizeMobile(input.mobile);
+  const mobileTaken = await prisma.user.findUnique({
+    where: { mobile },
+    select: { id: true },
+  });
+  if (mobileTaken) {
+    throw new AppError(
+      'This mobile is already registered — use phone login or another number',
+      409,
+      ErrorCodes.CONFLICT,
+    );
+  }
+
   // Stable OTP key for email channel (before account exists)
-  const mobile = syntheticMobileFromEmail(email, 0);
+  const otpKey = syntheticMobileFromEmail(email, 0);
   return requestOtp({
-    mobile,
+    mobile: otpKey,
     purpose: 'SIGNUP',
     email,
     fullName: input.fullName,
@@ -198,6 +203,7 @@ export async function customerRequestEmailSignupOtp(input: {
 export async function customerRegisterWithEmail(input: {
   fullName: string;
   email: string;
+  mobile: string;
   password: string;
   otp: string;
 }) {
@@ -207,13 +213,28 @@ export async function customerRegisterWithEmail(input: {
     throw new AppError('Email already registered', 409, ErrorCodes.CONFLICT);
   }
 
+  const mobile = normalizeMobile(input.mobile);
+  if (mobile.length < 12) {
+    throw new AppError('Invalid mobile number', 400, ErrorCodes.INVALID_REQUEST);
+  }
+  const mobileTaken = await prisma.user.findUnique({
+    where: { mobile },
+    select: { id: true },
+  });
+  if (mobileTaken) {
+    throw new AppError(
+      'This mobile is already registered — use phone login or another number',
+      409,
+      ErrorCodes.CONFLICT,
+    );
+  }
+
   await verifyOtp({
     mobile: syntheticMobileFromEmail(email, 0),
     otp: input.otp,
     purpose: 'SIGNUP',
   });
 
-  const mobile = await allocateEmailMobile(email);
   const passwordHash = await hashSecret(input.password);
 
   const user = await prisma.user.create({

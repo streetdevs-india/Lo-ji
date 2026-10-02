@@ -53,6 +53,7 @@ export function AuthModal({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [whatsappUrl, setWhatsappUrl] = useState('')
+  const [whatsappOpened, setWhatsappOpened] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{
     name?: string
     mobile?: string
@@ -112,14 +113,16 @@ export function AuthModal({
       return
     }
 
-    if (payload.whatsappUrl) {
-      setWhatsappUrl(payload.whatsappUrl)
-      setStep('whatsapp')
-      return
-    }
-
-    onClose()
-    onContinue?.()
+    // Signup / new user — WhatsApp message is mandatory before continue
+    const wa =
+      payload.whatsappUrl ||
+      buildWhatsAppVerifyUrl({
+        name: payload.displayName,
+        mobile: payload.mobileOrEmail,
+      })
+    setWhatsappUrl(wa)
+    setWhatsappOpened(false)
+    setStep('whatsapp')
   }
 
   async function requestOtp() {
@@ -288,6 +291,7 @@ export function AuthModal({
         user: { fullName: string | null; email?: string | null; mobile: string }
         isNewUser?: boolean
         welcomeCoupon?: unknown
+        whatsapp?: { clickToChatUrl?: string } | null
       }>('/auth/register-email', {
         method: 'POST',
         body: JSON.stringify({
@@ -297,11 +301,19 @@ export function AuthModal({
           otp: otp.replace(/\D/g, '').slice(0, 6),
         }),
       })
+      const displayName = res.data?.user.fullName || name || 'Customer'
+      const url =
+        res.data?.whatsapp?.clickToChatUrl ||
+        buildWhatsAppVerifyUrl({
+          name: displayName,
+          mobile: res.data?.user.mobile || email.trim(),
+        })
       finishAuth({
-        displayName: res.data?.user.fullName || name || 'Customer',
+        displayName,
         mobileOrEmail: res.data?.user.email || email.trim(),
         isNewUser: true,
         welcomeCoupon: res.data?.welcomeCoupon,
+        whatsappUrl: url,
       })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'OTP verification failed')
@@ -334,14 +346,24 @@ export function AuthModal({
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget) {
+          // WhatsApp step is mandatory — do not dismiss by backdrop
+          if (step === 'whatsapp' && !whatsappOpened) return
+          onClose()
+        }
       }}
     >
       <div className="relative my-auto w-full max-w-md overflow-hidden rounded-[28px] border border-white/10 bg-[#0c1014] text-white shadow-2xl">
         <button
           type="button"
           aria-label="Close"
-          onClick={onClose}
+          onClick={() => {
+            if (step === 'whatsapp' && !whatsappOpened) {
+              setError('Send the WhatsApp message first to continue.')
+              return
+            }
+            onClose()
+          }}
           className="absolute right-4 top-4 z-10 rounded-full bg-white/10 p-2 text-slate-300 hover:bg-white/20"
         >
           <X className="size-4" />
@@ -658,31 +680,38 @@ export function AuthModal({
           {step === 'whatsapp' && (
             <>
               <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-100">
-                First-time signup verified. Send a WhatsApp message to finish —
-                you get one free welcome coupon.
+                OTP verified. Next step is required: open WhatsApp and send the
+                verification message. You cannot continue without this.
               </div>
               <a
                 href={whatsappUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => setWhatsappOpened(true)}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] text-sm font-bold text-[#053b1f]"
               >
                 <MessageCircle className="size-4" />
-                Verify &amp; send message
+                Send WhatsApp message
               </a>
               <p className="text-center text-[11px] text-slate-500">
-                Opens WhatsApp ({BRAND.whatsappDisplay}). Press Send on WhatsApp.
+                Opens WhatsApp ({BRAND.whatsappDisplay}). Press Send in WhatsApp.
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose()
-                  onContinue?.()
-                }}
-                className="w-full rounded-xl border border-white/10 py-3 text-sm font-bold text-white hover:bg-white/5"
-              >
-                Continue to my free coupon
-              </button>
+              {whatsappOpened ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose()
+                    onContinue?.()
+                  }}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
+                >
+                  I sent it — continue
+                </button>
+              ) : (
+                <p className="text-center text-[11px] font-semibold text-amber-200/90">
+                  Tap “Send WhatsApp message” first to unlock continue.
+                </p>
+              )}
             </>
           )}
 

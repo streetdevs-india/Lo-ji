@@ -4,9 +4,9 @@ export const BRAND = {
   ink: '#080b0d',
   inkSoft: '#101417',
   /** Support WhatsApp / contact (digits only, country code included) */
-  whatsapp: '917082171035',
+  whatsapp: '919599741960',
   /** Display form for UI */
-  whatsappDisplay: '+91 70821 71035',
+  whatsappDisplay: '+91 95997 41960',
 } as const
 
 /** Clean Unsplash restaurant interior — no people / no UI artifacts */
@@ -58,13 +58,13 @@ export function buildWhatsAppVerifyUrl(input: {
     input.time ??
     new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
   const text = [
-    'NEW USER VERIFIED — REDEEM',
+    'NEW USER VERIFIED — Lo-ji',
     `Name: ${input.name}`,
     `Mobile: +${input.mobile.replace(/^\+/, '')}`,
     'Status: VERIFIED',
     `Time: ${time}`,
     '',
-    'A new customer has successfully verified their mobile number on REDEEM.',
+    'A new customer has successfully verified on Lo-ji.',
   ].join('\n')
   return `https://wa.me/${BRAND.whatsapp}?text=${encodeURIComponent(text)}`
 }

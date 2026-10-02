@@ -111,13 +111,13 @@ export function buildClickToChatUrl(params: {
 }) {
   const number = env.whatsapp.businessNumber.replace(/\D/g, '');
   const text = [
-    'NEW USER VERIFIED — REDEEM',
+    'NEW USER VERIFIED — Lo-ji',
     `Name: ${params.name}`,
     `Mobile: ${params.mobile}`,
     `Status: ${params.status}`,
     `Time: ${params.verifiedAt}`,
     '',
-    'A new customer has successfully verified their mobile number on REDEEM.',
+    'A new customer has successfully verified on Lo-ji.',
   ].join('\n');
 
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;

@@ -240,12 +240,36 @@ export async function customerRegisterWithEmail(input: {
   });
 
   const token = signToken({ sub: user.id, role: user.role });
+  const verifiedAt = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+  const clickToChatUrl = buildClickToChatUrl({
+    name: user.fullName ?? input.fullName,
+    mobile: user.mobile,
+    status: 'VERIFIED',
+    verifiedAt,
+  });
+
+  void sendWhatsAppMessage({
+    mobile: user.mobile,
+    userId: user.id,
+    messageType: 'NEW_USER_VERIFIED',
+    payload: {
+      name: user.fullName ?? input.fullName,
+      mobile: user.mobile,
+      email,
+      time: verifiedAt,
+      status: 'VERIFIED',
+    },
+  });
+
   return {
     token,
     user: sanitizeUser(user),
     isNewUser: true,
     welcomeCoupon: welcomeClaim,
-    whatsapp: null,
+    whatsapp: {
+      clickToChatUrl,
+      apiEnabled: false,
+    },
   };
 }
 

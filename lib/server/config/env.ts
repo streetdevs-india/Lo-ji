@@ -56,7 +56,7 @@ export const env = {
   whatsapp: {
     apiKey: optional('AISENSY_API_KEY'),
     campaignUrl: optional('AISENSY_CAMPAIGN_URL'),
-    businessNumber: optional('WHATSAPP_BUSINESS_NUMBER', '917082171035'),
+    businessNumber: optional('WHATSAPP_BUSINESS_NUMBER', '919599741960'),
     enabled: bool('WHATSAPP_ENABLED', false),
   },
 

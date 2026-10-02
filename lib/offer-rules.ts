@@ -94,6 +94,14 @@ export function summarizeOfferRules(rules: OfferRules): string[] {
     lines.push(`${rules.perUserQuota} use(s) per member`)
   if (rules.onePerDay || rules.perDayLimit === 1) lines.push('One per day')
   else if (rules.perDayLimit != null) lines.push(`Max ${rules.perDayLimit}/day`)
+  if (rules.billStepAmount != null && rules.billStepAmount > 0) {
+    lines.push(
+      `Stack: 1 voucher per ₹${rules.billStepAmount} bill` +
+        (rules.maxStackPerBill != null
+          ? ` (max ${rules.maxStackPerBill}/bill)`
+          : ''),
+    )
+  }
   if (rules.onePerVisit || rules.perVisitLimit === 1) lines.push('One per visit')
   if (rules.dineInOnly || rules.channel === 'dine_in') lines.push('Dine-in only')
   if (rules.takeawayAllowed && !rules.dineInOnly) lines.push('Takeaway allowed')
@@ -125,8 +133,11 @@ export function isBlackoutToday(rules: OfferRules, now = new Date()): boolean {
 }
 
 export function maxVouchersForBill(rules: OfferRules, billAmount: number): number {
-  const step = rules.billStepAmount ?? rules.minBill
+  // Only explicit billStepAmount enables multi-voucher stacking.
+  // Do NOT fall back to minBill — that would wrongly stack % / single-use offers.
+  const step = rules.billStepAmount
   if (!step || step <= 0) return 1
+  if (!Number.isFinite(billAmount) || billAmount <= 0) return 0
   const byBill = Math.floor(billAmount / step)
   const capped =
     rules.maxStackPerBill != null

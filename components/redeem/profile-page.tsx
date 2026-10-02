@@ -350,8 +350,14 @@ export function ProfilePage({
 
   const hasMembership =
     Boolean(activity?.hasMembership) || Boolean(activity?.membership)
-  const memberOutlets =
+  const memberOutlets = (
     activity?.outlets ?? activity?.membership?.outlets ?? []
+  ).map((o) => ({
+    ...o,
+    coupons: (o.coupons ?? []).filter(
+      (c) => !c.isWelcomeCoupon && c.membershipRequired !== false,
+    ),
+  }))
   const outletCities = useMemo(() => {
     const set = new Set<string>()
     for (const o of memberOutlets) {

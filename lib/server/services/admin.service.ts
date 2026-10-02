@@ -217,19 +217,20 @@ export async function listOutletsAdmin(query: Record<string, unknown>) {
     prisma.outlet.count({ where }),
   ]);
 
-  // Ensure every outlet has an admin-visible login password (and matching hash).
+  // Admin-visible login password (auth still uses User.passwordHash).
+  // Ensure every outlet with an admin has a recoverable password for support login.
   const { generateOutletPassword } = await import('../integrations/email/client');
   const items = await Promise.all(
     rawItems.map(async (outlet) => {
+      const { admins, ...rest } = outlet;
+      const adminUserId = admins[0]?.user?.id;
+      if (!adminUserId) return rest;
+
       if (outlet.loginPassword) {
-        const { admins: _admins, ...rest } = outlet;
         return rest;
       }
-      const adminUserId = outlet.admins[0]?.user?.id;
-      if (!adminUserId) {
-        const { admins: _admins, ...rest } = outlet;
-        return rest;
-      }
+
+      // No stored plaintext — generate once, sync hash, return for admin list.
       const plainPassword = generateOutletPassword();
       const passwordHash = await hashSecret(plainPassword);
       await prisma.$transaction([
@@ -242,7 +243,6 @@ export async function listOutletsAdmin(query: Record<string, unknown>) {
           data: { loginPassword: plainPassword },
         }),
       ]);
-      const { admins: _admins, ...rest } = outlet;
       return { ...rest, loginPassword: plainPassword };
     }),
   );

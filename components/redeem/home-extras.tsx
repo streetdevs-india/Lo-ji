@@ -1148,7 +1148,7 @@ export function FaqSection() {
                   Still have questions?
                 </p>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  WhatsApp support · +91 95997 41960
+                  WhatsApp support · {BRAND.whatsappDisplay}
                 </p>
               </div>
             </div>

@@ -45,6 +45,8 @@ import {
   updateSettingsSchema,
   updateStatusSchema,
   updateOutletProfileSchema,
+  adminUpdateOutletSchema,
+  updateCampaignSchema,
   validateCouponSchema,
   verifyOtpSchema,
 } from '../validators';
@@ -580,7 +582,7 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
 
     // ── Super admin ──
     if (method === 'POST' && match(parts, 'admin/auth/login')) {
-      rateLimit(`admin-login:${clientIp(req)}`, 20, 15 * 60_000);
+      rateLimit(`admin-login:${clientIp(req)}`, 8, 15 * 60_000);
       const body = parseOrThrow(adminLoginSchema, await readJson(req));
       const data = await authService.adminLogin(body);
       await setAuthCookie('admin', data.token);
@@ -744,7 +746,12 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
         }
         if (m && method === 'PATCH') {
           await requirePermission(admin, 'outlets');
-          return jsonOk(await prisma.outlet.update({ where: { id: m.id }, data: await readJson(req) }), 'Outlet updated');
+          const body = parseOrThrow(adminUpdateOutletSchema, await readJson(req));
+          const updated = await prisma.outlet.update({
+            where: { id: m.id },
+            data: body as never,
+          });
+          return jsonOk(updated, 'Outlet updated');
         }
       }
 
@@ -1089,7 +1096,10 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
         }
         if (m && method === 'PATCH') {
           await requirePermission(admin, 'campaigns');
-          return jsonOk(await prisma.campaign.update({ where: { id: m.id }, data: await readJson(req) }));
+          const body = parseOrThrow(updateCampaignSchema, await readJson(req));
+          return jsonOk(
+            await prisma.campaign.update({ where: { id: m.id }, data: body as never }),
+          );
         }
         if (m && method === 'DELETE') {
           await requirePermission(admin, 'campaigns');

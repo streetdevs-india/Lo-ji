@@ -1724,6 +1724,7 @@ function OutletsPanel() {
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [flash, setFlash] = useState('')
+  const [revealedPass, setRevealedPass] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1753,6 +1754,35 @@ function OutletsPanel() {
       window.setTimeout(() => setFlash(''), 3500)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Update failed')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const resetPassword = async (id: string) => {
+    setBusyId(id)
+    setError(null)
+    try {
+      const res = await api<{
+        temporaryPassword?: string
+        email?: string | null
+        outletId?: string
+        emailed?: boolean
+      }>(`/admin/outlets/${id}/reset-password`, { method: 'POST' })
+      const pw = res.data?.temporaryPassword
+      if (pw) {
+        setRevealedPass((prev) => ({ ...prev, [id]: pw }))
+        setFlash(
+          res.data?.emailed
+            ? `New password generated and emailed to ${res.data.email || 'outlet'}.`
+            : `New password (shown once): ${pw}`,
+        )
+      } else {
+        setFlash('Password reset.')
+      }
+      window.setTimeout(() => setFlash(''), 15000)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Password reset failed')
     } finally {
       setBusyId(null)
     }
@@ -1835,8 +1865,11 @@ function OutletsPanel() {
                           Password
                         </dt>
                         <dd className="mt-0.5 break-all font-mono text-sm font-black tracking-wide text-emerald-950">
-                          {o.loginPassword || '—'}
+                          {revealedPass[o.id] || o.loginPassword || '—'}
                         </dd>
+                        <p className="mt-1 text-[10px] font-medium text-emerald-800/70">
+                          Outlet ID + password se login
+                        </p>
                       </div>
                       <div className="col-span-2 rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
                         <dt className="font-bold uppercase tracking-wider text-slate-400">
@@ -1875,6 +1908,14 @@ function OutletsPanel() {
                     </dl>
 
                     <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === o.id}
+                        onClick={() => void resetPassword(o.id)}
+                        className="inline-flex h-10 items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 disabled:opacity-50"
+                      >
+                        Reset password
+                      </button>
                       {o.status !== 'ACTIVE' ? (
                         <button
                           type="button"
@@ -1932,7 +1973,11 @@ function OutletsPanel() {
                           {o.codePrefix || '—'}
                         </td>
                         <td className="px-4 py-3 align-top font-mono text-xs font-black text-emerald-800">
-                          {o.loginPassword || '—'}
+                          {revealedPass[o.id] ? (
+                            <span className="break-all">{revealedPass[o.id]}</span>
+                          ) : (
+                            <span className="text-slate-400">••••••••</span>
+                          )}
                         </td>
                         <td className="px-4 py-3 align-top text-xs text-slate-600">
                           <p className="break-all">{o.email || '—'}</p>
@@ -1966,25 +2011,35 @@ function OutletsPanel() {
                           </span>
                         </td>
                         <td className="px-4 py-3 align-top">
-                          {o.status !== 'ACTIVE' ? (
+                          <div className="flex flex-col gap-1.5">
                             <button
                               type="button"
                               disabled={busyId === o.id}
-                              onClick={() => setStatus(o.id, 'ACTIVE')}
-                              className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                              onClick={() => void resetPassword(o.id)}
+                              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 disabled:opacity-50"
                             >
-                              Activate
+                              Reset password
                             </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busyId === o.id}
-                              onClick={() => setStatus(o.id, 'SUSPENDED')}
-                              className="rounded-lg border px-3 py-1.5 text-xs font-bold disabled:opacity-50"
-                            >
-                              Deactivate
-                            </button>
-                          )}
+                            {o.status !== 'ACTIVE' ? (
+                              <button
+                                type="button"
+                                disabled={busyId === o.id}
+                                onClick={() => setStatus(o.id, 'ACTIVE')}
+                                className="rounded-lg bg-[var(--redeem-red)] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                              >
+                                Activate
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyId === o.id}
+                                onClick={() => setStatus(o.id, 'SUSPENDED')}
+                                className="rounded-lg border px-3 py-1.5 text-xs font-bold disabled:opacity-50"
+                              >
+                                Deactivate
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}

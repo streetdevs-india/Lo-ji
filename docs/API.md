@@ -38,5 +38,4 @@ Auth: HTTP-only cookies (or `Authorization: Bearer <token>`).
 
 ## Seed credentials
 
-- Super Admin: `admin@redeem.app` / `Admin@12345`
-- Outlet Admin: `outlet@redeem.app` / `Outlet@12345`
+Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` and `OUTLET_EMAIL` / `OUTLET_PASSWORD` in `.env` before `prisma db seed`. Do not commit real passwords. After seeding, change passwords and never reuse example values in production.

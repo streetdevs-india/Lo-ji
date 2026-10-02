@@ -17,7 +17,10 @@ async function main() {
     throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD in .env before seeding')
   }
   const outletEmail = (process.env.OUTLET_EMAIL || 'outlet@redeem.app').toLowerCase()
-  const outletPass = process.env.OUTLET_PASSWORD || 'Outlet@12345'
+  const outletPass = process.env.OUTLET_PASSWORD?.trim()
+  if (!outletPass) {
+    throw new Error('Set OUTLET_PASSWORD in .env before seeding')
+  }
 
   const passwordHash = await argon2.hash(adminPassword, { type: argon2.argon2id })
   const outletPassword = await argon2.hash(outletPass, { type: argon2.argon2id })
@@ -159,7 +162,7 @@ async function main() {
       status: 'ACTIVE',
       coverImage:
         'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80',
-      loginPassword: outletPass,
+      loginPassword: null,
       openingInfo: {
         days: 'Mon–Sat',
         open: '10:30 AM',
@@ -182,7 +185,7 @@ async function main() {
       coverImage:
         'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80',
       status: 'ACTIVE',
-      loginPassword: outletPass,
+      loginPassword: null,
       openingInfo: {
         days: 'Mon–Sat',
         open: '10:30 AM',

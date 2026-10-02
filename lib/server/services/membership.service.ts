@@ -82,6 +82,9 @@ export async function listMembershipPlans() {
                   status: 'ACTIVE',
                   validFrom: { lte: now },
                   validUntil: { gte: now },
+                  // Member brochure only — never free-welcome offers here
+                  membershipRequired: true,
+                  isWelcomeCoupon: false,
                 },
                 select: {
                   id: true,
@@ -93,6 +96,7 @@ export async function listMembershipPlans() {
                   validFrom: true,
                   validUntil: true,
                   membershipRequired: true,
+                  isWelcomeCoupon: true,
                   perUserLimit: true,
                   usageLimit: true,
                   termsConditions: true,
@@ -425,6 +429,19 @@ export async function verifyMembershipPayment(input: {
     return { payment, membership, alreadyProcessed: true };
   }
 
+  // Bind client order id to the payment row — prevents paying a cheap order
+  // then verifying against a more expensive pending payment.
+  if (
+    !payment.razorpayOrderId ||
+    payment.razorpayOrderId !== input.razorpay_order_id
+  ) {
+    throw new AppError(
+      'Payment order mismatch',
+      400,
+      ErrorCodes.PAYMENT_VERIFICATION_FAILED,
+    );
+  }
+
   const valid = verifyPaymentSignature({
     orderId: input.razorpay_order_id,
     paymentId: input.razorpay_payment_id,
@@ -432,10 +449,6 @@ export async function verifyMembershipPayment(input: {
   });
 
   if (!valid) {
-    await prisma.payment.update({
-      where: { id: payment.id },
-      data: { status: 'FAILED' },
-    });
     throw new AppError(
       'Payment verification failed',
       400,
@@ -520,12 +533,63 @@ export async function activateMembershipFromPayment(input: {
 
     try {
       const { grantMembershipBrochurePacks } = await import('./coupon.service');
-      await grantMembershipBrochurePacks(
+      const grant = await grantMembershipBrochurePacks(
         result.payment.userId,
         result.membership.planId,
       );
-    } catch {
-      /* brochure grant is best-effort */
+      await prisma.payment.update({
+        where: { id: result.payment.id },
+        data: {
+          metadata: {
+            ...(((result.payment.metadata as Record<string, unknown> | null) ??
+              {}) as Record<string, unknown>),
+            brochureGrant: {
+              issued: grant.issued,
+              at: new Date().toISOString(),
+              ok: true,
+            },
+          } as Prisma.InputJsonValue,
+        },
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Brochure grant failed';
+      console.error('[membership] brochure grant failed', {
+        paymentId: result.payment.id,
+        userId: result.payment.userId,
+        membershipId: result.membership.id,
+        planId: result.membership.planId,
+        error: message,
+      });
+      try {
+        await prisma.payment.update({
+          where: { id: result.payment.id },
+          data: {
+            metadata: {
+              ...(((result.payment.metadata as Record<string, unknown> | null) ??
+                {}) as Record<string, unknown>),
+              brochureGrant: {
+                issued: 0,
+                at: new Date().toISOString(),
+                ok: false,
+                error: message,
+              },
+            } as Prisma.InputJsonValue,
+          },
+        });
+        await createInAppNotification({
+          userId: result.payment.userId,
+          type: 'SYSTEM',
+          title: 'Offers pending',
+          body: 'Membership is active. Brochure packs could not be issued automatically — contact support if offers are missing.',
+          data: {
+            membershipId: result.membership.id,
+            paymentId: result.payment.id,
+            brochureGrantError: message,
+          },
+        });
+      } catch (persistErr) {
+        console.error('[membership] failed to persist brochure grant error', persistErr);
+      }
     }
 
     const user = await prisma.user.findUnique({ where: { id: result.payment.userId } });

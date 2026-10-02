@@ -11,6 +11,11 @@ import { hashSecret, normalizeMobile, verifySecret } from '../utils/crypto';
 import { AppError, ErrorCodes } from '../utils/errors';
 import { signToken } from '../utils/jwt';
 import { createInAppNotification } from './notification.service';
+import {
+  assertLoginAllowed,
+  clearLoginFailures,
+  recordLoginFailure,
+} from '../utils/login-guard';
 
 /** Unique placeholder mobile for email-only customers (DB requires mobile). */
 function syntheticMobileFromEmail(email: string, salt = 0): string {
@@ -249,6 +254,8 @@ export async function customerLoginWithEmail(input: {
   password: string;
 }) {
   const email = input.email.trim().toLowerCase();
+  assertLoginAllowed('customer-email', email, { maxFails: 8 });
+
   const user = await prisma.user.findFirst({
     where: {
       email,
@@ -257,17 +264,21 @@ export async function customerLoginWithEmail(input: {
   });
 
   if (!user || !user.passwordHash) {
+    recordLoginFailure('customer-email', email, { maxFails: 8 });
     throw new AppError('Invalid email or password', 401, ErrorCodes.UNAUTHORIZED);
   }
 
   const ok = await verifySecret(user.passwordHash, input.password);
   if (!ok) {
+    recordLoginFailure('customer-email', email, { maxFails: 8 });
     throw new AppError('Invalid email or password', 401, ErrorCodes.UNAUTHORIZED);
   }
 
   if (user.status === 'BLOCKED' || user.status === 'DISABLED') {
     throw new AppError('Account is not active', 403, ErrorCodes.FORBIDDEN);
   }
+
+  clearLoginFailures('customer-email', email);
 
   await prisma.user.update({
     where: { id: user.id },
@@ -296,6 +307,9 @@ export async function adminLogin(input: {
   mobile?: string;
   password: string;
 }) {
+  const idKey = (input.email || input.mobile || 'unknown').toLowerCase();
+  assertLoginAllowed('admin', idKey, { maxFails: 5, lockMs: 30 * 60_000 });
+
   const user = await prisma.user.findFirst({
     where: {
       OR: [
@@ -307,11 +321,13 @@ export async function adminLogin(input: {
   });
 
   if (!user || !user.passwordHash) {
+    recordLoginFailure('admin', idKey, { maxFails: 5, lockMs: 30 * 60_000 });
     throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
   }
 
   const ok = await verifySecret(user.passwordHash, input.password);
   if (!ok) {
+    recordLoginFailure('admin', idKey, { maxFails: 5, lockMs: 30 * 60_000 });
     throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
   }
 
@@ -319,11 +335,14 @@ export async function adminLogin(input: {
     throw new AppError('Account is not active', 403, ErrorCodes.FORBIDDEN);
   }
 
+  clearLoginFailures('admin', idKey);
+
   await prisma.user.update({
     where: { id: user.id },
     data: { lastLoginAt: new Date() },
   });
 
+  // Shorter session for admin (12h) — still uses JWT_EXPIRES_IN if shorter
   const token = signToken({ sub: user.id, role: user.role });
   return { token, user: sanitizeUser(user) };
 }
@@ -344,6 +363,14 @@ export async function outletLogin(input: {
       : !looksLikeEmail && emailRaw && !emailRaw.includes('@')
         ? emailRaw
         : '';
+
+  const idKey = (
+    codePrefixLogin ||
+    emailRaw ||
+    input.mobile ||
+    'unknown'
+  ).toLowerCase();
+  assertLoginAllowed('outlet', idKey, { maxFails: 6, lockMs: 20 * 60_000 });
 
   let user =
     looksLikeEmail || input.mobile
@@ -372,6 +399,7 @@ export async function outletLogin(input: {
       },
     });
     if (!outlet) {
+      recordLoginFailure('outlet', idKey, { maxFails: 6, lockMs: 20 * 60_000 });
       throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
     }
     if (outlet.status !== 'ACTIVE') {
@@ -391,6 +419,7 @@ export async function outletLogin(input: {
       include: { user: true },
     });
     if (!linkForOutlet?.user || linkForOutlet.user.role !== UserRole.OUTLET_ADMIN) {
+      recordLoginFailure('outlet', idKey, { maxFails: 6, lockMs: 20 * 60_000 });
       throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
     }
     // When logging in with Outlet ID, always bind that outlet — even if the
@@ -399,11 +428,13 @@ export async function outletLogin(input: {
   }
 
   if (!user || !user.passwordHash) {
+    recordLoginFailure('outlet', idKey, { maxFails: 6, lockMs: 20 * 60_000 });
     throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
   }
 
   const ok = await verifySecret(user.passwordHash, input.password);
   if (!ok) {
+    recordLoginFailure('outlet', idKey, { maxFails: 6, lockMs: 20 * 60_000 });
     throw new AppError('Invalid credentials', 401, ErrorCodes.UNAUTHORIZED);
   }
 
@@ -441,6 +472,8 @@ export async function outletLogin(input: {
       ErrorCodes.FORBIDDEN,
     );
   }
+
+  clearLoginFailures('outlet', idKey);
 
   await prisma.user.update({
     where: { id: user.id },

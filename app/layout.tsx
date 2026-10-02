@@ -51,7 +51,7 @@ export default function RootLayout({
       lang="en"
       className={`${display.variable} ${body.variable} ${script.variable} antialiased`}
     >
-      <body className="min-h-screen bg-background font-sans text-foreground">
+      <body className="min-h-screen overflow-x-hidden bg-background font-sans text-foreground">
         {children}
       </body>
     </html>

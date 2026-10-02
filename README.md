@@ -22,7 +22,4 @@ npm run dev
 
 ## Dev accounts (after seed)
 
-| Role | Login | Password |
-|------|-------|----------|
-| Super Admin | admin@redeem.app | Admin@12345 |
-| Outlet Admin | outlet@redeem.app | Outlet@12345 |
+Credentials come from `.env` (`ADMIN_EMAIL` / `ADMIN_PASSWORD`, `OUTLET_EMAIL` / `OUTLET_PASSWORD`). Set strong values before seeding; change after first login. Never use example passwords in production.

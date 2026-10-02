@@ -243,6 +243,53 @@ export const updateOutletProfileSchema = z.object({
     .nullable(),
 });
 
+/** Admin PATCH /admin/outlets/:id — whitelist only (no password / status / relations). */
+export const adminUpdateOutletSchema = z
+  .object({
+    businessName: z.string().min(2).max(160).optional(),
+    ownerName: z.string().min(2).max(120).optional(),
+    mobile: z.string().min(10).max(20).optional(),
+    email: z.string().email().optional().nullable(),
+    description: z.string().max(2000).optional().nullable(),
+    address: z.string().min(5).max(400).optional().nullable(),
+    city: z.string().min(2).max(80).optional().nullable(),
+    state: z.string().max(80).optional().nullable(),
+    pincode: z.string().max(12).optional().nullable(),
+    logo: z.string().url().optional().nullable(),
+    coverImage: z.string().url().optional().nullable(),
+    categoryId: z.string().uuid().optional().nullable(),
+    brandId: z.string().uuid().optional().nullable(),
+    latitude: z.number().optional().nullable(),
+    longitude: z.number().optional().nullable(),
+    openingInfo: z
+      .object({
+        days: z.string().max(80).optional().nullable(),
+        open: z.string().max(40).optional().nullable(),
+        close: z.string().max(40).optional().nullable(),
+        note: z.string().max(200).optional().nullable(),
+      })
+      .optional()
+      .nullable(),
+  })
+  .strict();
+
+/** Admin PATCH /admin/campaigns/:id — whitelist only. */
+export const updateCampaignSchema = z
+  .object({
+    name: z.string().min(2).max(160).optional(),
+    description: z.string().max(2000).optional().nullable(),
+    couponId: z.string().uuid().optional().nullable(),
+    targetType: z
+      .enum(['ALL_USERS', 'NEW_USERS', 'MEMBERS', 'CATEGORY', 'OUTLET', 'CUSTOM'])
+      .optional(),
+    startDate: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
+    status: z
+      .enum(['DRAFT', 'SCHEDULED', 'ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED'])
+      .optional(),
+  })
+  .strict();
+
 export const updateStatusSchema = z.object({
   status: z.string().min(2),
 });

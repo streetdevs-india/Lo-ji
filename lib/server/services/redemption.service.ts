@@ -133,7 +133,7 @@ export async function redeemCouponForOutlet(input: {
   selectedItem?: string;
   deviceInfo?: Record<string, unknown>;
 }) {
-  const redemption = await prisma.$transaction(
+  const result = await prisma.$transaction(
     async (tx) => {
       let claimId = input.couponClaimId;
 
@@ -210,7 +210,19 @@ export async function redeemCouponForOutlet(input: {
         throw new AppError('Coupon has expired', 400, ErrorCodes.COUPON_EXPIRED);
       }
 
-      if (coupon.outletId && coupon.outletId !== input.outletId) {
+      if (!coupon.outletId) {
+        throw new AppError(
+          'Coupon is not bound to an outlet',
+          403,
+          ErrorCodes.COUPON_NOT_AVAILABLE_AT_OUTLET,
+        );
+      }
+      if (coupon.outletId !== input.outletId) {
+        console.warn('[redeem] cross-outlet blocked', {
+          claimId: claimRow.id,
+          couponOutletId: coupon.outletId,
+          scanningOutletId: input.outletId,
+        });
         throw new AppError(
           'Coupon is not available at this outlet',
           403,
@@ -226,6 +238,8 @@ export async function redeemCouponForOutlet(input: {
           ErrorCodes.INVALID_REQUEST,
         );
       }
+      const want = Math.max(1, Math.floor(Number(input.vouchersToUse) || 1));
+
       const needsBill =
         rules.minBill != null ||
         rules.billStepAmount != null ||
@@ -248,9 +262,17 @@ export async function redeemCouponForOutlet(input: {
           );
         }
       }
-      if (input.billAmount != null && (rules.billStepAmount || rules.minBill)) {
+
+      // Multi-voucher only when billStepAmount is set (PDF / outlet stacking rules)
+      if (rules.billStepAmount != null && rules.billStepAmount > 0) {
+        if (input.billAmount == null || Number.isNaN(input.billAmount)) {
+          throw new AppError(
+            'Enter bill amount to use multiple vouchers',
+            400,
+            ErrorCodes.INVALID_REQUEST,
+          );
+        }
         const maxV = maxVouchersForBill(rules, input.billAmount);
-        const want = input.vouchersToUse ?? 1;
         if (want > maxV) {
           throw new AppError(
             `This bill allows max ${maxV} voucher(s)`,
@@ -258,7 +280,14 @@ export async function redeemCouponForOutlet(input: {
             ErrorCodes.INVALID_REQUEST,
           );
         }
+      } else if (want > 1) {
+        throw new AppError(
+          'This offer allows only 1 voucher per redeem',
+          400,
+          ErrorCodes.INVALID_REQUEST,
+        );
       }
+
       if (rules.perDayLimit != null) {
         const start = new Date();
         start.setHours(0, 0, 0, 0);
@@ -270,9 +299,12 @@ export async function redeemCouponForOutlet(input: {
             redeemedAt: { gte: start },
           },
         });
-        if (todayCount >= rules.perDayLimit) {
+        if (todayCount + want > rules.perDayLimit) {
+          const left = Math.max(0, rules.perDayLimit - todayCount);
           throw new AppError(
-            'Daily limit reached for this offer',
+            left === 0
+              ? 'Daily limit reached for this offer'
+              : `Daily limit: only ${left} voucher(s) left today`,
             409,
             ErrorCodes.COUPON_LIMIT_REACHED,
           );
@@ -326,7 +358,7 @@ export async function redeemCouponForOutlet(input: {
         const redemptionCount = await tx.redemption.count({
           where: { couponId: coupon.id, status: 'SUCCESSFUL' },
         });
-        if (redemptionCount >= coupon.usageLimit) {
+        if (redemptionCount + want > coupon.usageLimit) {
           throw new AppError('Coupon usage limit reached', 409, ErrorCodes.COUPON_LIMIT_REACHED);
         }
       }
@@ -342,59 +374,119 @@ export async function redeemCouponForOutlet(input: {
         );
       }
 
-      const created = await tx.redemption.create({
-        data: {
-          couponClaimId: claimRow.id,
-          couponId: coupon.id,
-          userId: claimRow.user_id,
-          outletId: input.outletId,
-          outletAdminId: input.outletAdminId,
-          discountValue: coupon.discountValue,
-          status: 'SUCCESSFUL',
-          deviceInfo: {
-            ...(input.deviceInfo ?? {}),
-            billAmount: input.billAmount ?? null,
-            vouchersToUse: input.vouchersToUse ?? 1,
-            selectedItem: input.selectedItem ?? null,
-          } as Prisma.InputJsonValue,
-        },
-        include: {
-          coupon: {
-            select: {
-              id: true,
-              title: true,
-              couponType: true,
-              discountValue: true,
-            },
-          },
-          user: { select: { id: true, fullName: true, mobile: true } },
-          outlet: { select: { id: true, businessName: true } },
-        },
-      });
-
-      await tx.couponClaim.update({
-        where: { id: claimRow.id },
-        data: { status: 'REDEEMED' },
-      });
-
-      if (claimRow.coupon_unit_id) {
-        await tx.couponUnit.update({
-          where: { id: claimRow.coupon_unit_id },
-          data: { status: 'REDEEMED', redeemedAt: new Date() },
-        })
+      // Extra ACTIVE claims for same user + offer (multi-voucher on one bill)
+      type ExtraClaimRow = {
+        id: string;
+        coupon_unit_id: string | null;
+      };
+      let extraClaims: ExtraClaimRow[] = [];
+      if (want > 1) {
+        extraClaims = await tx.$queryRaw<ExtraClaimRow[]>`
+          SELECT id, coupon_unit_id
+          FROM coupon_claims
+          WHERE user_id = ${claimRow.user_id}::uuid
+            AND coupon_id = ${claimRow.coupon_id}::uuid
+            AND status = 'ACTIVE'
+            AND id <> ${claimRow.id}::uuid
+            AND expires_at > NOW()
+          ORDER BY claimed_at ASC
+          LIMIT ${want - 1}
+          FOR UPDATE
+        `;
+        if (extraClaims.length < want - 1) {
+          throw new AppError(
+            `Customer only has ${1 + extraClaims.length} active voucher(s) for this offer`,
+            409,
+            ErrorCodes.COUPON_LIMIT_REACHED,
+          );
+        }
       }
 
-      return created;
+      const allClaimRows: Array<{ id: string; coupon_unit_id: string | null }> = [
+        { id: claimRow.id, coupon_unit_id: claimRow.coupon_unit_id },
+        ...extraClaims,
+      ];
+
+      const unitDiscount = coupon.discountValue;
+      let primary:
+        | Awaited<ReturnType<typeof tx.redemption.create>>
+        | null = null;
+
+      for (let i = 0; i < allClaimRows.length; i++) {
+        const row = allClaimRows[i]!;
+        const created = await tx.redemption.create({
+          data: {
+            couponClaimId: row.id,
+            couponId: coupon.id,
+            userId: claimRow.user_id,
+            outletId: input.outletId,
+            outletAdminId: input.outletAdminId,
+            discountValue: unitDiscount,
+            status: 'SUCCESSFUL',
+            deviceInfo: {
+              ...(input.deviceInfo ?? {}),
+              billAmount: input.billAmount ?? null,
+              vouchersToUse: want,
+              voucherIndex: i + 1,
+              selectedItem: input.selectedItem ?? null,
+            } as Prisma.InputJsonValue,
+          },
+          include: {
+            coupon: {
+              select: {
+                id: true,
+                title: true,
+                couponType: true,
+                discountValue: true,
+              },
+            },
+            user: { select: { id: true, fullName: true, mobile: true } },
+            outlet: { select: { id: true, businessName: true } },
+          },
+        });
+        if (i === 0) primary = created;
+
+        await tx.couponClaim.update({
+          where: { id: row.id },
+          data: { status: 'REDEEMED' },
+        });
+
+        if (row.coupon_unit_id) {
+          await tx.couponUnit.update({
+            where: { id: row.coupon_unit_id },
+            data: { status: 'REDEEMED', redeemedAt: new Date() },
+          });
+        }
+      }
+
+      if (!primary) {
+        throw new AppError('Redemption failed', 500, ErrorCodes.INTERNAL_SERVER_ERROR);
+      }
+
+      return { redemption: primary, vouchersUsed: want, unitDiscount };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
+
+  const { redemption, vouchersUsed, unitDiscount } = result as {
+    redemption: Awaited<ReturnType<typeof prisma.redemption.create>> & {
+      coupon: { id: string; title: string; couponType: string; discountValue: unknown };
+      user: { id: string; fullName: string | null; mobile: string };
+      outlet: { id: string; businessName: string };
+    };
+    vouchersUsed: number;
+    unitDiscount: unknown;
+  };
 
   await createInAppNotification({
     userId: redemption.userId,
     type: 'COUPON_REDEEMED',
     title: 'Coupon redeemed',
-    body: `${redemption.coupon.title} was redeemed at ${redemption.outlet.businessName}.`,
-    data: { redemptionId: redemption.id },
+    body:
+      vouchersUsed > 1
+        ? `${redemption.coupon.title} ×${vouchersUsed} redeemed at ${redemption.outlet.businessName}.`
+        : `${redemption.coupon.title} was redeemed at ${redemption.outlet.businessName}.`,
+    data: { redemptionId: redemption.id, vouchersUsed },
   });
 
   void sendWhatsAppMessage({
@@ -408,11 +500,17 @@ export async function redeemCouponForOutlet(input: {
     },
   });
 
+  const unit = Number(unitDiscount);
+  const totalDiscount =
+    Number.isFinite(unit) && vouchersUsed > 1 ? unit * vouchersUsed : unitDiscount;
+
   return {
     id: redemption.id,
     status: redemption.status,
     redeemedAt: redemption.redeemedAt,
     discountValue: redemption.discountValue,
+    vouchersUsed,
+    totalDiscount,
     coupon: redemption.coupon,
     customer: {
       id: redemption.user.id,
@@ -433,12 +531,14 @@ async function findClaim(qrToken?: string, couponCode?: string) {
   }
 
   if (couponCode) {
+    // Only the per-customer code — never the shared marketing coupon.couponCode
+    // (that would resolve another customer's latest claim).
     return prisma.couponClaim.findFirst({
       where: {
-        OR: [
-          { uniqueCustomerCouponCode: couponCode },
-          { coupon: { couponCode } },
-        ],
+        uniqueCustomerCouponCode: {
+          equals: couponCode.trim(),
+          mode: 'insensitive',
+        },
       },
       include: claimInclude,
       orderBy: { claimedAt: 'desc' },
@@ -477,7 +577,13 @@ async function evaluateClaim(
   if (claim.coupon.status !== 'ACTIVE') {
     return { status: 'DISABLED', message: 'Coupon is not active' };
   }
-  if (claim.coupon.outletId && claim.coupon.outletId !== outletId) {
+  if (!claim.coupon.outletId) {
+    return {
+      status: 'NOT_AVAILABLE_AT_THIS_OUTLET',
+      message: 'Coupon is not bound to an outlet',
+    };
+  }
+  if (claim.coupon.outletId !== outletId) {
     const name = claim.coupon.outlet?.businessName ?? 'another outlet';
     const prefix = claim.coupon.outlet?.codePrefix;
     const scanning = await prisma.outlet.findUnique({

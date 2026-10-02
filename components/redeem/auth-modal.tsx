@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, Eye, EyeOff, Loader2, MessageCircle, X } from 'lucide-react'
 import { notifyAuthChanged } from '@/components/redeem/chrome'
-import { api, buildWhatsAppVerifyUrl } from '@/lib/redeem'
+import { api, buildWhatsAppVerifyUrl, BRAND } from '@/lib/redeem'
 import {
   FieldHint,
   firstError,
@@ -671,7 +671,7 @@ export function AuthModal({
                 Verify &amp; send message
               </a>
               <p className="text-center text-[11px] text-slate-500">
-                Opens WhatsApp (+91 95997 41960). Press Send on WhatsApp.
+                Opens WhatsApp ({BRAND.whatsappDisplay}). Press Send on WhatsApp.
               </p>
               <button
                 type="button"

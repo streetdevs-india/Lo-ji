@@ -72,6 +72,7 @@ type OutletCoupon = {
   validFrom?: string
   validUntil?: string
   membershipRequired?: boolean
+  isWelcomeCoupon?: boolean
   shortDescription?: string | null
   description?: string | null
   brochurePack?: string
@@ -1272,7 +1273,9 @@ function OutletDetailsPage({
   onClaim: (c: OutletCoupon) => void
   onNeedMembership: () => void
 }) {
-  const coupons = outlet.coupons ?? []
+  const coupons = (outlet.coupons ?? []).filter(
+    (c) => !c.isWelcomeCoupon && c.membershipRequired !== false,
+  )
   const thumb = outlet.coverImage || outlet.logo || null
   const location = [outlet.address, outlet.city, outlet.state, outlet.pincode]
     .filter(Boolean)

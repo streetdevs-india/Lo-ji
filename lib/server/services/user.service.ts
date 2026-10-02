@@ -78,6 +78,7 @@ export async function getActivity(userId: string) {
         status: 'ACTIVE' as const,
         validFrom: { lte: now },
         validUntil: { gte: now },
+        membershipRequired: true,
         isWelcomeCoupon: false,
       },
       select: outletCouponSelect,

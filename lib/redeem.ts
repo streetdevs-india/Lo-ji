@@ -3,7 +3,10 @@ export const BRAND = {
   redSoft: '#ff4d8a',
   ink: '#080b0d',
   inkSoft: '#101417',
-  whatsapp: '919599741960',
+  /** Support WhatsApp / contact (digits only, country code included) */
+  whatsapp: '917082171035',
+  /** Display form for UI */
+  whatsappDisplay: '+91 70821 71035',
 } as const
 
 /** Clean Unsplash restaurant interior — no people / no UI artifacts */

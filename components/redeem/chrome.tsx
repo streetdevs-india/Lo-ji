@@ -562,16 +562,53 @@ export function SiteFooter() {
           />
         </div>
 
+        {/* Contact / Help */}
+        <div className="mx-auto mt-8 max-w-md rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-4 text-center sm:mt-10 sm:px-5 sm:py-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
+            Help &amp; contact
+          </p>
+          <p className="mt-1.5 text-sm text-white/70">
+            Coupons, membership ya outlet login — WhatsApp pe poochho.
+          </p>
+          <div className="mt-3.5 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-center sm:gap-3">
+            <a
+              href={`tel:+${BRAND.whatsapp}`}
+              className="inline-flex h-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-4 font-mono text-sm font-bold tracking-wide text-white transition hover:bg-white/10"
+            >
+              {BRAND.whatsappDisplay}
+            </a>
+            <a
+              href={`https://wa.me/${BRAND.whatsapp}?text=${encodeURIComponent(
+                'Hi Lo-ji, I need help with ',
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 text-sm font-bold text-[#052e16] transition hover:brightness-110"
+            >
+              <span className="[&>svg]:size-4">
+                <WhatsAppIcon />
+              </span>
+              Chat on WhatsApp
+            </a>
+          </div>
+        </div>
+
         {/* Nav links */}
         <nav className="mt-7 flex flex-wrap items-center justify-center gap-x-1 gap-y-2 text-[13px] font-medium text-white sm:mt-8 sm:text-[15px]">
           {[
             { href: '/how-it-works', label: 'About' },
             { href: '/join-outlet', label: 'For Outlets' },
             { href: '/help', label: 'FAQ' },
-            { href: '/help', label: 'Contact' },
+            { href: `https://wa.me/${BRAND.whatsapp}`, label: 'Contact', external: true },
           ].map((l, i, arr) => (
             <span key={l.label} className="inline-flex items-center">
-              <a href={l.href} className="px-2 py-1 transition hover:opacity-80 sm:px-3">
+              <a
+                href={l.href}
+                {...('external' in l && l.external
+                  ? { target: '_blank', rel: 'noreferrer' }
+                  : {})}
+                className="px-2 py-1 transition hover:opacity-80 sm:px-3"
+              >
                 {l.label}
               </a>
               {i < arr.length - 1 ? (

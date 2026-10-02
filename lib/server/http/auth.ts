@@ -75,12 +75,25 @@ export async function requireOutlet(req: Request): Promise<AuthUser> {
 
   const user = await loadUser(token, [UserRole.OUTLET_ADMIN, UserRole.SUPER_ADMIN]);
 
-  if (user.role === UserRole.OUTLET_ADMIN && !user.outletId) {
-    const link = await prisma.outletAdmin.findFirst({
-      where: { userId: user.id, status: 'ACTIVE' },
-      select: { id: true, outletId: true },
-    });
-    if (!link) throw new AppError('Outlet assignment not found', 403, ErrorCodes.FORBIDDEN);
+  // Always re-check ACTIVE assignment from DB so revoked links cannot use a stale JWT outletId.
+  if (user.role === UserRole.OUTLET_ADMIN) {
+    const link = user.outletId
+      ? await prisma.outletAdmin.findFirst({
+          where: {
+            userId: user.id,
+            outletId: user.outletId,
+            status: 'ACTIVE',
+          },
+          select: { id: true, outletId: true },
+        })
+      : await prisma.outletAdmin.findFirst({
+          where: { userId: user.id, status: 'ACTIVE' },
+          select: { id: true, outletId: true },
+          orderBy: { createdAt: 'asc' },
+        });
+    if (!link) {
+      throw new AppError('Outlet assignment not found', 403, ErrorCodes.FORBIDDEN);
+    }
     user.outletId = link.outletId;
     user.outletAdminId = link.id;
   }

@@ -274,11 +274,15 @@ function RedeemPanel({
     offerRules.billStepAmount != null ||
     (offerRules.maxStackPerBill != null && offerRules.maxStackPerBill > 1)
   const billNum = Number(billAmount)
-  const billOk = Number.isFinite(billNum) && billNum >= 0
+  const billOk =
+    billAmount.trim() !== '' && Number.isFinite(billNum) && billNum >= 0
   const maxVouchers =
-    needsBill && billOk
+    offerRules.billStepAmount != null &&
+    offerRules.billStepAmount > 0 &&
+    billOk &&
+    billNum > 0
       ? maxVouchersForBill(offerRules, billNum)
-      : offerRules.maxStackPerBill ?? 1
+      : 1
   const vouchersNum = Math.max(1, Math.floor(Number(vouchersToUse) || 1))
 
   const runValidate = async (body: {
@@ -424,9 +428,9 @@ function RedeemPanel({
         </button>
       </div>
 
-      <h2 className="mt-6 font-display text-2xl font-black text-slate-950">
+      <h2 className="mt-6 font-display text-2xl font-black tracking-tight text-slate-950">
         {redeemed
-          ? 'Redeemed successfully'
+          ? 'Done — coupon redeemed'
           : mode === 'scan'
             ? 'Scan customer QR'
             : 'Enter coupon code'}
@@ -448,26 +452,72 @@ function RedeemPanel({
       </p>
 
       {redeemed && validation?.data ? (
-        <div className="mt-6 rounded-2xl bg-emerald-50 p-5 text-emerald-800">
-          <Check className="size-8" />
-          <p className="mt-3 font-black">
-            {validation.data.coupon?.title ?? 'Coupon'}
-          </p>
-          <p className="mt-1 text-sm">
-            Redeemed for {validation.data.customer?.fullName ?? 'customer'}.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setCode('')
-              setQrToken('')
-              resetFlow()
-              setScannerKey((k) => k + 1)
-            }}
-            className="mt-4 inline-flex h-11 items-center rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white"
-          >
-            Redeem another
-          </button>
+        <div className="mt-6 overflow-hidden rounded-2xl bg-[#0a0d10] text-white shadow-[0_20px_50px_rgba(9,12,15,.35)]">
+          <div className="relative px-5 pb-5 pt-6">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-[var(--redeem-red)]/25 blur-3xl"
+            />
+            <div className="relative flex items-start gap-4">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[var(--redeem-red)] text-white shadow-[0_10px_28px_rgba(255,45,111,.45)]">
+                <Check className="size-7" strokeWidth={2.5} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--redeem-red)]">
+                  Redeemed
+                </p>
+                <p className="mt-1 font-display text-xl font-extrabold tracking-tight">
+                  {validation.data.coupon?.title ?? 'Coupon'}
+                </p>
+                <p className="mt-1.5 text-sm text-white/60">
+                  Applied for{' '}
+                  <span className="font-semibold text-white">
+                    {validation.data.customer?.fullName ?? 'customer'}
+                  </span>
+                  {validation.data.customer?.mobile
+                    ? ` · ${validation.data.customer.mobile}`
+                    : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="relative mt-5 grid gap-2 sm:grid-cols-2">
+              <div className="rounded-xl bg-white/5 px-3.5 py-3 ring-1 ring-white/10">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                  Code
+                </p>
+                <p className="mt-1 break-all font-mono text-sm font-bold tracking-wide text-white">
+                  {validation.data.uniqueCustomerCouponCode ?? '—'}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/5 px-3.5 py-3 ring-1 ring-white/10">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-white/40">
+                  Benefit
+                </p>
+                <p className="mt-1 text-sm font-bold text-[var(--redeem-red)]">
+                  {validation.data.coupon?.benefit ??
+                    (validation.data.coupon?.discountValue != null
+                      ? validation.data.coupon.couponType === 'PERCENTAGE'
+                        ? `${validation.data.coupon.discountValue}% off`
+                        : `₹${validation.data.coupon.discountValue}`
+                      : validation.data.coupon?.couponType ?? '—')}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCode('')
+                setQrToken('')
+                resetFlow()
+                setScannerKey((k) => k + 1)
+              }}
+              className="relative mt-5 flex h-12 w-full items-center justify-center rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_12px_28px_rgba(255,45,111,.35)] transition hover:brightness-110"
+            >
+              Redeem another
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -536,20 +586,44 @@ function RedeemPanel({
 
           {validation && (
             <div
-              className={`mt-4 rounded-2xl p-4 text-sm ${
+              className={`mt-4 overflow-hidden rounded-2xl text-sm ${
                 valid
-                  ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
-                  : 'bg-red-50 text-red-700'
+                  ? 'border border-slate-200 bg-white shadow-[0_12px_32px_rgba(15,23,42,.06)]'
+                  : 'border border-red-200 bg-red-50 text-red-800'
               }`}
             >
-              <p className="text-[11px] font-bold uppercase tracking-wider opacity-70">
-                {validation.validationStatus}
-              </p>
-              <p className="mt-1 font-medium">{validation.message}</p>
+              {valid ? (
+                <div className="flex items-center justify-between gap-3 bg-[#0a0d10] px-4 py-3 text-white">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--redeem-red)]">
+                      <Check className="size-4" strokeWidth={2.5} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--redeem-red)]">
+                        Ready to redeem
+                      </p>
+                      <p className="truncate text-sm font-semibold text-white/85">
+                        {validation.message}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/70 ring-1 ring-white/15">
+                    Valid
+                  </span>
+                </div>
+              ) : (
+                <div className="px-4 pt-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-red-500/80">
+                    {validation.validationStatus}
+                  </p>
+                  <p className="mt-1 font-semibold">{validation.message}</p>
+                </div>
+              )}
+
               {!valid &&
               validation.validationStatus === 'NOT_AVAILABLE_AT_THIS_OUTLET' &&
               validation.data?.outlet ? (
-                <p className="mt-2 text-xs leading-5 text-red-600/90">
+                <p className="mt-2 px-4 pb-4 text-xs leading-5 text-red-700/90">
                   Log out of this outlet workspace, then login again using Outlet
                   ID{' '}
                   <span className="font-mono font-bold">
@@ -559,35 +633,40 @@ function RedeemPanel({
                   can open a different outlet if you manage more than one.
                 </p>
               ) : null}
+
               {valid && validation.data && (
-                <div className="mt-4 space-y-2.5 rounded-xl border border-emerald-200/70 bg-white/70 p-4 text-slate-800">
-                  <p className="font-display text-lg font-black text-slate-950">
-                    {validation.data.coupon?.title ?? 'Coupon'}
-                    {validation.data.coupon?.isWelcomeCoupon ? (
-                      <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                        Free welcome
-                      </span>
-                    ) : null}
-                  </p>
-                  {validation.data.coupon?.benefit ? (
-                    <p className="text-base font-bold text-[var(--redeem-red)]">
-                      {validation.data.coupon.benefit}
+                <div className="space-y-3 p-4 text-slate-800">
+                  <div>
+                    <p className="font-display text-lg font-extrabold tracking-tight text-slate-950">
+                      {validation.data.coupon?.title ?? 'Coupon'}
+                      {validation.data.coupon?.isWelcomeCoupon ? (
+                        <span className="ml-2 inline-flex rounded-md bg-red-50 px-1.5 py-0.5 align-middle text-[10px] font-bold text-[var(--redeem-red)] ring-1 ring-red-100">
+                          Free welcome
+                        </span>
+                      ) : null}
                     </p>
-                  ) : null}
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
+                    {validation.data.coupon?.benefit ? (
+                      <p className="mt-1 text-base font-bold text-[var(--redeem-red)]">
+                        {validation.data.coupon.benefit}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="rounded-xl bg-[#f6f7f9] px-3.5 py-3 ring-1 ring-slate-100">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Customer coupon code
                     </p>
-                    <p className="mt-1 font-mono text-2xl font-black tracking-wide text-slate-950">
+                    <p className="mt-1 break-all font-mono text-xl font-black tracking-wide text-slate-950 sm:text-2xl">
                       {validation.data.uniqueCustomerCouponCode ?? '—'}
                     </p>
                   </div>
-                  <dl className="grid gap-2 text-sm sm:grid-cols-2">
-                    <div>
-                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+
+                  <dl className="grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         Type / benefit
                       </dt>
-                      <dd className="mt-0.5 font-bold text-[var(--redeem-red)]">
+                      <dd className="mt-0.5 text-sm font-bold text-[var(--redeem-red)]">
                         {validation.data.coupon?.couponType ?? '—'}
                         {validation.data.coupon?.benefit
                           ? ` · ${validation.data.coupon.benefit}`
@@ -598,38 +677,38 @@ function RedeemPanel({
                             : ''}
                       </dd>
                     </div>
-                    <div>
-                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         Offer outlet
                       </dt>
-                      <dd className="mt-0.5 font-semibold">
+                      <dd className="mt-0.5 text-sm font-semibold text-slate-900">
                         {validation.data.outlet?.businessName ?? 'Any / welcome'}
                       </dd>
                     </div>
-                    <div>
-                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         Customer
                       </dt>
-                      <dd className="mt-0.5 font-semibold">
+                      <dd className="mt-0.5 text-sm font-semibold text-slate-900">
                         {validation.data.customer?.fullName ?? '—'}
                         {validation.data.customer?.mobile
                           ? ` · ${validation.data.customer.mobile}`
                           : ''}
                       </dd>
                     </div>
-                    <div>
-                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         Claim status
                       </dt>
-                      <dd className="mt-0.5 font-semibold">
+                      <dd className="mt-0.5 text-sm font-semibold text-slate-900">
                         {validation.data.status ?? '—'}
                       </dd>
                     </div>
-                    <div className="sm:col-span-2">
-                      <dt className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100 sm:col-span-2">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         Valid until
                       </dt>
-                      <dd className="mt-0.5 font-semibold">
+                      <dd className="mt-0.5 text-sm font-semibold text-slate-900">
                         {validation.data.coupon?.validUntil
                           ? new Date(
                               validation.data.coupon.validUntil,
@@ -642,21 +721,22 @@ function RedeemPanel({
                       </dd>
                     </div>
                   </dl>
+
                   {rules.length > 0 ? (
-                    <ul className="space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
+                    <ul className="space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
                       {rules.map((r) => (
                         <li key={r}>• {r}</li>
                       ))}
                     </ul>
                   ) : null}
                   {validation.data.coupon?.redemptionRules ? (
-                    <p className="border-t border-slate-100 pt-2 text-xs leading-5 text-slate-600">
+                    <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600">
                       <span className="font-bold">Redemption: </span>
                       {validation.data.coupon.redemptionRules}
                     </p>
                   ) : null}
                   {validation.data.coupon?.termsConditions ? (
-                    <p className="border-t border-slate-100 pt-2 text-xs leading-5 text-slate-500">
+                    <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
                       {validation.data.coupon.termsConditions}
                     </p>
                   ) : null}
@@ -698,7 +778,8 @@ function RedeemPanel({
                       ) : null}
                     </label>
 
-                    {needsBill && maxVouchers > 1 ? (
+                    {offerRules.billStepAmount != null &&
+                    offerRules.billStepAmount > 0 ? (
                       <label className="block">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                           Vouchers to use
@@ -713,8 +794,16 @@ function RedeemPanel({
                           className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
                         />
                         <p className="mt-1 text-[11px] text-slate-500">
-                          This bill allows up to {Math.max(0, maxVouchers)}{' '}
-                          voucher{maxVouchers === 1 ? '' : 's'}
+                          1 voucher per ₹{offerRules.billStepAmount} bill
+                          {billOk
+                            ? ` · this bill allows ${Math.max(0, maxVouchers)}`
+                            : ''}
+                          {offerRules.maxStackPerBill != null
+                            ? ` · max ${offerRules.maxStackPerBill}/bill`
+                            : ''}
+                          {offerRules.perDayLimit != null
+                            ? ` · max ${offerRules.perDayLimit}/day`
+                            : ''}
                         </p>
                       </label>
                     ) : null}

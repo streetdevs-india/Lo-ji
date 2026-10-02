@@ -30,7 +30,14 @@ export const env = {
   get databaseUrl() {
     return required('DATABASE_URL')
   },
-  jwtSecret: required('JWT_SECRET', 'dev-only-change-me-redeem-jwt-secret-32chars'),
+  jwtSecret: (() => {
+    const value = process.env.JWT_SECRET;
+    if (value) return value;
+    if (optional('NODE_ENV', 'development') === 'production') {
+      throw new Error('JWT_SECRET is required in production');
+    }
+    return 'dev-only-change-me-redeem-jwt-secret-32chars';
+  })(),
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '7d'),
   frontendUrl: optional('FRONTEND_URL', 'http://localhost:3000'),
   /** Leave empty in production for host-only cookies (recommended on Render) */
@@ -49,7 +56,7 @@ export const env = {
   whatsapp: {
     apiKey: optional('AISENSY_API_KEY'),
     campaignUrl: optional('AISENSY_CAMPAIGN_URL'),
-    businessNumber: optional('WHATSAPP_BUSINESS_NUMBER', '919599741960'),
+    businessNumber: optional('WHATSAPP_BUSINESS_NUMBER', '917082171035'),
     enabled: bool('WHATSAPP_ENABLED', false),
   },
 

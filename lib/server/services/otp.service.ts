@@ -149,7 +149,8 @@ export async function requestOtp(input: {
     resendCooldown: env.otp.resendCooldownSeconds,
     provider: channels.join('+') || (emailDelivered ? 'email' : 'none'),
     emailed: emailDelivered,
-    ...(debugOtp ? { debugOtp } : {}),
+    // Never leak OTP in production responses
+    ...(!env.isProd && debugOtp ? { debugOtp } : {}),
   };
 }
 

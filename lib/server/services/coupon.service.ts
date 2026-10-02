@@ -412,22 +412,47 @@ type WelcomeCouponRow = {
 }
 
 async function formatWelcomeOffer(coupon: WelcomeCouponRow) {
-  const { summarizeOfferRules, parseOfferRules } = await import(
-    '@/lib/offer-rules'
-  )
+  const { parseOfferRules } = await import('@/lib/offer-rules')
   const rules = parseOfferRules(coupon.offerRules)
-  const benefit = rules.complimentaryLabel
-    ? rules.complimentaryLabel
-    : rules.pickOneOptions?.length
-      ? rules.pickOneOptions.map((o) => o.label).join(' / ')
-      : coupon.couponType === 'PERCENTAGE'
-        ? `${coupon.discountValue}% OFF`
-        : coupon.couponType === 'BOGO'
-          ? 'Buy 1 Get 1'
-          : coupon.couponType === 'FIXED_AMOUNT' ||
-              coupon.couponType === 'COMPLIMENTARY_VALUE'
-            ? `₹${coupon.discountValue} free`
-            : coupon.shortDescription || coupon.title
+
+  // Free page: show dishes/services with " / " — never "10 coupons" / "1 coupon"
+  const dishParts: string[] = []
+  if (rules.pickOneOptions?.length) {
+    for (const o of rules.pickOneOptions) {
+      if (o.label?.trim()) dishParts.push(o.label.trim())
+    }
+  } else if (rules.applicableItems?.length) {
+    dishParts.push(...rules.applicableItems.map((s) => String(s).trim()).filter(Boolean))
+  } else if (rules.applicableServices?.length) {
+    dishParts.push(
+      ...rules.applicableServices.map((s) => String(s).trim()).filter(Boolean),
+    )
+  }
+
+  let whatYouGet =
+    dishParts.length > 0
+      ? dishParts.join(' / ')
+      : typeof rules.complimentaryLabel === 'string'
+        ? rules.complimentaryLabel
+            .replace(/\bten\s*\(?\s*10\s*\)?\s*/gi, '')
+            .replace(/\b\d+\s*(coupons?|certificates?|uses?|times?)\b/gi, '')
+            .replace(/\bfree\b/gi, '')
+            .replace(/\s*\+\s*/g, ' / ')
+            .replace(/\s{2,}/g, ' ')
+            .replace(/^[\s—\-–]+|[\s—\-–]+$/g, '')
+            .trim()
+        : null
+
+  if (!whatYouGet) {
+    whatYouGet =
+      coupon.shortDescription
+        ?.replace(/\bten\s*\(?\s*10\s*\)?\s*/gi, '')
+        .replace(/\b\d+\s*(coupons?|certificates?)\b/gi, '')
+        .replace(/\s*\+\s*/g, ' / ')
+        .trim() || coupon.title
+  }
+
+  const benefit = whatYouGet
 
   return {
     id: coupon.id,
@@ -437,13 +462,7 @@ async function formatWelcomeOffer(coupon: WelcomeCouponRow) {
     couponType: coupon.couponType,
     discountValue: coupon.discountValue,
     benefit,
-    whatYouGet:
-      rules.complimentaryLabel ||
-      (rules.pickOneOptions?.length
-        ? rules.pickOneOptions.map((o) => o.label).join(', ')
-        : null) ||
-      (rules.applicableItems?.length ? rules.applicableItems.join(', ') : null) ||
-      benefit,
+    whatYouGet,
     image:
       coupon.image ||
       coupon.bannerImage ||
@@ -453,7 +472,8 @@ async function formatWelcomeOffer(coupon: WelcomeCouponRow) {
     validFrom: coupon.validFrom,
     validUntil: coupon.validUntil,
     termsConditions: coupon.termsConditions,
-    ruleSummary: summarizeOfferRules(rules),
+    // Keep free cards clean — skip stack/quota rule noise
+    ruleSummary: [] as string[],
     outlet: coupon.outlet,
     isWelcomeCoupon: coupon.isWelcomeCoupon,
   }

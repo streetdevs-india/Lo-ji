@@ -700,7 +700,7 @@ export function ClaimCouponPage() {
               ? `${apiClaim.outletName} · show at counter`
               : 'Show at partner outlet'
           }
-          brochureNote="1 free welcome coupon"
+          brochureNote="Free welcome offer"
           status={apiClaim.status}
           validUntil={apiClaim.validUntil}
         />

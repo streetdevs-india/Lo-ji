@@ -325,7 +325,7 @@ export async function resetOutletPassword(adminId: string, outletId: string) {
     throw new AppError('No active outlet admin for this outlet', 404, ErrorCodes.NOT_FOUND);
   }
 
-  const { generateOutletPassword, sendOutletLoginCredentials } = await import(
+  const { generateOutletPassword, sendOutletPasswordReset } = await import(
     '../integrations/email/client'
   );
   const plainPassword = generateOutletPassword();
@@ -350,7 +350,7 @@ export async function resetOutletPassword(adminId: string, outletId: string) {
     emailed: false,
   };
   if (loginEmail) {
-    mail = await sendOutletLoginCredentials({
+    mail = await sendOutletPasswordReset({
       to: loginEmail,
       businessName: outlet.businessName,
       email: loginEmail,

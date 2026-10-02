@@ -371,6 +371,69 @@ export async function sendOutletLoginCredentials(input: {
   return sendEmail({ to: input.to, subject, text, html })
 }
 
+/** Admin reset — tell partner their password was reset and include the new one. */
+export async function sendOutletPasswordReset(input: {
+  to: string
+  businessName: string
+  email: string
+  password: string
+  loginUrl: string
+  outletId?: string
+}) {
+  const subject = `Your Lo-ji outlet password has been reset`
+  const text = [
+    `Namaste ${input.businessName},`,
+    '',
+    'Your outlet login password has been reset by Lo-ji admin.',
+    '',
+    'Your new login credentials:',
+    input.outletId ? `Outlet ID: ${input.outletId}` : null,
+    `Login Email / ID: ${input.email}`,
+    `New password: ${input.password}`,
+    '',
+    `Log in here: ${input.loginUrl}`,
+    '',
+    'Please save this password safely. If you did not expect this change, contact Lo-ji support immediately.',
+    '',
+    '— Team Lo-ji',
+  ]
+    .filter((line) => line !== null)
+    .join('\n')
+
+  const html = `
+    <div style="font-family:Manrope,Segoe UI,sans-serif;max-width:560px;margin:0 auto;padding:28px;background:#0c1014;color:#f4f0e8;border-radius:18px">
+      <p style="color:#ff2d6f;font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;margin:0">Lo-ji partner</p>
+      <h1 style="margin:14px 0 10px;font-size:24px;color:#fff;line-height:1.25">Your password has been reset</h1>
+      <p style="margin:0 0 18px;color:#cbd5e1;font-size:15px;line-height:1.6">
+        Namaste <strong style="color:#fff">${escapeHtml(input.businessName)}</strong>,<br/><br/>
+        Your outlet login password on Lo-ji has been reset by admin.<br/>
+        Use the <strong style="color:#fff">new password</strong> below to sign in.
+      </p>
+      <div style="background:#151820;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:18px;font-size:14px">
+        <p style="margin:0 0 6px;color:#94a3b8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">New login credentials</p>
+        ${
+          input.outletId
+            ? `<p style="margin:12px 0 0"><span style="color:#94a3b8">Outlet ID</span><br/><span style="font-family:ui-monospace,monospace;font-size:17px;font-weight:700;color:#fff">${escapeHtml(input.outletId)}</span></p>`
+            : ''
+        }
+        <p style="margin:14px 0 0"><span style="color:#94a3b8">Login Email / ID</span><br/><span style="color:#fff;font-weight:600">${escapeHtml(input.email)}</span></p>
+        <p style="margin:14px 0 0"><span style="color:#94a3b8">New password</span><br/><span style="font-family:ui-monospace,monospace;font-size:17px;font-weight:700;color:#fff">${escapeHtml(input.password)}</span></p>
+      </div>
+      <p style="margin:18px 0 0;color:#94a3b8;font-size:13px;line-height:1.55">
+        Save this password safely. If you did not expect this reset, contact Lo-ji support.
+      </p>
+      <p style="margin:22px 0 0">
+        <a href="${input.loginUrl}" style="display:inline-block;background:#ff2d6f;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:12px">
+          Login to outlet dashboard
+        </a>
+      </p>
+      <p style="margin:20px 0 0;color:#64748b;font-size:12px;line-height:1.5">— Team Lo-ji</p>
+    </div>
+  `
+
+  return sendEmail({ to: input.to, subject, text, html })
+}
+
 export function generateOutletPassword(length = 10): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
   const bytes = randomBytes(length)

@@ -1760,6 +1760,13 @@ function OutletsPanel() {
   }
 
   const resetPassword = async (id: string) => {
+    const outlet = items.find((o) => o.id === id)
+    const label = outlet?.businessName || outlet?.codePrefix || 'this outlet'
+    const ok = window.confirm(
+      `Reset password for ${label}?\n\nA new password will be shown here and emailed to the outlet (if email is on file).`,
+    )
+    if (!ok) return
+
     setBusyId(id)
     setError(null)
     try {
@@ -1768,14 +1775,26 @@ function OutletsPanel() {
         email?: string | null
         outletId?: string
         emailed?: boolean
+        note?: string | null
+        emailError?: string | null
       }>(`/admin/outlets/${id}/reset-password`, { method: 'POST' })
       const pw = res.data?.temporaryPassword
       if (pw) {
         setRevealedPass((prev) => ({ ...prev, [id]: pw }))
+        setItems((prev) =>
+          prev.map((o) => (o.id === id ? { ...o, loginPassword: pw } : o)),
+        )
+      }
+      if (res.data?.emailed) {
         setFlash(
-          res.data?.emailed
-            ? `New password generated and emailed to ${res.data.email || 'outlet'}.`
-            : `New password (shown once): ${pw}`,
+          `Password reset. New password emailed to ${res.data.email || 'outlet'}.`,
+        )
+      } else if (pw) {
+        setFlash(
+          res.data?.note ||
+            `Password reset. New password: ${pw}${
+              res.data?.emailError ? ` (email failed: ${res.data.emailError})` : ''
+            }`,
         )
       } else {
         setFlash('Password reset.')
@@ -1973,11 +1992,9 @@ function OutletsPanel() {
                           {o.codePrefix || '—'}
                         </td>
                         <td className="px-4 py-3 align-top font-mono text-xs font-black text-emerald-800">
-                          {revealedPass[o.id] ? (
-                            <span className="break-all">{revealedPass[o.id]}</span>
-                          ) : (
-                            <span className="text-slate-400">••••••••</span>
-                          )}
+                          <span className="break-all">
+                            {revealedPass[o.id] || o.loginPassword || '—'}
+                          </span>
                         </td>
                         <td className="px-4 py-3 align-top text-xs text-slate-600">
                           <p className="break-all">{o.email || '—'}</p>

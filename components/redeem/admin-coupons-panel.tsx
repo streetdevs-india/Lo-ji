@@ -44,18 +44,6 @@ function isUnlimitedCap(n: unknown): boolean {
   return Number.isFinite(v) && v >= 900
 }
 
-function formatInventoryLabel(c: {
-  usageLimit?: number | null
-  perUserLimit?: number
-  offerRules?: OfferRules | null
-}): string {
-  const rules = (c.offerRules ?? {}) as OfferRules
-  // Inventory = global stock only — do NOT fall back to per-user quota (that caused "999 coupons")
-  const raw = c.usageLimit ?? rules.maxRedemptions ?? null
-  if (raw == null || isUnlimitedCap(raw)) return 'Unlimited'
-  return `${raw} coupons`
-}
-
 function formatPerMemberLabel(c: {
   perUserLimit?: number
   offerRules?: OfferRules | null
@@ -227,11 +215,7 @@ export function CouponsPanel() {
         }
         setFlash(
           status === 'ACTIVE'
-            ? `Offer published · ${
-                payload.usageLimit == null
-                  ? 'Unlimited'
-                  : `${payload.usageLimit} coupons`
-              } · ${res.data?.couponCode ?? ''}`
+            ? `Offer published · ${res.data?.couponCode ?? ''}`
             : `Draft saved · ${res.data?.couponCode ?? ''}`,
         )
       } else if (editing) {
@@ -316,8 +300,8 @@ export function CouponsPanel() {
             Offers / Coupons
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Create one offer type with N individual coupons — inventory,
-            rules, and live customer preview.
+            Create offers with per-member coupon limits, rules, and live
+            customer preview.
           </p>
         </div>
         <span className="flex flex-wrap gap-2">
@@ -378,7 +362,6 @@ export function CouponsPanel() {
           {/* Mobile / narrow: full-info cards */}
           <ul className="space-y-3 lg:hidden">
             {visibleItems.map((c) => {
-              const inv = formatInventoryLabel(c)
               const perUser = formatPerMemberLabel(c)
               const until = c.validUntil
                 ? new Date(c.validUntil).toLocaleDateString('en-IN', {
@@ -437,14 +420,6 @@ export function CouponsPanel() {
                       </dt>
                       <dd className="mt-0.5 font-mono text-sm font-black tracking-wide text-slate-950">
                         {c.couponCode || '—'}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
-                      <dt className="font-bold uppercase tracking-wider text-slate-400">
-                        Inventory
-                      </dt>
-                      <dd className="mt-0.5 font-semibold text-slate-900">
-                        {inv}
                       </dd>
                     </div>
                     <div className="rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
@@ -516,13 +491,12 @@ export function CouponsPanel() {
           {/* Desktop: scrollable full table */}
           <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white lg:block">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[920px] text-left text-sm">
+              <table className="w-full min-w-[820px] text-left text-sm">
                 <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="whitespace-nowrap px-4 py-3">Title</th>
                     <th className="whitespace-nowrap px-4 py-3">Outlet / code</th>
                     <th className="whitespace-nowrap px-4 py-3">Type</th>
-                    <th className="whitespace-nowrap px-4 py-3">Inventory</th>
                     <th className="whitespace-nowrap px-4 py-3">Per member</th>
                     <th className="whitespace-nowrap px-4 py-3">Valid until</th>
                     <th className="whitespace-nowrap px-4 py-3">Status</th>
@@ -531,7 +505,6 @@ export function CouponsPanel() {
                 </thead>
                 <tbody>
                   {visibleItems.map((c) => {
-                    const inv = formatInventoryLabel(c)
                     const perUser = formatPerMemberLabel(c)
                     const until = c.validUntil
                       ? new Date(c.validUntil).toLocaleDateString('en-IN', {
@@ -558,9 +531,6 @@ export function CouponsPanel() {
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           {c.couponType} · {fmtCouponDiscount(c)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
-                          {inv}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
                           {perUser}

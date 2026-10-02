@@ -143,7 +143,20 @@ export function msg91SendOtp(mobileWithCountryCode: string): Promise<void> {
     window.sendOtp(
       mobileWithCountryCode,
       () => resolve(),
-      (err) => reject(err instanceof Error ? err : new Error(String(err ?? 'Send OTP failed'))),
+      (err) => {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : typeof err === 'string'
+              ? err
+              : err &&
+                  typeof err === 'object' &&
+                  'message' in err &&
+                  typeof (err as { message: unknown }).message === 'string'
+                ? (err as { message: string }).message
+                : 'Send OTP failed'
+        reject(new Error(msg))
+      },
     )
   })
 }

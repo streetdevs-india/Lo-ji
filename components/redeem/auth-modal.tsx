@@ -84,30 +84,41 @@ export function AuthModal({
 
   useEffect(() => setMounted(true), [])
 
+  async function loadMsg91Config(): Promise<{
+    widgetId: string
+    tokenAuth: string
+  } | null> {
+    try {
+      const res = await api<{
+        enabled?: boolean
+        serverVerifyReady?: boolean
+        widgetId?: string
+        tokenAuth?: string
+      }>('/auth/msg91-widget-config')
+      if (
+        res.data?.enabled &&
+        res.data.serverVerifyReady &&
+        res.data.widgetId &&
+        res.data.tokenAuth
+      ) {
+        const cfg = {
+          widgetId: res.data.widgetId,
+          tokenAuth: res.data.tokenAuth,
+        }
+        setMsg91Config(cfg)
+        return cfg
+      }
+      setMsg91Config(null)
+      return null
+    } catch {
+      setMsg91Config(null)
+      return null
+    }
+  }
+
   useEffect(() => {
     if (!open) return
-    void api<{
-      enabled?: boolean
-      serverVerifyReady?: boolean
-      widgetId?: string
-      tokenAuth?: string
-    }>('/auth/msg91-widget-config')
-      .then((res) => {
-        if (
-          res.data?.enabled &&
-          res.data.serverVerifyReady &&
-          res.data.widgetId &&
-          res.data.tokenAuth
-        ) {
-          setMsg91Config({
-            widgetId: res.data.widgetId,
-            tokenAuth: res.data.tokenAuth,
-          })
-        } else {
-          setMsg91Config(null)
-        }
-      })
-      .catch(() => setMsg91Config(null))
+    void loadMsg91Config()
   }, [open])
 
   useEffect(() => {
@@ -200,6 +211,17 @@ export function AuthModal({
     onContinue?.()
   }
 
+  function msg91Err(e: unknown, fallback: string) {
+    if (e instanceof Error && e.message) return e.message
+    if (typeof e === 'string' && e) return e
+    if (e && typeof e === 'object') {
+      const o = e as { message?: unknown; msg?: unknown }
+      if (typeof o.message === 'string' && o.message) return o.message
+      if (typeof o.msg === 'string' && o.msg) return o.msg
+    }
+    return fallback
+  }
+
   async function requestOtp() {
     setError('')
     const next = {
@@ -208,8 +230,9 @@ export function AuthModal({
           ? requiredName(name, 'Full name') ?? undefined
           : undefined,
       mobile: indianMobile(mobile) ?? undefined,
+      // Phone OTP is SMS via MSG91 — email optional for profile only
       email:
-        authMode === 'signup'
+        authMode === 'signup' && email.trim()
           ? requiredEmail(email) ?? undefined
           : undefined,
     }
@@ -222,50 +245,45 @@ export function AuthModal({
     const digits = mobile.replace(/\D/g, '').slice(-10)
     setLoading(true)
     try {
-      if (msg91Config) {
-        await ensureMsg91Widget(msg91Config)
-        await msg91SendOtp(`91${digits}`)
-        setPhoneOtpViaMsg91(true)
-        setDebugOtp(null)
-        setStep('otp')
+      const cfg = msg91Config ?? (await loadMsg91Config())
+      if (!cfg) {
+        setError(
+          'Phone OTP (MSG91) is not configured. Set MSG91_WIDGET_ID, MSG91_WIDGET_TOKEN_AUTH and MSG91_AUTH_KEY on Render, then redeploy.',
+        )
         return
       }
 
-      const res = await api<{ debugOtp?: string; mobile: string; email?: string }>(
-        '/auth/request-otp',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            mobile: digits,
-            purpose: authMode === 'signup' ? 'SIGNUP' : 'LOGIN',
-            fullName: name.trim() || undefined,
-            email:
-              authMode === 'signup' ? email.trim() : email.trim() || undefined,
-          }),
-        },
-      )
-      setPhoneOtpViaMsg91(false)
-      setDebugOtp(res.data?.debugOtp ?? null)
+      await ensureMsg91Widget(cfg)
+      await msg91SendOtp(`91${digits}`)
+      setPhoneOtpViaMsg91(true)
+      setDebugOtp(null)
       setStep('otp')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to send OTP')
+      setError(msg91Err(e, 'Failed to send OTP to phone'))
     } finally {
       setLoading(false)
     }
   }
 
   async function resendPhoneOtp() {
-    if (!phoneOtpViaMsg91 || !msg91Config) {
-      await requestOtp()
-      return
-    }
     setError('')
     setLoading(true)
     try {
-      await ensureMsg91Widget(msg91Config)
-      await msg91RetryOtp()
+      const cfg = msg91Config ?? (await loadMsg91Config())
+      if (!cfg) {
+        setError('Phone OTP (MSG91) is not configured on the server.')
+        return
+      }
+      await ensureMsg91Widget(cfg)
+      if (phoneOtpViaMsg91) {
+        await msg91RetryOtp()
+      } else {
+        const digits = mobile.replace(/\D/g, '').slice(-10)
+        await msg91SendOtp(`91${digits}`)
+        setPhoneOtpViaMsg91(true)
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not resend OTP')
+      setError(msg91Err(e, 'Could not resend OTP'))
     } finally {
       setLoading(false)
     }
@@ -300,7 +318,12 @@ export function AuthModal({
         >
       >
 
-      if (phoneOtpViaMsg91 && msg91Config) {
+      if (phoneOtpViaMsg91) {
+        const cfg = msg91Config ?? (await loadMsg91Config())
+        if (!cfg) {
+          throw new Error('Phone OTP (MSG91) is not configured on the server.')
+        }
+        await ensureMsg91Widget(cfg)
         const accessToken = await msg91VerifyOtp(otp)
         res = await api('/auth/verify-otp', {
           method: 'POST',
@@ -606,7 +629,7 @@ export function AuthModal({
               {authMode === 'signup' && (
                 <label className="block">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Email
+                    Email (optional)
                   </span>
                   <input
                     type="email"
@@ -621,6 +644,9 @@ export function AuthModal({
                     placeholder="you@email.com"
                   />
                   <FieldHint message={fieldErrors.email} />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    OTP goes to your phone via SMS — not email.
+                  </p>
                 </label>
               )}
               <label className="block">

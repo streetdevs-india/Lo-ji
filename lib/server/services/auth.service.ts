@@ -43,6 +43,8 @@ export async function customerRequestOtp(input: {
     ipAddress: input.ipAddress,
     email: input.email,
     fullName: input.fullName,
+    // Phone API must never email OTP — SMS / MSG91 widget only
+    smsOnly: true,
   });
 }
 

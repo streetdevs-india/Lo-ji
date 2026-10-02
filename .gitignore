@@ -19,3 +19,4 @@ server/dist
 .DS_Store
 coverage
 *.log
+.env.example

@@ -19,9 +19,12 @@ export async function requestOtp(input: {
   fullName?: string | null;
   /** Skip SMS — email channel signup */
   emailOnly?: boolean;
+  /** Phone channel — SMS only, never email OTP */
+  smsOnly?: boolean;
 }) {
   const mobile = normalizeMobile(input.mobile);
   const email = input.email?.trim().toLowerCase() || null;
+  const smsOnly = Boolean(input.smsOnly) && !input.emailOnly;
   const windowStart = new Date(Date.now() - env.otp.requestWindowSeconds * 1000);
 
   const recentCount = await prisma.otpVerification.count({
@@ -56,9 +59,9 @@ export async function requestOtp(input: {
     }
   }
 
-  // Resolve email: explicit on signup, or saved profile on login
-  let deliveryEmail = email;
-  if (!deliveryEmail) {
+  // Resolve email for delivery (skipped entirely for smsOnly / phone channel)
+  let deliveryEmail = smsOnly ? null : email;
+  if (!deliveryEmail && !smsOnly) {
     const existing = await prisma.user.findUnique({
       where: { mobile },
       select: { email: true, fullName: true },
@@ -66,7 +69,11 @@ export async function requestOtp(input: {
     deliveryEmail = existing?.email?.trim().toLowerCase() || null;
   }
 
-  if ((input.purpose === 'SIGNUP' || input.emailOnly) && !deliveryEmail) {
+  if (
+    !smsOnly &&
+    (input.purpose === 'SIGNUP' || input.emailOnly) &&
+    !deliveryEmail
+  ) {
     throw new AppError(
       'Email is required to send signup OTP',
       400,
@@ -92,7 +99,7 @@ export async function requestOtp(input: {
   let debugOtp: string | undefined;
   let emailError: string | undefined;
 
-  if (deliveryEmail) {
+  if (deliveryEmail && !smsOnly) {
     const mail = await sendOtpEmail({
       to: deliveryEmail,
       otp,

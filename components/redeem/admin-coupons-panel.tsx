@@ -37,6 +37,35 @@ function fmtCouponDiscount(c: { couponType?: string; discountValue?: unknown }) 
   return v ? String(v) : 'Special'
 }
 
+/** Internal sentinel: 900+ (or null) means unlimited — never show "999 coupons". */
+function isUnlimitedCap(n: unknown): boolean {
+  if (n == null) return true
+  const v = Number(n)
+  return Number.isFinite(v) && v >= 900
+}
+
+function formatInventoryLabel(c: {
+  usageLimit?: number | null
+  perUserLimit?: number
+  offerRules?: OfferRules | null
+}): string {
+  const rules = (c.offerRules ?? {}) as OfferRules
+  // Inventory = global stock only — do NOT fall back to per-user quota (that caused "999 coupons")
+  const raw = c.usageLimit ?? rules.maxRedemptions ?? null
+  if (raw == null || isUnlimitedCap(raw)) return 'Unlimited'
+  return `${raw} coupons`
+}
+
+function formatPerMemberLabel(c: {
+  perUserLimit?: number
+  offerRules?: OfferRules | null
+}): string {
+  const rules = (c.offerRules ?? {}) as OfferRules
+  const raw = rules.perUserQuota ?? c.perUserLimit ?? null
+  if (raw == null || isUnlimitedCap(raw)) return 'Unlimited'
+  return String(raw)
+}
+
 type CouponRow = {
   id: string
   title?: string
@@ -78,7 +107,7 @@ export function CouponsPanel() {
     code: string
     title: string
     outlet?: string
-    qty: number
+    qty: number | null
   } | null>(null)
   const [formKey, setFormKey] = useState(0)
 
@@ -198,7 +227,11 @@ export function CouponsPanel() {
         }
         setFlash(
           status === 'ACTIVE'
-            ? `Offer published · ${payload.usageLimit} coupons · ${res.data?.couponCode ?? ''}`
+            ? `Offer published · ${
+                payload.usageLimit == null
+                  ? 'Unlimited'
+                  : `${payload.usageLimit} coupons`
+              } · ${res.data?.couponCode ?? ''}`
             : `Draft saved · ${res.data?.couponCode ?? ''}`,
         )
       } else if (editing) {
@@ -345,17 +378,8 @@ export function CouponsPanel() {
           {/* Mobile / narrow: full-info cards */}
           <ul className="space-y-3 lg:hidden">
             {visibleItems.map((c) => {
-              const rules = (c.offerRules ?? {}) as OfferRules
-              const inv =
-                c.usageLimit ??
-                rules.maxRedemptions ??
-                rules.perUserQuota ??
-                c.perUserLimit ??
-                null
-              const perUser =
-                rules.perUserQuota == null || Number(rules.perUserQuota) >= 900
-                  ? 'Unlimited / member'
-                  : `${rules.perUserQuota ?? c.perUserLimit ?? '—'} / member`
+              const inv = formatInventoryLabel(c)
+              const perUser = formatPerMemberLabel(c)
               const until = c.validUntil
                 ? new Date(c.validUntil).toLocaleDateString('en-IN', {
                     day: '2-digit',
@@ -420,7 +444,7 @@ export function CouponsPanel() {
                         Inventory
                       </dt>
                       <dd className="mt-0.5 font-semibold text-slate-900">
-                        {inv != null ? `${inv} coupons` : '—'}
+                        {inv}
                       </dd>
                     </div>
                     <div className="rounded-xl bg-[#fafafb] px-3 py-2 ring-1 ring-slate-100">
@@ -507,18 +531,8 @@ export function CouponsPanel() {
                 </thead>
                 <tbody>
                   {visibleItems.map((c) => {
-                    const rules = (c.offerRules ?? {}) as OfferRules
-                    const inv =
-                      c.usageLimit ??
-                      rules.maxRedemptions ??
-                      rules.perUserQuota ??
-                      c.perUserLimit ??
-                      '—'
-                    const perUser =
-                      rules.perUserQuota == null ||
-                      Number(rules.perUserQuota) >= 900
-                        ? 'Unlimited'
-                        : String(rules.perUserQuota ?? c.perUserLimit ?? '—')
+                    const inv = formatInventoryLabel(c)
+                    const perUser = formatPerMemberLabel(c)
                     const until = c.validUntil
                       ? new Date(c.validUntil).toLocaleDateString('en-IN', {
                           day: '2-digit',
@@ -546,7 +560,7 @@ export function CouponsPanel() {
                           {c.couponType} · {fmtCouponDiscount(c)}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
-                          {inv} coupons
+                          {inv}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
                           {perUser}

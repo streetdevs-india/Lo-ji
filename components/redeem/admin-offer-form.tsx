@@ -79,6 +79,8 @@ export type OfferFormState = {
   }
   maxPerUser: string
   unlimitedPerUser: boolean
+  /** No global inventory cap — do not mint N coupon units */
+  unlimitedInventory: boolean
   maxPerTransaction: string
   maxRedemptions: string
   exclusivePerVisit: boolean
@@ -116,7 +118,7 @@ export type OfferSavePayload = {
   validFrom: string
   validUntil: string
   perUserLimit: number
-  usageLimit: number
+  usageLimit: number | null
   termsConditions?: string
   image?: string | null
   offerRules: OfferRules
@@ -252,6 +254,7 @@ export function emptyOfferForm(partial?: Partial<OfferFormState>): OfferFormStat
     },
     maxPerUser: '10',
     unlimitedPerUser: false,
+    unlimitedInventory: false,
     maxPerTransaction: '1',
     maxRedemptions: '10',
     exclusivePerVisit: false,
@@ -339,15 +342,18 @@ export function couponRowToOfferForm(c: {
                   ? 'custom'
                   : 'percentage')
 
-  const qty = String(
+  const qtyNum =
     c.usageLimit ??
-      rules.maxRedemptions ??
-      (rules.perUserQuota != null && Number(rules.perUserQuota) < 900
-        ? rules.perUserQuota
-        : null) ??
-      (c.perUserLimit != null && c.perUserLimit < 900 ? c.perUserLimit : null) ??
-      10,
-  )
+    rules.maxRedemptions ??
+    (rules.perUserQuota != null && Number(rules.perUserQuota) < 900
+      ? rules.perUserQuota
+      : null) ??
+    (c.perUserLimit != null && c.perUserLimit < 900 ? c.perUserLimit : null)
+  const unlimitedInventory =
+    c.usageLimit == null ||
+    (c.usageLimit != null && Number(c.usageLimit) >= 900) ||
+    (rules.maxRedemptions != null && Number(rules.maxRedemptions) >= 900)
+  const qty = String(qtyNum != null && Number(qtyNum) < 900 ? qtyNum : 10)
   const unlimited =
     rules.perUserQuota == null ||
     Number(rules.perUserQuota) >= 900 ||
@@ -398,8 +404,11 @@ export function couponRowToOfferForm(c: {
       ? '10'
       : String(rules.perUserQuota ?? c.perUserLimit ?? 10),
     unlimitedPerUser: unlimited,
+    unlimitedInventory,
     maxPerTransaction: String(rules.perTransactionLimit ?? 1),
-    maxRedemptions: String(rules.maxRedemptions ?? c.usageLimit ?? qty),
+    maxRedemptions: unlimitedInventory
+      ? '10'
+      : String(rules.maxRedemptions ?? c.usageLimit ?? qty),
     exclusivePerVisit: Boolean(rules.exclusivePerVisit),
     availability: rules.availability ?? 'all_day',
     lunchStart: '12:00',
@@ -426,11 +435,14 @@ export function buildOfferSavePayload(
   status: 'DRAFT' | 'ACTIVE',
 ): OfferSavePayload {
   const typeMeta = OFFER_TYPES.find((t) => t.id === form.uiOfferType)!
-  const qty = Math.max(1, Number(form.couponQuantity) || 1)
+  const unlimitedInventory = form.unlimitedInventory
+  const qty = unlimitedInventory
+    ? 0
+    : Math.max(1, Number(form.couponQuantity) || 1)
   const unlimited = form.unlimitedPerUser
   const maxPerUser = unlimited
     ? 999
-    : Math.max(1, Number(form.maxPerUser) || qty)
+    : Math.max(1, Number(form.maxPerUser) || (qty > 0 ? qty : 1))
   const discount = Number(form.discountValue)
   const discountValue = Number.isFinite(discount) ? Math.max(0, discount) : 0
 
@@ -527,7 +539,9 @@ export function buildOfferSavePayload(
       ? Number(form.maxPerTransaction) || 1
       : Number(form.maxPerTransaction) || undefined,
     perTableLimit: form.rules.onePerTable ? 1 : undefined,
-    maxRedemptions: Number(form.maxRedemptions) || qty,
+    maxRedemptions: unlimitedInventory
+      ? undefined
+      : Number(form.maxRedemptions) || qty,
     stackable: !form.rules.cannotCombine,
     exclusivePerVisit: form.exclusivePerVisit,
     onePerDay: form.rules.onePerDay,
@@ -565,7 +579,7 @@ export function buildOfferSavePayload(
     validFrom: dateInputToIso(validFrom),
     validUntil: dateInputToIso(validUntil, true),
     perUserLimit: maxPerUser,
-    usageLimit: qty,
+    usageLimit: unlimitedInventory ? null : qty,
     termsConditions: form.termsConditions.trim() || undefined,
     image: form.image,
     offerRules,
@@ -576,9 +590,11 @@ export function validateOfferForm(form: OfferFormState): string | null {
   if (!form.isWelcomeCoupon && !form.outletId) return 'Select an outlet.'
   if (!form.title.trim() || form.title.trim().length < 2)
     return 'Offer name is required.'
-  const qty = Number(form.couponQuantity)
-  if (!Number.isFinite(qty) || qty < 1)
-    return 'Coupon quantity must be at least 1.'
+  if (!form.unlimitedInventory) {
+    const qty = Number(form.couponQuantity)
+    if (!Number.isFinite(qty) || qty < 1)
+      return 'Coupon quantity must be at least 1.'
+  }
   if (form.uiOfferType === 'percentage') {
     const d = Number(form.discountValue)
     if (!Number.isFinite(d) || d <= 0 || d > 100)
@@ -689,7 +705,7 @@ export function AdminOfferForm({
     code: string
     title: string
     outlet?: string
-    qty: number
+    qty: number | null
   } | null
   onClose: () => void
   onSaveDraft: (form: OfferFormState) => void
@@ -830,7 +846,11 @@ export function AdminOfferForm({
                     Offer published
                   </p>
                   <p className="text-sm text-emerald-800/80">
-                    One offer · {createdPreview.qty} coupons ready
+                    One offer ·{' '}
+                    {createdPreview.qty == null
+                      ? 'Unlimited'
+                      : `${createdPreview.qty} coupons`}{' '}
+                    ready
                   </p>
                 </div>
               </div>
@@ -1141,65 +1161,99 @@ export function AdminOfferForm({
                   onToggle={() => toggleStep('03')}
                 >
                   <div className="rounded-2xl border border-[var(--redeem-red)]/20 bg-[var(--redeem-red)]/[0.04] p-4">
-                    <FieldLabel required>Total Coupons / Vouchers</FieldLabel>
+                    <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+                      <input
+                        type="checkbox"
+                        checked={form.unlimitedInventory}
+                        onChange={(e) =>
+                          update('unlimitedInventory', e.target.checked)
+                        }
+                        className="mt-0.5 size-4 accent-[var(--redeem-red)]"
+                      />
+                      <span>
+                        <span className="block text-sm font-bold text-slate-900">
+                          Unlimited inventory
+                        </span>
+                        <span className="mt-0.5 block text-xs text-slate-500">
+                          No fixed coupon stock — members claim as needed (still
+                          limited by per-member rules below).
+                        </span>
+                      </span>
+                    </label>
+
+                    <FieldLabel required={!form.unlimitedInventory}>
+                      Total Coupons / Vouchers
+                    </FieldLabel>
                     <div className="mt-2 flex items-center gap-3">
                       <button
                         type="button"
+                        disabled={form.unlimitedInventory}
                         onClick={() =>
                           update(
                             'couponQuantity',
                             String(Math.max(1, qty - 1)),
                           )
                         }
-                        className="grid size-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700"
+                        className="grid size-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 disabled:opacity-40"
                       >
                         <Minus className="size-4" />
                       </button>
                       <input
                         type="number"
                         min={1}
-                        value={form.couponQuantity}
+                        disabled={form.unlimitedInventory}
+                        value={
+                          form.unlimitedInventory ? '' : form.couponQuantity
+                        }
+                        placeholder={
+                          form.unlimitedInventory ? 'Unlimited' : undefined
+                        }
                         onChange={(e) =>
                           update('couponQuantity', e.target.value)
                         }
-                        className="h-11 w-28 rounded-xl border border-slate-200 bg-white text-center text-lg font-black outline-none focus:border-[var(--redeem-red)]"
+                        className="h-11 w-28 rounded-xl border border-slate-200 bg-white text-center text-lg font-black outline-none focus:border-[var(--redeem-red)] disabled:opacity-50"
                       />
                       <button
                         type="button"
+                        disabled={form.unlimitedInventory}
                         onClick={() =>
                           update('couponQuantity', String(qty + 1))
                         }
-                        className="grid size-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700"
+                        className="grid size-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 disabled:opacity-40"
                       >
                         <Plus className="size-4" />
                       </button>
                       <span className="text-sm font-semibold text-slate-600">
-                        Coupons
+                        {form.unlimitedInventory ? 'Unlimited' : 'Coupons'}
                       </span>
                     </div>
                     <p className="mt-3 text-sm font-medium text-slate-700">
-                      {qty} individual coupons will be created for this offer.
+                      {form.unlimitedInventory
+                        ? 'No fixed stock will be minted — inventory shows as Unlimited.'
+                        : `${qty} individual coupons will be created for this offer.`}
                     </p>
-                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {[
-                        ['Total', qty],
-                        ['Available', qty],
-                        ['Claimed', 0],
-                        ['Redeemed', 0],
-                      ].map(([label, val]) => (
-                        <div
-                          key={String(label)}
-                          className="rounded-xl border border-white/80 bg-white px-3 py-2 text-center"
-                        >
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            {label}
-                          </p>
-                          <p className="mt-0.5 text-lg font-black text-slate-900">
-                            {val}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
+                    {!form.unlimitedInventory ? (
+                      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {[
+                          ['Total', qty],
+                          ['Available', qty],
+                          ['Claimed', 0],
+                          ['Redeemed', 0],
+                        ].map(([label, val]) => (
+                          <div
+                            key={String(label)}
+                            className="rounded-xl border border-white/80 bg-white px-3 py-2 text-center"
+                          >
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              {label}
+                            </p>
+                            <p className="mt-0.5 text-lg font-black text-slate-900">
+                              {val}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 </SectionCard>
 
@@ -1413,11 +1467,17 @@ export function AdminOfferForm({
                         <input
                           type="number"
                           min={1}
-                          value={form.maxRedemptions}
+                          disabled={form.unlimitedInventory}
+                          value={
+                            form.unlimitedInventory ? '' : form.maxRedemptions
+                          }
+                          placeholder={
+                            form.unlimitedInventory ? 'Unlimited' : undefined
+                          }
                           onChange={(e) =>
                             update('maxRedemptions', e.target.value)
                           }
-                          className={inputCls}
+                          className={`${inputCls} disabled:opacity-50`}
                         />
                       </label>
                     </div>
@@ -1916,6 +1976,7 @@ export function AdminOfferForm({
                     form={form}
                     outletName={outletName}
                     qty={qty}
+                    unlimitedInventory={form.unlimitedInventory}
                     dates={resolvedDates}
                     rules={previewRules}
                   />
@@ -1943,6 +2004,7 @@ export function AdminOfferForm({
               form={form}
               outletName={outletName}
               qty={qty}
+              unlimitedInventory={form.unlimitedInventory}
               dates={resolvedDates}
               rules={previewRules}
             />
@@ -1960,7 +2022,12 @@ export function AdminOfferForm({
               <ConfirmRow label="Outlet" value={outletName} />
               <ConfirmRow label="Offer Name" value={form.title || '—'} />
               <ConfirmRow label="Offer Type" value={offerTypeLabel(form)} />
-              <ConfirmRow label="Coupon Quantity" value={String(qty)} />
+              <ConfirmRow
+                label="Coupon Quantity"
+                value={
+                  form.unlimitedInventory ? 'Unlimited' : String(qty)
+                }
+              />
               <ConfirmRow
                 label="Validity"
                 value={`${fmtDisplayDate(resolvedDates.from)} → ${fmtDisplayDate(resolvedDates.until)}`}
@@ -2014,12 +2081,14 @@ function OfferPreviewCard({
   form,
   outletName,
   qty,
+  unlimitedInventory,
   dates,
   rules,
 }: {
   form: OfferFormState
   outletName: string
   qty: number
+  unlimitedInventory?: boolean
   dates: { from: string; until: string }
   rules: string[]
 }) {
@@ -2054,7 +2123,7 @@ function OfferPreviewCard({
         </p>
         <p className="text-xs text-white/50">{outletName}</p>
         <p className="pt-1 text-sm font-bold text-[var(--redeem-red)]">
-          {qty} Coupons
+          {unlimitedInventory ? 'Unlimited' : `${qty} Coupons`}
         </p>
         <p className="text-xs text-white/45">
           Valid {fmtDisplayDate(dates.from)} – {fmtDisplayDate(dates.until)}

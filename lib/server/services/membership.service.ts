@@ -32,26 +32,55 @@ export async function ensureLojiYearlyLinksAllActiveOutlets() {
   });
 }
 
-export async function listMembershipPlans() {
+/** First free-welcome claim time for this user (starts the 24h intro window). */
+export async function getWelcomeClaimedAt(
+  userId: string,
+): Promise<Date | null> {
+  const claim = await prisma.couponClaim.findFirst({
+    where: {
+      userId,
+      coupon: { isWelcomeCoupon: true },
+    },
+    select: { claimedAt: true },
+    orderBy: { claimedAt: 'asc' },
+  });
+  return claim?.claimedAt ?? null;
+}
+
+export async function resolveUserMembershipOffer(userId?: string | null) {
+  const { buildMembershipPriceOffer } = await import('@/lib/membership-pricing');
+  const welcomeClaimedAt = userId ? await getWelcomeClaimedAt(userId) : null;
+  return buildMembershipPriceOffer({ welcomeClaimedAt });
+}
+
+export async function listMembershipPlans(userId?: string | null) {
   const now = new Date();
   await ensureLojiYearlyLinksAllActiveOutlets();
 
-  const { LOJI_MEMBERSHIP_SLUG, computeMembershipGst } = await import(
-    '@/lib/membership-pricing'
-  );
+  const {
+    LOJI_MEMBERSHIP_SLUG,
+    LOJI_MEMBERSHIP_INTRO_BASE,
+    LOJI_MEMBERSHIP_REGULAR_BASE,
+    computeMembershipGst,
+  } = await import('@/lib/membership-pricing');
 
-  // Keep official yearly plan locked to ₹999 + GST (admin demo plans stay inactive).
-  const gstLock = computeMembershipGst();
+  // Catalogue: store regular price; personalize per-user below (intro ₹999 / 24h).
+  const regularGst = computeMembershipGst(LOJI_MEMBERSHIP_REGULAR_BASE);
+  const introGst = computeMembershipGst(LOJI_MEMBERSHIP_INTRO_BASE);
   await prisma.membershipPlan.updateMany({
     where: { slug: LOJI_MEMBERSHIP_SLUG },
     data: {
       name: 'Lo-ji Membership',
-      price: gstLock.totalPayable,
+      price: regularGst.totalPayable,
       status: 'ACTIVE',
       benefits: {
-        ...gstLock,
+        ...regularGst,
+        introBase: LOJI_MEMBERSHIP_INTRO_BASE,
+        regularBase: LOJI_MEMBERSHIP_REGULAR_BASE,
+        introTotalPayable: introGst.totalPayable,
         highlights: [
-          '₹999 + 18% GST',
+          `Intro ₹${LOJI_MEMBERSHIP_INTRO_BASE} + GST (24h after free claim)`,
+          `Regular ₹${LOJI_MEMBERSHIP_REGULAR_BASE} + GST`,
           '1 year partner outlet access',
           'Outlet-wise coupons & vouchers',
         ],
@@ -113,12 +142,19 @@ export async function listMembershipPlans() {
     orderBy: { price: 'asc' },
   });
 
-  const { parsePlanGst } = await import('@/lib/membership-pricing');
+  const offer = await resolveUserMembershipOffer(userId);
   const { parseOfferRules, summarizeOfferRules } = await import(
     '@/lib/offer-rules'
   );
   return plans.map((plan) => {
-    const gst = parsePlanGst(plan.benefits) ?? gstLock;
+    const gst = {
+      basePrice: offer.basePrice,
+      gstPercent: offer.gstPercent,
+      gstAmount: offer.gstAmount,
+      totalPayable: offer.totalPayable,
+      validityLabel: offer.validityLabel,
+      currency: offer.currency,
+    };
     return {
       ...plan,
       outlets: plan.planOutlets.map((po) => ({
@@ -152,6 +188,7 @@ export async function listMembershipPlans() {
         }),
       })),
       gst,
+      pricing: offer,
       basePrice: gst.basePrice,
       gstPercent: gst.gstPercent,
       gstAmount: gst.gstAmount,
@@ -327,12 +364,9 @@ export async function createMembershipOrder(userId: string, planId: string) {
     throw new AppError('You already have an active membership', 409, ErrorCodes.CONFLICT);
   }
 
-  // `plan.price` is TOTAL payable (base + GST). Breakdown lives in benefits JSON.
-  const { parsePlanGst, computeMembershipGst } = await import('@/lib/membership-pricing');
-  const gst =
-    parsePlanGst(plan.benefits) ??
-    computeMembershipGst(Number(plan.price));
-  const chargeAmount = Number(plan.price);
+  // Charge personalised price: ₹999 intro (24h after free claim) or ₹3999 regular.
+  const offer = await resolveUserMembershipOffer(userId);
+  const chargeAmount = offer.totalPayable;
   const amountPaise = Math.round(chargeAmount * 100);
 
   return prisma.$transaction(async (tx) => {
@@ -344,10 +378,13 @@ export async function createMembershipOrder(userId: string, planId: string) {
         gateway: 'RAZORPAY',
         status: 'CREATED',
         metadata: {
-          basePrice: gst.basePrice,
-          gstPercent: gst.gstPercent,
-          gstAmount: gst.gstAmount,
+          basePrice: offer.basePrice,
+          gstPercent: offer.gstPercent,
+          gstAmount: offer.gstAmount,
           totalPayable: chargeAmount,
+          pricingTier: offer.tier,
+          introExpiresAt: offer.introExpiresAt,
+          welcomeClaimedAt: offer.welcomeClaimedAt,
           planId: plan.id,
           planSlug: plan.slug,
         },
@@ -379,6 +416,8 @@ export async function createMembershipOrder(userId: string, planId: string) {
           planId: plan.id,
           paymentId: payment.id,
           membershipId: membership.id,
+          pricingTier: offer.tier,
+          basePrice: String(offer.basePrice),
         },
       });
     } catch {
@@ -397,13 +436,16 @@ export async function createMembershipOrder(userId: string, planId: string) {
       paymentId: payment.id,
       membershipId: membership.id,
       razorpayOrderId: order.id,
-      amount: plan.price,
+      amount: chargeAmount,
       currency: plan.currency,
       keyId: env.razorpay.keyId,
+      pricing: offer,
       plan: {
         id: plan.id,
         name: plan.name,
-        price: plan.price,
+        price: chargeAmount,
+        basePrice: offer.basePrice,
+        pricingTier: offer.tier,
       },
     };
   });

@@ -34,6 +34,19 @@ gsap.registerPlugin(useGSAP)
 
 const OUTLETS_PAGE_SIZE = 4
 
+type PlanPricing = {
+  tier?: 'intro' | 'regular'
+  introBase?: number
+  regularBase?: number
+  introExpiresAt?: string | null
+  hoursRemaining?: number | null
+  welcomeClaimedAt?: string | null
+  basePrice?: number
+  gstPercent?: number
+  gstAmount?: number
+  totalPayable?: number
+}
+
 type Plan = {
   id: string
   name: string
@@ -51,6 +64,7 @@ type Plan = {
   planKey?: MembershipPlanKey
   outlets?: PartnerOutlet[]
   benefits?: unknown
+  pricing?: PlanPricing | null
   basePrice?: number | null
   gstPercent?: number | null
   gstAmount?: number | null
@@ -189,11 +203,28 @@ function enrichPlan(p: Plan): Plan {
     const n = Number(v)
     return Number.isFinite(n) ? n : null
   }
+  const base =
+    (p as Plan).basePrice ??
+    num(p.pricing?.basePrice) ??
+    num(benefits?.basePrice)
+  const total =
+    (p as Plan).totalPayable ??
+    num(p.pricing?.totalPayable) ??
+    num(benefits?.totalPayable) ??
+    Number(p.price)
+  const gstPct =
+    (p as Plan).gstPercent ??
+    num(p.pricing?.gstPercent) ??
+    num(benefits?.gstPercent) ??
+    18
+  const tier = p.pricing?.tier
   const gstPoints =
-    benefits?.basePrice != null
+    base != null
       ? [
-          `₹${benefits.basePrice} + ${benefits.gstPercent ?? 18}% GST`,
-          `Total payable ₹${benefits.totalPayable ?? p.price}`,
+          tier === 'intro'
+            ? `Intro ₹${base} + ${gstPct}% GST — 24h after your free claim`
+            : `₹${base} + ${gstPct}% GST`,
+          `Total payable ₹${total}`,
           'Valid for 1 full year from activation',
           'Partner outlets + outlet-wise coupons included',
         ]
@@ -202,7 +233,10 @@ function enrichPlan(p: Plan): Plan {
     ...p,
     planKey,
     name: p.name.replace(/REDEEM/gi, 'Lo-ji'),
-    tag: meta?.tag ?? '1 year access',
+    tag:
+      tier === 'intro'
+        ? '24h intro price'
+        : (meta?.tag ?? '1 year access'),
     period: periodLabel(p),
     points:
       fromBenefits && fromBenefits.length > 0
@@ -210,13 +244,14 @@ function enrichPlan(p: Plan): Plan {
         : gstPoints ?? (meta ? [...meta.points] : ['Member benefits at partner outlets']),
     outlets: p.outlets,
     benefits: p.benefits,
-    basePrice: (p as Plan).basePrice ?? num(benefits?.basePrice),
-    gstPercent: (p as Plan).gstPercent ?? num(benefits?.gstPercent),
-    gstAmount: (p as Plan).gstAmount ?? num(benefits?.gstAmount),
-    totalPayable:
-      (p as Plan).totalPayable ??
-      num(benefits?.totalPayable) ??
-      Number(p.price),
+    pricing: p.pricing ?? null,
+    basePrice: base,
+    gstPercent: gstPct,
+    gstAmount:
+      (p as Plan).gstAmount ??
+      num(p.pricing?.gstAmount) ??
+      num(benefits?.gstAmount),
+    totalPayable: total,
   }
 }
 
@@ -1019,6 +1054,25 @@ export function MembershipPage() {
                       {activeMeta.period}
                     </span>
                   </div>
+                  {activePlan.pricing?.tier === 'intro' ? (
+                    <p className="relative mt-2 rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/25">
+                      Intro price for{' '}
+                      {activePlan.pricing.hoursRemaining != null
+                        ? `${Math.max(1, Math.ceil(activePlan.pricing.hoursRemaining))}h`
+                        : '24h'}{' '}
+                      after your free claim · then{' '}
+                      {formatPrice(activePlan.pricing.regularBase ?? 3999)}
+                    </p>
+                  ) : activePlan.pricing?.welcomeClaimedAt ? (
+                    <p className="relative mt-2 text-xs text-white/45">
+                      Intro window ended · regular membership price
+                    </p>
+                  ) : (
+                    <p className="relative mt-2 text-xs text-white/45">
+                      Claim a free welcome offer first to unlock ₹999 intro for
+                      24 hours
+                    </p>
+                  )}
                   <p className="relative mt-1.5 text-xs text-white/45">
                     +{activePlan.gstPercent ?? 18}% GST · total{' '}
                     <span className="font-semibold text-white/80">

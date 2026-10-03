@@ -128,10 +128,11 @@ export function AuthModal({
     })
   }, [open, channel, msg91Config])
 
+  // Reset form only when modal opens — never mid-flow (OTP → WhatsApp).
   useEffect(() => {
+    if (!open) return
     setError('')
     setFieldErrors({})
-    if (!open) return
     setAuthMode(mode)
     setChannel('phone')
     setStep('details')
@@ -155,7 +156,8 @@ export function AuthModal({
       html.style.overflow = prevHtml
       html.classList.remove('modal-scroll-lock')
     }
-  }, [open, mode])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally only on open
+  }, [open])
 
   if (!mounted || !open) return null
 
@@ -182,15 +184,17 @@ export function AuthModal({
     welcomeCoupon?: unknown
     whatsappUrl?: string
   }) {
-    notifyAuthChanged()
+    // Returning users on Sign In skip WhatsApp; signup / first-time always show it.
+    const needsWhatsApp = authMode === 'signup' || payload.isNewUser
 
-    if (authMode === 'login' && !payload.isNewUser) {
+    if (!needsWhatsApp) {
+      notifyAuthChanged()
       fireAuthed(payload)
       onClose()
       return
     }
 
-    // Signup / new user — show WhatsApp first; onAuthed runs after they continue
+    // Signup / new user — WhatsApp first; auth UI refresh after they continue
     pendingAfterWhatsApp.current = payload
     const wa =
       payload.whatsappUrl ||
@@ -198,14 +202,17 @@ export function AuthModal({
         name: payload.displayName,
         mobile: payload.mobileOrEmail,
       })
+    setError('')
     setWhatsappUrl(wa)
     setWhatsappOpened(false)
+    setLoading(false)
     setStep('whatsapp')
   }
 
   function completeAfterWhatsApp() {
     const payload = pendingAfterWhatsApp.current
     pendingAfterWhatsApp.current = null
+    notifyAuthChanged()
     if (payload) fireAuthed(payload)
     onClose()
     onContinue?.()
@@ -248,7 +255,7 @@ export function AuthModal({
       const cfg = msg91Config ?? (await loadMsg91Config())
       if (!cfg) {
         setError(
-          'Phone OTP (MSG91) is not configured. Set MSG91_WIDGET_ID, MSG91_WIDGET_TOKEN_AUTH and MSG91_AUTH_KEY on Render, then redeploy.',
+          'We couldn’t send a verification code right now. Please try again in a few minutes.',
         )
         return
       }
@@ -271,7 +278,9 @@ export function AuthModal({
     try {
       const cfg = msg91Config ?? (await loadMsg91Config())
       if (!cfg) {
-        setError('Phone OTP (MSG91) is not configured on the server.')
+        setError(
+          'We couldn’t send a verification code right now. Please try again in a few minutes.',
+        )
         return
       }
       await ensureMsg91Widget(cfg)
@@ -301,11 +310,12 @@ export function AuthModal({
     try {
       const digits = mobile.replace(/\D/g, '').slice(-10)
       const purpose = authMode === 'signup' ? 'SIGNUP' : 'LOGIN'
-      const profile = {
+      const emailTrim = email.trim()
+      const profile: { fullName?: string; email?: string } = {
         fullName: name.trim() || undefined,
-        email:
-          authMode === 'signup' ? email.trim() : email.trim() || undefined,
       }
+      // Never send empty string — Zod email() rejects ""
+      if (emailTrim) profile.email = emailTrim.toLowerCase()
 
       let res: Awaited<
         ReturnType<
@@ -321,7 +331,9 @@ export function AuthModal({
       if (phoneOtpViaMsg91) {
         const cfg = msg91Config ?? (await loadMsg91Config())
         if (!cfg) {
-          throw new Error('Phone OTP (MSG91) is not configured on the server.')
+          throw new Error(
+            'We couldn’t send a verification code right now. Please try again in a few minutes.',
+          )
         }
         await ensureMsg91Widget(cfg)
         const accessToken = await msg91VerifyOtp(otp)
@@ -347,24 +359,26 @@ export function AuthModal({
       }
       const displayName = res.data?.user.fullName || name || 'Customer'
       const isNewUser = Boolean(res.data?.isNewUser)
+      const mobileForWa = res.data?.user.mobile || digits
+      // Signup always gets WhatsApp deep-link (even if account already existed)
       const url =
         res.data?.whatsapp?.clickToChatUrl ||
-        (isNewUser || authMode === 'signup'
+        (authMode === 'signup' || isNewUser
           ? buildWhatsAppVerifyUrl({
               name: displayName,
-              mobile: res.data?.user.mobile || digits,
+              mobile: mobileForWa,
             })
           : '')
 
       finishAuth({
         displayName,
-        mobileOrEmail: res.data?.user.mobile || digits,
-        isNewUser,
+        mobileOrEmail: mobileForWa,
+        isNewUser: isNewUser || authMode === 'signup',
         welcomeCoupon: res.data?.welcomeCoupon,
         whatsappUrl: url || undefined,
       })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'OTP verification failed')
+      setError(msg91Err(e, 'OTP verification failed'))
     } finally {
       setLoading(false)
     }
@@ -590,7 +604,7 @@ export function AuthModal({
 
           <h2 className="mt-5 font-display text-[1.45rem] font-black tracking-tight sm:text-2xl">
             {step === 'whatsapp'
-              ? 'You are verified'
+              ? 'Send WhatsApp to finish'
               : step === 'otp'
                 ? 'Enter OTP'
                 : channel === 'email'
@@ -824,21 +838,22 @@ export function AuthModal({
             <>
               <label className="block">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  {phoneOtpViaMsg91 ? 'OTP from SMS' : '6-digit OTP'}
+                  6-digit OTP
                 </span>
                 <input
                   value={otp}
                   onChange={(e) => {
-                    const max = phoneOtpViaMsg91 ? 8 : 6
-                    setOtp(e.target.value.replace(/\D/g, '').slice(0, max))
+                    setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
                     setFieldErrors((f) => ({ ...f, otp: undefined }))
                   }}
                   inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
                   autoFocus
-                  className={`mt-2 h-14 w-full rounded-xl border bg-white/5 px-4 text-center font-mono text-2xl tracking-[0.4em] outline-none focus:border-[var(--redeem-red)] ${
+                  className={`mt-2 h-14 w-full rounded-xl border bg-white/5 px-4 text-center font-mono text-2xl tracking-[0.35em] outline-none focus:border-[var(--redeem-red)] ${
                     fieldErrors.otp ? 'border-red-400/60' : 'border-white/10'
                   }`}
-                  placeholder={phoneOtpViaMsg91 ? '••••' : '••••••'}
+                  placeholder="••••••"
                 />
                 <FieldHint message={fieldErrors.otp} />
               </label>
@@ -850,14 +865,14 @@ export function AuthModal({
                   </span>
                 </p>
               ) : null}
-              {debugOtp && (
+              {debugOtp && process.env.NODE_ENV === 'development' ? (
                 <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  Test OTP (email/SMS off):{' '}
+                  Dev OTP:{' '}
                   <span className="font-mono font-bold tracking-widest">
                     {debugOtp}
                   </span>
                 </p>
-              )}
+              ) : null}
               {email.trim() && !debugOtp && !phoneOtpViaMsg91 ? (
                 <p className="text-center text-xs text-slate-500">
                   OTP sent to <span className="text-slate-300">{email.trim()}</span>

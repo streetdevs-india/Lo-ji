@@ -1,10 +1,10 @@
 /** Lo-ji yearly membership pricing
  *  - Intro ₹999: within 24h of first free-welcome claim (same user id)
- *  - Regular ₹3999: after that window (or if no free claim yet)
+ *  - Regular ₹1500: after that window (or if no free claim yet)
  */
 
 export const LOJI_MEMBERSHIP_INTRO_BASE = 999
-export const LOJI_MEMBERSHIP_REGULAR_BASE = 3999
+export const LOJI_MEMBERSHIP_REGULAR_BASE = 1500
 /** @deprecated use LOJI_MEMBERSHIP_INTRO_BASE — kept for older imports */
 export const LOJI_MEMBERSHIP_BASE = LOJI_MEMBERSHIP_INTRO_BASE
 export const LOJI_MEMBERSHIP_GST_PERCENT = 18

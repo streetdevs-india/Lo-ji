@@ -504,19 +504,19 @@ export function SiteFooter() {
 
   return (
     <footer id="stay-connected" className="bg-black text-white">
-      <div className="mx-auto w-full max-w-xl px-6 py-14 md:max-w-4xl md:px-8 md:py-16 lg:max-w-5xl">
+      <div className="mx-auto w-full max-w-xl px-5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-10 sm:px-6 sm:pb-14 sm:pt-14 md:max-w-4xl md:px-8 md:py-16 lg:max-w-5xl">
         {/* Stay Connected */}
         <div className="text-center">
-          <h2 className="text-[1.75rem] font-bold leading-none tracking-tight sm:text-[2rem]">
+          <h2 className="text-[1.5rem] font-bold leading-none tracking-tight sm:text-[2rem]">
             Stay Connected
           </h2>
-          <p className="mt-2.5 text-[13px] leading-snug text-white/80 sm:text-[15px]">
+          <p className="mt-2 text-[13px] leading-snug text-white/80 sm:mt-2.5 sm:text-[15px]">
             Get the latest offers, events and updates.
           </p>
 
           <form
             onSubmit={onSubscribe}
-            className="mx-auto mt-6 flex h-12 w-full overflow-hidden rounded-full bg-white sm:mt-7 sm:h-[3.25rem]"
+            className="mx-auto mt-5 flex h-11 w-full overflow-hidden rounded-full bg-white sm:mt-7 sm:h-[3.25rem]"
           >
             <input
               type="email"
@@ -527,11 +527,11 @@ export function SiteFooter() {
                 setSubscribed(false)
               }}
               placeholder="Your email address"
-              className="min-w-0 flex-1 bg-transparent px-5 text-[13px] text-slate-800 outline-none placeholder:text-slate-400 sm:text-sm"
+              className="min-w-0 flex-1 bg-transparent px-4 text-[13px] text-slate-800 outline-none placeholder:text-slate-400 sm:px-5 sm:text-sm"
             />
             <button
               type="submit"
-              className="shrink-0 rounded-full bg-[#ff2d6f] px-5 text-[13px] font-bold text-white transition hover:bg-[#ff4580] sm:px-7 sm:text-sm"
+              className="shrink-0 rounded-full bg-[#ff2d6f] px-4 text-[13px] font-bold text-white transition hover:bg-[#ff4580] sm:px-7 sm:text-sm"
             >
               {subscribed ? 'Done' : 'Subscribe'}
             </button>
@@ -539,7 +539,7 @@ export function SiteFooter() {
         </div>
 
         {/* Socials */}
-        <div className="mt-10 flex items-center justify-center gap-8 sm:mt-12 sm:gap-10">
+        <div className="mt-8 flex items-center justify-center gap-7 sm:mt-12 sm:gap-10">
           <SocialLink
             href="https://instagram.com"
             label="Instagram"
@@ -563,12 +563,13 @@ export function SiteFooter() {
         </div>
 
         {/* Contact / Help */}
-        <div className="mx-auto mt-8 max-w-md rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-4 text-center sm:mt-10 sm:px-5 sm:py-5">
+        <div className="mx-auto mt-7 max-w-md rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-4 text-center sm:mt-10 sm:px-5 sm:py-5">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
             Help &amp; contact
           </p>
-          <p className="mt-1.5 text-sm text-white/70">
-            Coupons, membership ya outlet login — WhatsApp pe poochho.
+          <p className="mt-1.5 text-[13px] text-white/70 sm:text-sm">
+            Questions about coupons, membership, or outlet login? Message us on
+            WhatsApp.
           </p>
           <div className="mt-3.5 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-center sm:gap-3">
             <a
@@ -593,13 +594,17 @@ export function SiteFooter() {
           </div>
         </div>
 
-        {/* Nav links */}
-        <nav className="mt-7 flex flex-wrap items-center justify-center gap-x-1 gap-y-2 text-[13px] font-medium text-white sm:mt-8 sm:text-[15px]">
+        {/* Nav links — centered row, wraps cleanly on mobile */}
+        <nav className="mt-6 flex flex-wrap items-center justify-center gap-x-0 gap-y-1 text-[13px] font-medium text-white sm:mt-8 sm:text-[15px]">
           {[
             { href: '/how-it-works', label: 'About' },
             { href: '/join-outlet', label: 'For Outlets' },
             { href: '/help', label: 'FAQ' },
-            { href: `https://wa.me/${BRAND.whatsapp}`, label: 'Contact', external: true },
+            {
+              href: `https://wa.me/${BRAND.whatsapp}`,
+              label: 'Contact',
+              external: true,
+            },
           ].map((l, i, arr) => (
             <span key={l.label} className="inline-flex items-center">
               <a
@@ -607,12 +612,15 @@ export function SiteFooter() {
                 {...('external' in l && l.external
                   ? { target: '_blank', rel: 'noreferrer' }
                   : {})}
-                className="px-2 py-1 transition hover:opacity-80 sm:px-3"
+                className="px-2.5 py-1.5 transition hover:opacity-80 sm:px-3"
               >
                 {l.label}
               </a>
               {i < arr.length - 1 ? (
-                <span className="hidden select-none text-white/50 sm:inline" aria-hidden>
+                <span
+                  className="select-none text-white/35"
+                  aria-hidden
+                >
                   |
                 </span>
               ) : null}
@@ -620,8 +628,8 @@ export function SiteFooter() {
           ))}
         </nav>
 
-        {/* Brand row — our Lo-ji logo + slogan */}
-        <div className="mt-12 flex items-center justify-between gap-4 sm:mt-14">
+        {/* Brand row */}
+        <div className="mt-10 flex items-center justify-between gap-4 sm:mt-14">
           <Link href="/" className="relative z-10 shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -629,7 +637,7 @@ export function SiteFooter() {
               alt="Lo-ji — Har Din Weekend"
               width={160}
               height={80}
-              className="h-[4.5rem] w-auto max-w-[9.5rem] object-contain object-left sm:h-[5.25rem] sm:max-w-[11rem]"
+              className="h-[4.25rem] w-auto max-w-[9rem] object-contain object-left sm:h-[5.25rem] sm:max-w-[11rem]"
               draggable={false}
             />
           </Link>
@@ -637,7 +645,7 @@ export function SiteFooter() {
             className="max-w-[9.5rem] text-right text-[13px] leading-[1.35] text-white sm:max-w-[13rem] sm:text-[1.05rem] sm:leading-snug"
             style={{ fontFamily: 'var(--font-script)' }}
           >
-            Your Everyday Reason to Step Out. 🎉
+            Your Everyday Reason to Step Out.
           </p>
         </div>
       </div>

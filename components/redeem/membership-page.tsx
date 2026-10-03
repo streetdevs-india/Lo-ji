@@ -34,6 +34,15 @@ gsap.registerPlugin(useGSAP)
 
 const OUTLETS_PAGE_SIZE = 4
 
+/** Short paywall-style benefits (homepage / Blinkist-style clarity) */
+const MEMBER_CARD_BENEFITS = [
+  'Special offers at partner outlets',
+  'Exclusive member deals',
+  'Selected complimentary experiences',
+  'New offers every month',
+  'Food, Fun, Lifestyle & more',
+] as const
+
 type PlanPricing = {
   tier?: 'intro' | 'regular'
   introBase?: number
@@ -124,9 +133,46 @@ type PartnerOutlet = {
   coverImage?: string | null
   logo?: string | null
   openingInfo?: OpeningInfo | null
-  category?: { name: string } | null
+  category?: { name: string; slug?: string } | null
   brand?: { name: string } | null
   coupons?: OutletCoupon[]
+}
+
+/** Same cover fallbacks as homepage Partner Outlets */
+const COVER_BY_CATEGORY: Record<string, string> = {
+  'food-dining':
+    'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=80',
+  food: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=900&q=80',
+  fashion:
+    'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=900&q=80',
+  beauty:
+    'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=900&q=80',
+  shopping:
+    'https://images.unsplash.com/photo-1441984904996-e0b2414b4ee7?auto=format&fit=crop&w=900&q=80',
+  travel:
+    'https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=900&q=80',
+  electronics:
+    'https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=900&q=80',
+}
+
+const DEFAULT_COVER =
+  'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=900&q=80'
+
+function outletCover(o: PartnerOutlet) {
+  if (o.coverImage) return o.coverImage
+  const raw = (o.category?.slug ?? o.category?.name ?? '').toLowerCase()
+  const slug = raw
+    .replace(/&/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+  if (COVER_BY_CATEGORY[slug]) return COVER_BY_CATEGORY[slug]
+  if (raw.includes('food')) return COVER_BY_CATEGORY.food
+  if (raw.includes('fashion')) return COVER_BY_CATEGORY.fashion
+  if (raw.includes('beauty')) return COVER_BY_CATEGORY.beauty
+  if (raw.includes('shop')) return COVER_BY_CATEGORY.shopping
+  if (raw.includes('travel')) return COVER_BY_CATEGORY.travel
+  if (raw.includes('electron')) return COVER_BY_CATEGORY.electronics
+  return DEFAULT_COVER
 }
 
 type OrderPayload = {
@@ -807,12 +853,12 @@ export function MembershipPage() {
           setAuthOpen(true)
         }}
       />
-      <main className="relative min-h-screen overflow-x-hidden bg-[#f6f7f9] pt-16 pb-[calc(8.5rem+env(safe-area-inset-bottom))] sm:pt-20 lg:pb-28">
+      <main className="relative min-h-screen overflow-x-hidden bg-[#f6f7f9] pt-[4.25rem] pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pt-20 sm:pb-[calc(8.5rem+env(safe-area-inset-bottom))] lg:pb-28">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-[320px] bg-[radial-gradient(ellipse_at_top,rgba(255,48,56,.07),transparent_55%)]"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[280px] bg-[radial-gradient(ellipse_at_top,rgba(255,48,56,.07),transparent_55%)] sm:h-[320px]"
         />
-        <div className="relative mx-auto w-full max-w-lg px-3.5 sm:max-w-xl sm:px-4 md:max-w-5xl md:px-5 lg:max-w-6xl">
+        <div className="relative mx-auto w-full max-w-lg px-3 sm:max-w-xl sm:px-4 md:max-w-5xl md:px-5 lg:max-w-6xl">
           {(error || success) && (
             <p
               className={`mb-6 rounded-xl px-4 py-3 text-sm ${
@@ -1018,62 +1064,67 @@ export function MembershipPage() {
               </>
             ) : (
               <>
-                <div className="mem-plan-card relative mt-1 overflow-hidden rounded-[1.4rem] bg-[#0a0d10] p-4 text-white shadow-[0_20px_48px_rgba(15,23,42,.22)] sm:mt-2 sm:rounded-[1.6rem] sm:p-6">
+                {/* Membership poster — black + brand pink (original look) */}
+                <div className="mem-plan-card relative mt-0.5 overflow-hidden rounded-[1.25rem] bg-[#0a0d10] p-3.5 text-white shadow-[0_16px_40px_rgba(15,23,42,.2)] sm:mt-2 sm:rounded-[1.6rem] sm:p-6 sm:shadow-[0_20px_48px_rgba(15,23,42,.22)]">
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.35),transparent_68%)]"
+                    className="pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.35),transparent_68%)] sm:-right-16 sm:-top-20 sm:h-52 sm:w-52"
                   />
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute -bottom-16 -left-10 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,.08),transparent_70%)]"
+                    className="pointer-events-none absolute -bottom-14 -left-8 h-36 w-36 rounded-full bg-[radial-gradient(circle,rgba(255,255,255,.08),transparent_70%)] sm:-bottom-16 sm:-left-10 sm:h-40 sm:w-40"
                   />
 
-                  <div className="relative flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/45">
+                  <div className="relative flex items-start justify-between gap-2.5 sm:gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-white/45 sm:text-[10px]">
                         Annual pass
                       </p>
-                      <h1 className="mt-1.5 font-display text-[1.55rem] font-extrabold tracking-tight sm:text-3xl">
+                      <h1 className="mt-1 font-display text-[1.2rem] font-extrabold leading-tight tracking-tight sm:mt-1.5 sm:text-3xl">
                         {activeMeta.name}
                       </h1>
+                      <p className="mt-1 text-[12px] leading-snug text-white/65 sm:mt-1.5 sm:text-[13px]">
+                        More Experiences. More Happiness.
+                      </p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/80 ring-1 ring-white/15">
+                    <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/80 ring-1 ring-white/15 sm:px-2.5 sm:py-1 sm:text-[10px]">
                       {activeMeta.tag}
                     </span>
                   </div>
 
-                  <div className="relative mt-5 flex items-end gap-2">
-                    <p className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
+                  <div className="relative mt-4 flex flex-wrap items-end gap-x-2 gap-y-0.5 sm:mt-5">
+                    <p className="font-display text-[1.75rem] font-extrabold leading-none tracking-tight sm:text-5xl">
                       {formatPrice(
                         activePlan.basePrice ??
                           activeMeta.price ??
                           activePlan.price,
                       )}
                     </p>
-                    <span className="pb-1.5 text-sm text-white/50">
+                    <span className="pb-0.5 text-[13px] text-white/50 sm:pb-1.5 sm:text-sm">
                       {activeMeta.period}
                     </span>
                   </div>
+
                   {activePlan.pricing?.tier === 'intro' ? (
-                    <p className="relative mt-2 rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/25">
+                    <p className="relative mt-2 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-emerald-200 ring-1 ring-emerald-400/25 sm:px-3 sm:py-2 sm:text-xs">
                       Intro price for{' '}
                       {activePlan.pricing.hoursRemaining != null
                         ? `${Math.max(1, Math.ceil(activePlan.pricing.hoursRemaining))}h`
                         : '24h'}{' '}
-                      after your free claim · then{' '}
-                      {formatPrice(activePlan.pricing.regularBase ?? 3999)}
+                      after free claim · then{' '}
+                      {formatPrice(activePlan.pricing.regularBase ?? 1500)}
                     </p>
                   ) : activePlan.pricing?.welcomeClaimedAt ? (
-                    <p className="relative mt-2 text-xs text-white/45">
+                    <p className="relative mt-2 text-[11px] leading-snug text-white/45 sm:text-xs">
                       Intro window ended · regular membership price
                     </p>
                   ) : (
-                    <p className="relative mt-2 text-xs text-white/45">
-                      Claim a free welcome offer first to unlock ₹999 intro for
-                      24 hours
+                    <p className="relative mt-2 text-[11px] leading-snug text-white/45 sm:text-xs">
+                      Claim free welcome first to unlock ₹999 intro (24h)
                     </p>
                   )}
-                  <p className="relative mt-1.5 text-xs text-white/45">
+
+                  <p className="relative mt-1.5 text-[11px] text-white/45 sm:text-xs">
                     +{activePlan.gstPercent ?? 18}% GST · total{' '}
                     <span className="font-semibold text-white/80">
                       {formatPrice(
@@ -1082,15 +1133,18 @@ export function MembershipPage() {
                     </span>
                   </p>
 
-                  <ul className="relative mt-5 space-y-2.5 border-t border-white/10 pt-4">
-                    {activeMeta.points.map((pt) => (
+                  <ul className="relative mt-4 space-y-2 border-t border-white/10 pt-3.5 sm:mt-5 sm:space-y-2.5 sm:pt-4">
+                    {(activeMeta.points?.length
+                      ? activeMeta.points
+                      : MEMBER_CARD_BENEFITS
+                    ).map((pt) => (
                       <li
                         key={pt}
-                        className="flex items-start gap-2.5 text-[13px] leading-5 text-white/75"
+                        className="flex items-start gap-2 text-[12px] leading-snug text-white/75 sm:gap-2.5 sm:text-[13px] sm:leading-5"
                       >
-                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--redeem-red)]/20">
+                        <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--redeem-red)]/20 sm:size-5">
                           <Check
-                            className="size-3 text-[var(--redeem-red)]"
+                            className="size-2.5 text-[var(--redeem-red)] sm:size-3"
                             strokeWidth={3}
                           />
                         </span>
@@ -1099,24 +1153,29 @@ export function MembershipPage() {
                     ))}
                   </ul>
 
-                  <div className="relative mt-5">
+                  <div className="relative mt-4 sm:mt-5">
                     <button
                       ref={buyCtaRef}
                       type="button"
                       disabled={buyingId === activePlan.id || loading}
                       onClick={() => startPurchase(activePlan.id)}
-                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.35)] transition hover:bg-[#e3212a] disabled:opacity-60"
+                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-3 text-[12px] font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.35)] transition hover:bg-[#e3212a] disabled:opacity-60 sm:h-12 sm:gap-2 sm:text-sm"
                     >
                       {buyingId === activePlan.id ? (
-                        <Loader2 className="size-4 animate-spin" />
+                        <Loader2 className="size-3.5 animate-spin sm:size-4" />
                       ) : (
                         <>
-                          Get membership · {formatPrice(activePlan.price)}
-                          <ArrowRight className="size-4" />
+                          <span className="truncate">
+                            Get membership ·{' '}
+                            {formatPrice(
+                              activePlan.totalPayable ?? activePlan.price,
+                            )}
+                          </span>
+                          <ArrowRight className="size-3.5 shrink-0 sm:size-4" />
                         </>
                       )}
                     </button>
-                    <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-white/45">
+                    <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[11px] text-white/45 sm:mt-3 sm:text-xs">
                       <ShieldCheck className="size-3.5 text-emerald-400" />
                       Secure checkout via Razorpay
                     </p>
@@ -1125,13 +1184,13 @@ export function MembershipPage() {
               </>
             )}
 
-            <section id="member-outlets" className="relative mt-8 scroll-mt-24 sm:mt-10">
-              <div className="mem-outlet-head flex items-end justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
+            <section id="member-outlets" className="relative mt-6 scroll-mt-24 sm:mt-10">
+              <div className="mem-outlet-head flex items-end justify-between gap-2.5 sm:gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-display text-[1.15rem] font-extrabold tracking-tight text-slate-950 sm:text-2xl">
                     {hasMembership ? 'Claim at outlets' : 'Partner outlets'}
                   </h2>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-0.5 text-[13px] text-slate-500 sm:mt-1 sm:text-sm">
                     {hasMembership
                       ? 'Pick an outlet → open offer → claim QR'
                       : planOutlets.length > 0
@@ -1140,21 +1199,21 @@ export function MembershipPage() {
                   </p>
                 </div>
                 {filteredOutlets.length > 0 ? (
-                  <span className="mb-0.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+                  <span className="mb-0.5 shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">
                     {filteredOutlets.length}
                   </span>
                 ) : null}
               </div>
 
               {planOutlets.length > 0 ? (
-                <div className="mem-outlet-head relative mt-4">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                <div className="mem-outlet-head relative mt-3 sm:mt-4">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400 sm:left-3.5" />
                   <input
                     type="search"
                     value={outletQuery}
                     onChange={(e) => setOutletQuery(e.target.value)}
                     placeholder="Search city, outlet or category"
-                    className="h-11 w-full rounded-2xl border border-slate-200 bg-white py-2 pl-10 pr-10 text-sm text-slate-900 shadow-[0_6px_20px_rgba(15,23,42,.04)] outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)]/40 focus:ring-2 focus:ring-[var(--redeem-red)]/15"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-10 text-[13px] text-slate-900 shadow-[0_6px_20px_rgba(15,23,42,.04)] outline-none transition placeholder:text-slate-400 focus:border-[var(--redeem-red)]/40 focus:ring-2 focus:ring-[var(--redeem-red)]/15 sm:h-11 sm:rounded-2xl sm:pl-10 sm:text-sm"
                   />
                   {outletQuery ? (
                     <button
@@ -1170,12 +1229,19 @@ export function MembershipPage() {
               ) : null}
 
               {loading ? (
-                <div className="mt-4 space-y-2.5">
+                <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:mt-4 sm:grid-cols-2 sm:gap-3 md:grid-cols-3">
                   {[0, 1, 2, 3].map((i) => (
                     <div
                       key={i}
-                      className="h-[88px] animate-pulse rounded-2xl border border-slate-200 bg-white"
-                    />
+                      className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                    >
+                      <div className="aspect-[16/10] animate-pulse bg-slate-100 sm:aspect-[16/9]" />
+                      <div className="space-y-2 p-3">
+                        <div className="h-4 w-2/3 animate-pulse rounded bg-slate-100" />
+                        <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100" />
+                        <div className="h-9 animate-pulse rounded-xl bg-slate-100" />
+                      </div>
+                    </div>
                   ))}
                 </div>
               ) : planOutlets.length === 0 ? (
@@ -1206,63 +1272,77 @@ export function MembershipPage() {
                 </div>
               ) : (
                 <>
-                  <div className="mt-4 space-y-2.5 sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0">
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:grid-cols-2 sm:gap-3.5 md:grid-cols-3">
                     {pagedOutlets.map((o) => {
                       const offerCount = o.coupons?.length ?? 0
-                      const location = [o.city, o.state].filter(Boolean).join(', ')
-                      const thumb = o.coverImage || o.logo || null
+                      const hours = formatHours(o.openingInfo)
                       return (
                         <article
                           key={o.id}
-                          className="mem-outlet-card group flex overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_6px_18px_rgba(15,23,42,.04)] transition duration-300 hover:border-slate-300 hover:shadow-[0_12px_28px_rgba(15,23,42,.08)]"
+                          className="mem-outlet-card group overflow-hidden rounded-[0.95rem] border border-slate-200/90 bg-white shadow-[0_6px_18px_rgba(15,23,42,.04)] transition duration-300 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_12px_28px_rgba(15,23,42,.08)] sm:rounded-2xl"
                         >
-                          <div className="relative w-[88px] shrink-0 self-stretch bg-slate-100 sm:w-[108px]">
-                            {thumb ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={thumb}
-                                alt=""
-                                className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-[1.03]"
-                              />
-                            ) : (
-                              <div className="flex size-full min-h-[88px] items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200">
-                                <Store className="size-6 text-slate-300" />
-                              </div>
-                            )}
-                            {o.category?.name ? (
-                              <span className="absolute left-1.5 top-1.5 max-w-[76px] truncate rounded-md bg-white/95 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--redeem-red)] shadow-sm">
-                                {o.category.name}
+                          <div className="relative aspect-[4/3] overflow-hidden bg-slate-100 sm:aspect-[16/9]">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={outletCover(o)}
+                              alt={o.businessName}
+                              className="size-full object-cover transition duration-500 group-hover:scale-[1.04]"
+                              loading="lazy"
+                            />
+                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
+                            <span className="absolute left-1.5 top-1.5 max-w-[60%] truncate rounded-md bg-white/95 px-1 py-0.5 text-[7px] font-bold uppercase tracking-wide text-[var(--redeem-red)] shadow-sm sm:left-2.5 sm:top-2.5 sm:max-w-none sm:px-2 sm:text-[10px]">
+                              {o.category?.name || 'Outlet'}
+                            </span>
+                            {o.city ? (
+                              <span className="absolute right-1.5 top-1.5 rounded-md bg-black/55 px-1 py-0.5 text-[7px] font-bold uppercase tracking-wide text-white backdrop-blur-sm sm:right-2.5 sm:top-2.5 sm:px-2 sm:text-[10px]">
+                                {o.city}
                               </span>
                             ) : null}
+                            {o.logo ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={o.logo}
+                                alt=""
+                                className="absolute bottom-1.5 left-1.5 size-6 rounded-md border-2 border-white object-cover shadow-md sm:bottom-2.5 sm:left-2.5 sm:size-8 sm:rounded-lg"
+                              />
+                            ) : null}
+                            <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/55 px-1 py-0.5 text-[7px] font-bold text-white backdrop-blur-sm sm:bottom-2.5 sm:right-2.5 sm:px-2 sm:text-[10px]">
+                              {offerCount > 0
+                                ? `${offerCount} offer${offerCount === 1 ? '' : 's'}`
+                                : 'Soon'}
+                            </span>
                           </div>
-                          <div className="flex min-w-0 flex-1 flex-col justify-between gap-2 p-3">
-                            <div className="min-w-0">
-                              <p className="truncate font-display text-[15px] font-extrabold leading-tight text-slate-950">
-                                {o.businessName}
+                          <div className="p-2 sm:p-3.5">
+                            <h3 className="line-clamp-1 font-display text-[11px] font-extrabold tracking-tight text-slate-950 sm:text-[15px]">
+                              {o.businessName}
+                            </h3>
+                            {o.brand?.name ? (
+                              <p className="mt-0.5 truncate text-[10px] font-medium text-slate-400 sm:text-[11px]">
+                                {o.brand.name}
                               </p>
-                              <p className="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
-                                <MapPin className="size-3 shrink-0 text-[var(--redeem-red)]" />
-                                <span className="truncate">
-                                  {location || o.address || 'Location TBA'}
-                                </span>
-                              </p>
-                              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
-                                <Ticket className="size-3 shrink-0 text-[var(--redeem-red)]" />
-                                {offerCount > 0
-                                  ? `${offerCount} offer${offerCount === 1 ? '' : 's'}`
-                                  : 'No offers yet'}
-                              </p>
-                            </div>
+                            ) : null}
+                            <p className="mt-1 flex items-start gap-1 text-[10px] leading-snug text-slate-600 sm:mt-2 sm:gap-1.5 sm:text-[12px]">
+                              <MapPin className="mt-0.5 size-3 shrink-0 text-[var(--redeem-red)] sm:size-3.5" />
+                              <span className="line-clamp-2">
+                                {[o.address, o.city, o.state]
+                                  .filter(Boolean)
+                                  .join(', ') || 'Location not listed'}
+                              </span>
+                            </p>
+                            <p className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-500 sm:mt-1.5 sm:gap-1.5 sm:text-[11px]">
+                              <Clock3 className="size-3 shrink-0 text-[var(--redeem-red)] sm:size-3.5" />
+                              <span className="truncate">{hours}</span>
+                            </p>
                             <button
                               type="button"
                               onClick={() => {
                                 setDetailOffer(null)
                                 setDetailOutlet(o)
                               }}
-                              className="inline-flex h-9 w-full items-center justify-center gap-1 rounded-xl bg-[var(--redeem-red)] text-xs font-bold text-white transition hover:bg-[#e3212a]"
+                              className="mt-2 inline-flex h-8 w-full items-center justify-center gap-0.5 rounded-lg bg-[var(--redeem-red)] text-[10px] font-bold text-white transition hover:bg-[#e3212a] sm:mt-3 sm:h-10 sm:gap-1 sm:rounded-xl sm:text-xs"
                             >
-                              {hasMembership ? 'Claim offers' : 'View details'}
-                              <ChevronRight className="size-3.5" />
+                              {hasMembership ? 'Claim' : 'Details'}
+                              <ChevronRight className="size-3 sm:size-3.5" />
                             </button>
                           </div>
                         </article>
@@ -1271,8 +1351,8 @@ export function MembershipPage() {
                   </div>
 
                   {outletPageCount > 1 ? (
-                    <div className="mt-4 flex items-center justify-between gap-3">
-                      <p className="text-[11px] font-semibold text-slate-500">
+                    <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 sm:mt-4 sm:gap-3">
+                      <p className="text-[10px] font-semibold text-slate-500 sm:text-[11px]">
                         {(safeOutletPage - 1) * OUTLETS_PAGE_SIZE + 1}–
                         {Math.min(
                           safeOutletPage * OUTLETS_PAGE_SIZE,
@@ -1280,7 +1360,7 @@ export function MembershipPage() {
                         )}{' '}
                         of {filteredOutlets.length}
                       </p>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
                         <button
                           type="button"
                           disabled={safeOutletPage <= 1}
@@ -1364,7 +1444,7 @@ export function MembershipPage() {
             </section>
 
             <div
-              className={`fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-40 px-3.5 transition duration-300 lg:hidden ${
+              className={`fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 px-3 transition duration-300 sm:px-3.5 lg:hidden ${
                 showStickyBuy
                   ? 'translate-y-0 opacity-100'
                   : 'pointer-events-none translate-y-3 opacity-0'
@@ -1374,14 +1454,19 @@ export function MembershipPage() {
                 type="button"
                 disabled={buyingId === activePlan.id || loading || !showStickyBuy}
                 onClick={() => startPurchase(activePlan.id)}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_12px_32px_rgba(255,48,56,.4)] disabled:opacity-60"
+                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] px-3 text-[12px] font-bold text-white shadow-[0_12px_32px_rgba(255,48,56,.4)] disabled:opacity-60 sm:h-12 sm:rounded-2xl sm:gap-2 sm:text-sm"
               >
                 {buyingId === activePlan.id ? (
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 className="size-3.5 animate-spin sm:size-4" />
                 ) : (
                   <>
-                    Get membership · {formatPrice(activePlan.price)}
-                    <ArrowRight className="size-4" />
+                    <span className="truncate">
+                      Get membership ·{' '}
+                      {formatPrice(
+                        activePlan.totalPayable ?? activePlan.price,
+                      )}
+                    </span>
+                    <ArrowRight className="size-3.5 shrink-0 sm:size-4" />
                   </>
                 )}
               </button>
@@ -1461,7 +1546,7 @@ function OutletDetailsPage({
   const coupons = (outlet.coupons ?? []).filter(
     (c) => !c.isWelcomeCoupon && c.membershipRequired !== false,
   )
-  const thumb = outlet.coverImage || outlet.logo || null
+  const thumb = outletCover(outlet)
   const location = [outlet.address, outlet.city, outlet.state, outlet.pincode]
     .filter(Boolean)
     .join(', ')
@@ -1471,43 +1556,38 @@ function OutletDetailsPage({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold text-slate-600 shadow-[0_4px_14px_rgba(15,23,42,.05)] ring-1 ring-slate-200/80 transition hover:text-slate-950"
+        className="inline-flex items-center gap-1 text-[13px] font-bold text-[var(--redeem-red)] transition hover:text-[#ff4580] sm:text-sm"
       >
-        ← {offer ? 'Back to offers' : 'Back to membership'}
+        <ChevronLeft className="size-4 shrink-0" strokeWidth={2.75} />
+        {offer ? 'Back to offers' : 'Back to membership'}
       </button>
 
       {!offer ? (
         <>
-          <div className="relative mt-5 overflow-hidden rounded-[1.35rem] border border-slate-200/90 bg-[#0a0d10] text-white shadow-[0_14px_36px_rgba(15,23,42,.08)] sm:rounded-[1.5rem]">
-            <div className="relative aspect-[16/9] max-h-56 overflow-hidden sm:max-h-72 sm:aspect-[21/9]">
-              {thumb ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={thumb}
-                  alt=""
-                  className="size-full object-cover opacity-80"
-                />
-              ) : (
-                <div className="flex size-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950">
-                  <Store className="size-12 text-white/25" />
-                </div>
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0d10] via-[#0a0d10]/35 to-transparent" />
+          <div className="relative mt-4 overflow-hidden rounded-[1.2rem] border border-white/8 bg-[#0b0e14] text-white shadow-[0_14px_36px_rgba(15,23,42,.18)] sm:mt-5 sm:rounded-[1.5rem]">
+            <div className="relative aspect-[16/10] max-h-48 overflow-hidden sm:aspect-[21/9] sm:max-h-72">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={thumb}
+                alt=""
+                className="size-full object-cover opacity-85"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0b0e14] via-[#0b0e14]/35 to-transparent" />
             </div>
-            <div className="relative -mt-16 px-4 pb-5 sm:px-6 sm:pb-6">
+            <div className="relative -mt-12 px-3.5 pb-4 sm:-mt-16 sm:px-6 sm:pb-6">
               {outlet.category?.name ? (
                 <span className="inline-flex rounded-full bg-[var(--redeem-red)]/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#ff8a95]">
                   {outlet.category.name}
                 </span>
               ) : null}
-              <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+              <h1 className="mt-2 font-display text-[1.15rem] font-extrabold leading-tight tracking-tight sm:text-3xl">
                 {outlet.businessName}
               </h1>
-              <p className="mt-3 flex items-start gap-2 text-sm text-white/70">
+              <p className="mt-2.5 flex items-start gap-2 text-[13px] leading-snug text-white/70 sm:mt-3 sm:text-sm">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-[var(--redeem-red)]" />
-                {location || 'Address coming soon'}
+                <span>{location || 'Address not available yet'}</span>
               </p>
-              <p className="mt-2 flex items-start gap-2 text-sm text-white/70">
+              <p className="mt-1.5 flex items-start gap-2 text-[13px] leading-snug text-white/70 sm:mt-2 sm:text-sm">
                 <Clock3 className="mt-0.5 size-4 shrink-0 text-[var(--redeem-red)]" />
                 <span>
                   {formatHours(outlet.openingInfo)}
@@ -1523,7 +1603,7 @@ function OutletDetailsPage({
 
           <div className="mt-6 flex items-end justify-between gap-3">
             <div>
-              <h2 className="font-display text-xl font-extrabold text-slate-950 sm:text-2xl">
+              <h2 className="font-display text-[1.05rem] font-extrabold text-slate-950 sm:text-2xl">
                 Offers
               </h2>
             </div>
@@ -1562,25 +1642,25 @@ function OutletDetailsPage({
                     <button
                       type="button"
                       onClick={() => onSelectOffer(c)}
-                      className="group flex h-full w-full flex-col rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-[0_8px_24px_rgba(15,23,42,.04)] transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_14px_32px_rgba(15,23,42,.08)]"
+                      className="group flex h-full w-full flex-col rounded-[1.1rem] border border-slate-200 bg-white p-3 text-left shadow-[0_8px_24px_rgba(15,23,42,.04)] transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_14px_32px_rgba(15,23,42,.08)] sm:rounded-2xl sm:p-4"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="font-display text-base font-extrabold text-slate-950">
+                        <p className="font-display text-[13px] font-extrabold text-slate-950 sm:text-base">
                           {c.title}
                         </p>
-                        <ChevronRight className="mt-0.5 size-4 shrink-0 text-slate-300 transition group-hover:text-[var(--redeem-red)]" />
+                        <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-slate-300 transition group-hover:text-[var(--redeem-red)] sm:size-4" />
                       </div>
-                      <p className="mt-1.5 text-sm font-bold text-[var(--redeem-red)]">
+                      <p className="mt-1 text-[13px] font-bold text-[var(--redeem-red)] sm:mt-1.5 sm:text-sm">
                         {offerDiscountLabel(c)}
                       </p>
                       {c.shortDescription ? (
-                        <p className="mt-2 line-clamp-2 flex-1 text-xs leading-5 text-slate-500">
+                        <p className="mt-1.5 line-clamp-2 flex-1 text-[11px] leading-4 text-slate-500 sm:mt-2 sm:text-xs sm:leading-5">
                           {c.shortDescription}
                         </p>
                       ) : (
                         <span className="flex-1" />
                       )}
-                      <p className="mt-3 text-[11px] font-semibold text-slate-600">
+                      <p className="mt-2.5 text-[11px] font-semibold text-slate-600 sm:mt-3">
                         {c.brochurePack ||
                           (c.brochureCount != null
                             ? `${c.brochureCount} uses / member`
@@ -1592,7 +1672,7 @@ function OutletDetailsPage({
                           {statusLine}
                         </p>
                       ) : null}
-                      <span className="mt-3 inline-flex h-10 items-center justify-center rounded-xl bg-[#0a0d10] text-xs font-bold text-white">
+                      <span className="mt-2.5 inline-flex h-9 items-center justify-center rounded-xl bg-[#0a0d10] text-[11px] font-bold text-white sm:mt-3 sm:h-10 sm:text-xs">
                         View details
                       </span>
                     </button>
@@ -1603,31 +1683,18 @@ function OutletDetailsPage({
           )}
         </>
       ) : (
-        <div className="mt-5">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--redeem-red)]">
-            Offer details
-          </p>
-          <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-            {offer.title}
-          </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            at{' '}
-            <span className="font-semibold text-slate-800">
-              {outlet.businessName}
-            </span>
-          </p>
-
-          <div className="mt-5">
-            <OfferDetailBody
-              offer={offer}
-              hasMembership={hasMembership}
-              claimingId={claimingId}
-              claimState={claimStateByCouponId[offer.id]}
-              onClaim={() => onClaim(offer)}
-              onShowQr={() => onShowQr(offer)}
-              onNeedMembership={onNeedMembership}
-            />
-          </div>
+        <div className="mt-4 sm:mt-5">
+          <OfferDetailBody
+            offer={offer}
+            outletName={outlet.businessName}
+            outletCoverSrc={outletCover(outlet)}
+            hasMembership={hasMembership}
+            claimingId={claimingId}
+            claimState={claimStateByCouponId[offer.id]}
+            onClaim={() => onClaim(offer)}
+            onShowQr={() => onShowQr(offer)}
+            onNeedMembership={onNeedMembership}
+          />
         </div>
       )}
     </div>
@@ -1636,6 +1703,8 @@ function OutletDetailsPage({
 
 function OfferDetailBody({
   offer,
+  outletName,
+  outletCoverSrc,
   hasMembership,
   claimingId,
   claimState,
@@ -1644,6 +1713,8 @@ function OfferDetailBody({
   onNeedMembership,
 }: {
   offer: OutletCoupon
+  outletName: string
+  outletCoverSrc: string
   hasMembership: boolean
   claimingId: string | null
   claimState?: OfferClaimState
@@ -1677,7 +1748,16 @@ function OfferDetailBody({
     !activeClaim &&
     used > 0
 
-  const usesLabel =
+  const usesShort =
+    claimState?.totalQuota != null
+      ? `${claimState.totalQuota} uses`
+      : offer.brochureCount != null
+        ? `${offer.brochureCount} uses`
+        : offer.perUserLimit
+          ? `${offer.perUserLimit} uses`
+          : offer.brochurePack || 'Member'
+
+  const usesDetail =
     claimState?.totalQuota != null
       ? activeClaim
         ? `${used} of ${claimState.totalQuota} used · ready to show`
@@ -1685,59 +1765,128 @@ function OfferDetailBody({
           ? `${used} of ${claimState.totalQuota} used${
               remaining != null && remaining > 0 ? ` · ${remaining} left` : ''
             }`
-          : `${claimState.totalQuota} uses`
+          : `${claimState.totalQuota} uses per member`
       : offer.brochurePack ||
         (offer.brochureCount != null
-          ? `${offer.brochureCount} uses`
+          ? `${offer.brochureCount} uses per member`
           : offer.perUserLimit
-            ? `${offer.perUserLimit} uses`
-            : '—')
+            ? `${offer.perUserLimit} uses per member`
+            : 'Included with membership')
+
+  const statusChip = activeClaim
+    ? 'Ready · Show QR'
+    : allUsed
+      ? 'Fully used'
+      : used > 0 && canClaimMore
+        ? 'Claim again'
+        : hasMembership
+          ? 'Member offer'
+          : 'Members only'
 
   return (
     <div className="space-y-3 pb-24 sm:space-y-4 sm:pb-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <p className="font-display text-2xl font-extrabold text-[var(--redeem-red)]">
-          {offerDiscountLabel(offer)}
-        </p>
-        {offer.shortDescription || offer.description ? (
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            {offer.shortDescription || offer.description}
+      {/* Hero — black + pink, same family as membership poster */}
+      <div className="relative overflow-hidden rounded-[1.25rem] bg-[#0a0d10] text-white shadow-[0_16px_40px_rgba(15,23,42,.2)] sm:rounded-[1.45rem]">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-40"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={outletCoverSrc}
+            alt=""
+            className="size-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0a0d10] via-[#0a0d10]/88 to-[#0a0d10]/55" />
+        </div>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-12 -top-14 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.4),transparent_68%)]"
+        />
+
+        <div className="relative z-10 p-3 sm:p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--redeem-red)]/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#ff8a95] ring-1 ring-[var(--redeem-red)]/30">
+              <Ticket className="size-3" />
+              {statusChip}
+            </span>
+            <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold text-white/80 ring-1 ring-white/15">
+              <Store className="size-3 shrink-0" />
+              <span className="truncate">{outletName}</span>
+            </span>
+          </div>
+
+          <p className="mt-3 font-display text-[1.5rem] font-black leading-none tracking-tight text-white sm:mt-4 sm:text-[2.5rem]">
+            <span className="bg-gradient-to-r from-white via-white to-[#ff8a95] bg-clip-text text-transparent">
+              {offerDiscountLabel(offer)}
+            </span>
           </p>
-        ) : null}
+          <h1 className="mt-1.5 font-display text-[0.95rem] font-extrabold leading-snug text-white sm:mt-2 sm:text-xl">
+            {offer.title}
+          </h1>
+          {offer.shortDescription || offer.description ? (
+            <p className="mt-1.5 max-w-xl text-[12px] leading-snug text-white/70 sm:mt-2 sm:text-sm sm:leading-6">
+              {offer.shortDescription || offer.description}
+            </p>
+          ) : null}
+
+          <dl className="mt-3 grid grid-cols-3 gap-1.5 sm:mt-5 sm:gap-2">
+            <div className="rounded-lg bg-white/8 px-1.5 py-2 ring-1 ring-white/10 sm:rounded-xl sm:px-3 sm:py-2.5">
+              <dt className="text-[8px] font-bold uppercase tracking-wider text-white/45 sm:text-[9px]">
+                Per member
+              </dt>
+              <dd className="mt-0.5 text-[10px] font-bold leading-snug text-white sm:mt-1 sm:text-[13px]">
+                {usesShort}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-white/8 px-1.5 py-2 ring-1 ring-white/10 sm:rounded-xl sm:px-3 sm:py-2.5">
+              <dt className="text-[8px] font-bold uppercase tracking-wider text-white/45 sm:text-[9px]">
+                Valid till
+              </dt>
+              <dd className="mt-0.5 text-[10px] font-bold leading-snug text-white sm:mt-1 sm:text-[13px]">
+                {until || '—'}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-white/8 px-1.5 py-2 ring-1 ring-white/10 sm:rounded-xl sm:px-3 sm:py-2.5">
+              <dt className="text-[8px] font-bold uppercase tracking-wider text-white/45 sm:text-[9px]">
+                Starts
+              </dt>
+              <dd className="mt-0.5 text-[10px] font-bold leading-snug text-white sm:mt-1 sm:text-[13px]">
+                {from || 'Now'}
+              </dd>
+            </div>
+          </dl>
+
+          {claimState?.totalQuota != null || used > 0 ? (
+            <p className="mt-2.5 text-[11px] text-white/50 sm:text-xs">
+              {usesDetail}
+            </p>
+          ) : null}
+        </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-100">
-          <dt className="font-bold uppercase tracking-wider text-slate-400">
-            Per member
-          </dt>
-          <dd className="mt-1 font-semibold text-slate-900">{usesLabel}</dd>
-        </div>
-        <div className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-100">
-          <dt className="font-bold uppercase tracking-wider text-slate-400">
-            Valid till
-          </dt>
-          <dd className="mt-1 font-semibold text-slate-900">{until || '—'}</dd>
-        </div>
-        {from ? (
-          <div className="col-span-2 rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-100">
-            <dt className="font-bold uppercase tracking-wider text-slate-400">
-              Starts
-            </dt>
-            <dd className="mt-1 font-semibold text-slate-900">{from}</dd>
-          </div>
-        ) : null}
-      </dl>
-
       {(offer.ruleSummary?.length ?? 0) > 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Rules
-          </p>
-          <ul className="mt-2 space-y-1.5 text-sm text-slate-600">
+        <div className="rounded-[1rem] border border-slate-200/90 bg-white p-3 shadow-[0_6px_18px_rgba(15,23,42,.04)] sm:rounded-2xl sm:p-4">
+          <div className="flex items-center gap-2">
+            <span className="grid size-6 place-items-center rounded-md bg-[var(--redeem-red)]/10 text-[var(--redeem-red)] sm:size-7 sm:rounded-lg">
+              <Check className="size-3 sm:size-3.5" strokeWidth={3} />
+            </span>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Offer rules
+            </p>
+          </div>
+          <ul className="mt-2.5 space-y-1.5 sm:mt-3 sm:space-y-2">
             {offer.ruleSummary!.map((r) => (
-              <li key={r} className="flex gap-2">
-                <span className="mt-2 size-1 shrink-0 rounded-full bg-[var(--redeem-red)]" />
+              <li
+                key={r}
+                className="flex items-start gap-2 text-[12px] leading-snug text-slate-700 sm:gap-2.5 sm:text-sm"
+              >
+                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--redeem-red)]/15">
+                  <Check
+                    className="size-2.5 text-[var(--redeem-red)]"
+                    strokeWidth={3}
+                  />
+                </span>
                 {r}
               </li>
             ))}
@@ -1746,69 +1895,82 @@ function OfferDetailBody({
       ) : null}
 
       {offer.redemptionRules ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            How to redeem
-          </p>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
+        <div className="rounded-[1rem] border border-slate-200/90 bg-white p-3 shadow-[0_6px_18px_rgba(15,23,42,.04)] sm:rounded-2xl sm:p-4">
+          <div className="flex items-center gap-2">
+            <span className="grid size-6 place-items-center rounded-md bg-slate-100 text-slate-600 sm:size-7 sm:rounded-lg">
+              <Ticket className="size-3 sm:size-3.5" />
+            </span>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              How to redeem
+            </p>
+          </div>
+          <p className="mt-2 text-[12px] leading-snug text-slate-600 sm:mt-2.5 sm:text-sm sm:leading-6">
             {offer.redemptionRules}
           </p>
         </div>
       ) : null}
 
       {offer.termsConditions ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Terms
-          </p>
-          <p className="mt-2 text-sm leading-6 text-slate-500">
+        <details className="group rounded-[1rem] border border-slate-200/90 bg-white p-3 open:pb-3 sm:rounded-2xl sm:p-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-2">
+              <span className="grid size-6 place-items-center rounded-md bg-slate-100 text-slate-600 sm:size-7 sm:rounded-lg">
+                <ShieldCheck className="size-3 sm:size-3.5" />
+              </span>
+              Terms &amp; conditions
+            </span>
+            <ChevronRight className="size-3.5 text-slate-400 transition group-open:rotate-90 sm:size-4" />
+          </summary>
+          <p className="mt-2.5 text-[11px] leading-snug text-slate-500 sm:mt-3 sm:text-sm sm:leading-6">
             {offer.termsConditions}
           </p>
-        </div>
+        </details>
       ) : null}
 
       {offer.notes ? (
-        <p className="text-xs text-slate-400">Note: {offer.notes}</p>
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-[12px] leading-snug text-amber-800 ring-1 ring-amber-100">
+          Note: {offer.notes}
+        </p>
       ) : null}
 
       {/* Sticky CTA on mobile */}
-      <div className="fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-40 border-t border-slate-200 bg-white/95 px-3.5 py-3 backdrop-blur sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-slate-200/80 bg-white/95 px-3 py-2 backdrop-blur sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
         {!hasMembership ? (
           <button
             type="button"
             onClick={onNeedMembership}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] text-[12px] font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.3)] sm:h-12 sm:gap-2 sm:text-sm"
           >
             Get membership to claim
-            <ArrowRight className="size-4" />
+            <ArrowRight className="size-3.5 sm:size-4" />
           </button>
         ) : activeClaim ? (
           <button
             type="button"
             onClick={onShowQr}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-900"
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#0a0d10] text-[12px] font-bold text-white sm:h-12 sm:gap-2 sm:text-sm"
           >
-            Show QR
-            <Ticket className="size-4" />
+            Show QR at counter
+            <Ticket className="size-3.5 sm:size-4" />
           </button>
         ) : canClaimMore ? (
           <button
             type="button"
             disabled={claimingId === offer.id}
             onClick={onClaim}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] text-[12px] font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.3)] disabled:opacity-60 sm:h-12 sm:gap-2 sm:text-sm"
           >
             {claimingId === offer.id ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-3.5 animate-spin sm:size-4" />
             ) : (
               <>
-                {used > 0 ? 'Claim again' : 'Claim'}
-                <Ticket className="size-4" />
+                {used > 0 ? 'Claim again' : 'Claim this offer'}
+                <Ticket className="size-3.5 sm:size-4" />
               </>
             )}
           </button>
         ) : allUsed ? (
-          <div className="flex h-12 w-full items-center justify-center rounded-xl bg-slate-100 text-sm font-bold text-slate-600">
+          <div className="flex h-10 w-full items-center justify-center rounded-xl bg-slate-100 text-[12px] font-bold text-slate-600 sm:h-12 sm:text-sm">
             All uses redeemed
           </div>
         ) : (
@@ -1816,14 +1978,14 @@ function OfferDetailBody({
             type="button"
             disabled={claimingId === offer.id}
             onClick={onClaim}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--redeem-red)] text-[12px] font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.3)] disabled:opacity-60 sm:h-12 sm:gap-2 sm:text-sm"
           >
             {claimingId === offer.id ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-3.5 animate-spin sm:size-4" />
             ) : (
               <>
-                Claim
-                <Ticket className="size-4" />
+                Claim this offer
+                <Ticket className="size-3.5 sm:size-4" />
               </>
             )}
           </button>

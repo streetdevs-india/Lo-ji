@@ -227,8 +227,11 @@ export function StaffLogin({
             </p>
           )}
         </div>
-        <p className="mt-6 text-center text-xs text-slate-600">
-          <a href="/" className="hover:text-slate-400">
+        <p className="mt-6 text-center text-xs">
+          <a
+            href="/"
+            className="inline-flex items-center gap-1 font-bold text-[var(--redeem-red)] transition hover:text-[#ff4580]"
+          >
             ← Back to Lo-ji
           </a>
         </p>

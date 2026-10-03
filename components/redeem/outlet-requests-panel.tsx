@@ -539,8 +539,8 @@ export function OutletRequestsPanel({ onAction }: { onAction?: () => void }) {
             </h3>
             <p className="mt-2 text-center text-sm text-white/55">
               {creds.emailed
-                ? 'Login credentials email bhej di gayi partner ko. Neeche full outlet details + ID / password.'
-                : 'Credentials generate ho gaye — lekin email nahi gayi. Neeche details copy karke share karo.'}
+                ? 'Login credentials were emailed to the partner. Full outlet details and ID/password are below.'
+                : 'Credentials were created, but the email did not send. Copy the details below and share them with the partner.'}
             </p>
 
             {creds.emailed === false ? (

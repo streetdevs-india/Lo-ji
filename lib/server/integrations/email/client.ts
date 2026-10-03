@@ -311,25 +311,32 @@ export async function sendOutletLoginCredentials(input: {
   loginUrl: string
   outletId?: string
 }) {
-  const subject = `Your request is approved — login credentials inside`
+  const subject = `Approved — your Lo-ji outlet login details`
+  const safeLoginUrl = escapeHtml(input.loginUrl)
   const text = [
     `Namaste ${input.businessName},`,
     '',
-    'Your request is approved.',
+    'Good news — your Lo-ji outlet request is approved.',
     '',
-    'Your login credentials are here — please save your Outlet ID and password safely.',
+    'Save these login details safely:',
     '',
     input.outletId ? `Outlet ID: ${input.outletId}` : null,
-    `Login Email / ID: ${input.email}`,
+    `Email: ${input.email}`,
     `Password: ${input.password}`,
     '',
-    `Log in here: ${input.loginUrl}`,
+    'You can sign in with either:',
+    input.outletId
+      ? `• Outlet ID + password  (e.g. ${input.outletId})`
+      : null,
+    '• Email + password',
     '',
-    'Use the Outlet ID (or email) with the password above to open your outlet dashboard and start managing redemptions on Lo-ji.',
+    `Open outlet login: ${input.loginUrl}`,
+    '',
+    'After login you can manage offers and redeem member coupons.',
     '',
     'If you did not apply for Lo-ji partnership, please ignore this email.',
     '',
-    'Welcome to the Lo-ji family!',
+    'Welcome to Lo-ji!',
     '— Team Lo-ji',
   ]
     .filter((line) => line !== null)
@@ -338,32 +345,34 @@ export async function sendOutletLoginCredentials(input: {
   const html = `
     <div style="font-family:Manrope,Segoe UI,sans-serif;max-width:560px;margin:0 auto;padding:28px;background:#0c1014;color:#f4f0e8;border-radius:18px">
       <p style="color:#ff2d6f;font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;margin:0">Lo-ji partner</p>
-      <h1 style="margin:14px 0 10px;font-size:24px;color:#fff;line-height:1.25">Your request is approved</h1>
+      <h1 style="margin:14px 0 10px;font-size:24px;color:#fff;line-height:1.25">Your outlet is approved</h1>
       <p style="margin:0 0 18px;color:#cbd5e1;font-size:15px;line-height:1.6">
         Namaste <strong style="color:#fff">${escapeHtml(input.businessName)}</strong>,<br/><br/>
-        Your outlet join request on Lo-ji has been approved.<br/>
-        <strong style="color:#fff">Your login credentials are here</strong> — Outlet ID and password are listed below. Keep them safe and do not share them.
+        Your join request on Lo-ji is approved. Below are your login details — keep them safe and do not share them.
       </p>
       <div style="background:#151820;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:18px;font-size:14px">
-        <p style="margin:0 0 6px;color:#94a3b8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">Your login credentials</p>
+        <p style="margin:0 0 6px;color:#94a3b8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">Login details</p>
         ${
           input.outletId
             ? `<p style="margin:12px 0 0"><span style="color:#94a3b8">Outlet ID</span><br/><span style="font-family:ui-monospace,monospace;font-size:17px;font-weight:700;color:#fff">${escapeHtml(input.outletId)}</span></p>`
             : ''
         }
-        <p style="margin:14px 0 0"><span style="color:#94a3b8">Login Email / ID</span><br/><span style="color:#fff;font-weight:600">${escapeHtml(input.email)}</span></p>
+        <p style="margin:14px 0 0"><span style="color:#94a3b8">Email</span><br/><span style="color:#fff;font-weight:600">${escapeHtml(input.email)}</span></p>
         <p style="margin:14px 0 0"><span style="color:#94a3b8">Password</span><br/><span style="font-family:ui-monospace,monospace;font-size:17px;font-weight:700;color:#fff">${escapeHtml(input.password)}</span></p>
       </div>
       <p style="margin:18px 0 0;color:#94a3b8;font-size:13px;line-height:1.55">
-        Log in with your Outlet ID (or email) and the password above. After login you can manage your outlet and redemptions on Lo-ji.
+        Sign in with <strong style="color:#fff">Outlet ID + password</strong> or <strong style="color:#fff">Email + password</strong>. Both work on the same login page.
       </p>
       <p style="margin:22px 0 0">
-        <a href="${input.loginUrl}" style="display:inline-block;background:#ff2d6f;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:12px">
-          Login to outlet dashboard
+        <a href="${safeLoginUrl}" style="display:inline-block;background:#ff2d6f;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:12px">
+          Open outlet login
         </a>
       </p>
+      <p style="margin:14px 0 0;color:#64748b;font-size:12px;line-height:1.5;word-break:break-all">
+        ${safeLoginUrl}
+      </p>
       <p style="margin:20px 0 0;color:#64748b;font-size:12px;line-height:1.5">
-        Welcome to the Lo-ji family.<br/>— Team Lo-ji
+        Welcome to Lo-ji.<br/>— Team Lo-ji
       </p>
     </div>
   `
@@ -381,19 +390,22 @@ export async function sendOutletPasswordReset(input: {
   outletId?: string
 }) {
   const subject = `Your Lo-ji outlet password has been reset`
+  const safeLoginUrl = escapeHtml(input.loginUrl)
   const text = [
     `Namaste ${input.businessName},`,
     '',
     'Your outlet login password has been reset by Lo-ji admin.',
     '',
-    'Your new login credentials:',
+    'Your new login details:',
     input.outletId ? `Outlet ID: ${input.outletId}` : null,
-    `Login Email / ID: ${input.email}`,
+    `Email: ${input.email}`,
     `New password: ${input.password}`,
     '',
-    `Log in here: ${input.loginUrl}`,
+    'Sign in with Outlet ID + password, or Email + password.',
     '',
-    'Please save this password safely. If you did not expect this change, contact Lo-ji support immediately.',
+    `Open outlet login: ${input.loginUrl}`,
+    '',
+    'Save this password safely. If you did not expect this change, contact Lo-ji support immediately.',
     '',
     '— Team Lo-ji',
   ]
@@ -410,22 +422,25 @@ export async function sendOutletPasswordReset(input: {
         Use the <strong style="color:#fff">new password</strong> below to sign in.
       </p>
       <div style="background:#151820;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:18px;font-size:14px">
-        <p style="margin:0 0 6px;color:#94a3b8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">New login credentials</p>
+        <p style="margin:0 0 6px;color:#94a3b8;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase">New login details</p>
         ${
           input.outletId
             ? `<p style="margin:12px 0 0"><span style="color:#94a3b8">Outlet ID</span><br/><span style="font-family:ui-monospace,monospace;font-size:17px;font-weight:700;color:#fff">${escapeHtml(input.outletId)}</span></p>`
             : ''
         }
-        <p style="margin:14px 0 0"><span style="color:#94a3b8">Login Email / ID</span><br/><span style="color:#fff;font-weight:600">${escapeHtml(input.email)}</span></p>
+        <p style="margin:14px 0 0"><span style="color:#94a3b8">Email</span><br/><span style="color:#fff;font-weight:600">${escapeHtml(input.email)}</span></p>
         <p style="margin:14px 0 0"><span style="color:#94a3b8">New password</span><br/><span style="font-family:ui-monospace,monospace;font-size:17px;font-weight:700;color:#fff">${escapeHtml(input.password)}</span></p>
       </div>
       <p style="margin:18px 0 0;color:#94a3b8;font-size:13px;line-height:1.55">
-        Save this password safely. If you did not expect this reset, contact Lo-ji support.
+        Sign in with <strong style="color:#fff">Outlet ID + password</strong> or <strong style="color:#fff">Email + password</strong>.
       </p>
       <p style="margin:22px 0 0">
-        <a href="${input.loginUrl}" style="display:inline-block;background:#ff2d6f;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:12px">
-          Login to outlet dashboard
+        <a href="${safeLoginUrl}" style="display:inline-block;background:#ff2d6f;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:12px">
+          Open outlet login
         </a>
+      </p>
+      <p style="margin:14px 0 0;color:#64748b;font-size:12px;line-height:1.5;word-break:break-all">
+        ${safeLoginUrl}
       </p>
       <p style="margin:20px 0 0;color:#64748b;font-size:12px;line-height:1.5">— Team Lo-ji</p>
     </div>

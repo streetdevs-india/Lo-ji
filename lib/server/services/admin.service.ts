@@ -343,7 +343,7 @@ export async function resetOutletPassword(adminId: string, outletId: string) {
 
   const loginEmail =
     (link.user.email || outlet.email || '').trim().toLowerCase() || null;
-  const loginUrl = `${env.frontendUrl.replace(/\/$/, '')}/outlet/login`;
+  const loginUrl = env.outletLoginUrl;
   const publicOutletId = outlet.codePrefix || outlet.id;
 
   let mail: { emailed: boolean; provider?: string; error?: string } = {
@@ -785,7 +785,7 @@ export async function approveOutletApplication(adminId: string, applicationId: s
     }
   })
 
-  const loginUrl = `${env.frontendUrl.replace(/\/$/, '')}/outlet/login`
+  const loginUrl = env.outletLoginUrl
 
   // Receiver = application email; sender via Brevo (BREVO_SENDER_EMAIL)
   const mail = await sendOutletLoginCredentials({

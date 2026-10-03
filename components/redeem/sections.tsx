@@ -253,11 +253,8 @@ export function MembershipSection() {
           href="/claim"
           className="mem-free group flex items-center gap-2 rounded-[1rem] bg-[#f8d0db] px-2.5 py-2.5 text-slate-900 transition hover:bg-[#f4c0cf] sm:gap-2.5 sm:rounded-[1.1rem] sm:px-3 sm:py-3"
         >
-          <span
-            className="grid size-9 shrink-0 place-items-center text-[1.25rem] sm:size-10 sm:text-[1.45rem]"
-            aria-hidden
-          >
-            🎁
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#ff2d6f]/15 text-[11px] font-black text-[#ff2d6f] sm:size-10 sm:text-xs">
+            FREE
           </span>
           <p className="min-w-0 flex-1 text-[11px] font-semibold leading-snug sm:text-[13px]">
             Not ready for membership? Start with a{' '}

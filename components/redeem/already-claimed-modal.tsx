@@ -76,7 +76,7 @@ export function AlreadyClaimedModal({
 
   if (!mounted || !open) return null
 
-  const base = pricing?.basePrice ?? pricing?.regularBase ?? 3999
+  const base = pricing?.basePrice ?? pricing?.regularBase ?? 1500
   const total = pricing?.totalPayable
   const isIntro = pricing?.tier === 'intro'
   const hoursLeft =
@@ -140,7 +140,7 @@ export function AlreadyClaimedModal({
                 <p className="mt-3 rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/25">
                   Intro price · {hoursLeft != null ? `${hoursLeft}h left` : '24h window'}{' '}
                   after your free claim · then{' '}
-                  {formatInr(pricing?.regularBase ?? 3999)}
+                  {formatInr(pricing?.regularBase ?? 1500)}
                 </p>
               ) : (
                 <p className="mt-3 text-xs text-white/45">

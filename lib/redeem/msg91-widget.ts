@@ -182,6 +182,17 @@ export function msg91SendOtp(mobileWithCountryCode: string): Promise<void> {
   })
 }
 
+function msg91ErrorMessage(err: unknown, fallback: string) {
+  if (err instanceof Error && err.message) return err.message
+  if (typeof err === 'string' && err) return err
+  if (err && typeof err === 'object') {
+    const o = err as { message?: unknown; msg?: unknown }
+    if (typeof o.message === 'string' && o.message) return o.message
+    if (typeof o.msg === 'string' && o.msg) return o.msg
+  }
+  return fallback
+}
+
 export function msg91VerifyOtp(otp: string): Promise<string> {
   return new Promise((resolve, reject) => {
     if (typeof window.verifyOtp !== 'function') {
@@ -198,7 +209,7 @@ export function msg91VerifyOtp(otp: string): Promise<string> {
         }
         resolve(token)
       },
-      (err) => reject(err instanceof Error ? err : new Error(String(err ?? 'Invalid OTP'))),
+      (err) => reject(new Error(msg91ErrorMessage(err, 'Invalid OTP'))),
     )
   })
 }

@@ -309,17 +309,17 @@ async function main() {
   });
 
   const gstBenefits = {
-    basePrice: 3999,
+    basePrice: 1500,
     gstPercent: 18,
-    gstAmount: 719.82,
-    totalPayable: 4718.82,
+    gstAmount: 270,
+    totalPayable: 1770,
     validityLabel: '1 year',
     currency: 'INR',
     introBase: 999,
-    regularBase: 3999,
+    regularBase: 1500,
     highlights: [
       'Intro ₹999 + GST (24h after free claim)',
-      'Regular ₹3999 + 18% GST',
+      'Regular ₹1500 + 18% GST',
       '1 year partner outlet access',
       'Outlet-wise coupons & vouchers',
     ],
@@ -330,8 +330,8 @@ async function main() {
     update: {
       name: 'Lo-ji Membership',
       description:
-        'One yearly membership. Intro ₹999 for 24h after free claim, then ₹3999 + GST.',
-      price: 4718.82,
+        'One yearly membership. Intro ₹999 for 24h after free claim, then ₹1500 + GST.',
+      price: 1770,
       currency: 'INR',
       durationValue: 1,
       durationUnit: 'YEAR',
@@ -343,8 +343,8 @@ async function main() {
       name: 'Lo-ji Membership',
       slug: 'lo-ji-yearly',
       description:
-        'One yearly membership. Intro ₹999 for 24h after free claim, then ₹3999 + GST.',
-      price: 4718.82,
+        'One yearly membership. Intro ₹999 for 24h after free claim, then ₹1500 + GST.',
+      price: 1770,
       currency: 'INR',
       durationValue: 1,
       durationUnit: 'YEAR',
@@ -354,9 +354,9 @@ async function main() {
       benefitItems: {
         create: [
           {
-            title: 'Intro ₹999 / Regular ₹3999 + 18% GST',
+            title: 'Intro ₹999 / Regular ₹1500 + 18% GST',
             benefitType: 'OTHER',
-            value: '4718.82',
+            value: '1770',
             status: 'ACTIVE',
           },
           {

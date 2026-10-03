@@ -3,19 +3,17 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import {
   Check,
-  Copy,
+  Clock3,
   Loader2,
   QrCode,
   Ticket,
   X,
 } from 'lucide-react'
-import QRCode from 'react-qr-code'
-import { api, BRAND } from '@/lib/redeem'
+import { api } from '@/lib/redeem'
 import {
-  buildOutletOfferQrPayload,
-  buildRedeemQrPayload,
   maxVouchersForBill,
   parseOfferRules,
+  summarizeOfferRules,
   type OfferRules,
 } from '@/lib/offer-rules'
 import { CouponScanner } from '@/components/redeem/coupon-scanner'
@@ -55,21 +53,6 @@ type OutletOffer = {
   redemptionsTotal?: number
   readyToRedeem?: number
   offerRules?: unknown
-}
-
-type ReadyClaim = {
-  id: string
-  uniqueCustomerCouponCode: string
-  qrToken: string
-  claimedAt: string
-  expiresAt: string
-  coupon?: {
-    title?: string
-    couponCode?: string
-    couponType?: string
-    discountValue?: number | null
-  }
-  customer?: { fullName?: string | null; mobile?: string }
 }
 
 type ValidateResult = {
@@ -163,6 +146,13 @@ function isToday(iso: string) {
   )
 }
 
+function redemptionDiscount(row: OutletRedemption) {
+  if (row.discountValue != null) return `₹${row.discountValue}`
+  if (row.discountAmount != null) return `₹${row.discountAmount}`
+  if (row.coupon?.discountValue != null) return `₹${row.coupon.discountValue}`
+  return '—'
+}
+
 function RedemptionsTable({
   title,
   items,
@@ -173,52 +163,88 @@ function RedemptionsTable({
   empty: string
 }) {
   return (
-    <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="flex items-center justify-between border-b p-5">
-        <h3 className="font-black">{title}</h3>
+    <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white sm:mt-8">
+      <div className="flex items-center justify-between border-b px-3.5 py-3.5 sm:p-5">
+        <h3 className="text-sm font-black sm:text-base">{title}</h3>
+        {items.length > 0 ? (
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+            {items.length}
+          </span>
+        ) : null}
       </div>
-      <div className="overflow-x-auto">
-        {items.length === 0 ? (
-          <p className="p-8 text-center text-sm text-slate-500">{empty}</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-400">
-              <tr>
-                <th className="px-5 py-4">Customer</th>
-                <th>Coupon</th>
-                <th>Discount</th>
-                <th>Time</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <tr className="border-t" key={row.id}>
-                  <td className="px-5 py-4 font-bold">
-                    {row.user?.fullName ?? '—'}
-                  </td>
-                  <td className="text-slate-500">{row.coupon?.title ?? '—'}</td>
-                  <td className="text-slate-500">
-                    {row.discountValue != null
-                      ? `₹${row.discountValue}`
-                      : row.discountAmount != null
-                        ? `₹${row.discountAmount}`
-                        : row.coupon?.discountValue != null
-                          ? `₹${row.coupon.discountValue}`
-                          : '—'}
-                  </td>
-                  <td className="text-slate-500">{formatTime(row.redeemedAt)}</td>
-                  <td>
-                    <Badge tone={row.status === 'SUCCESSFUL' ? 'green' : 'gray'}>
-                      {row.status}
-                    </Badge>
-                  </td>
+      {items.length === 0 ? (
+        <p className="px-4 py-8 text-center text-[13px] text-slate-500 sm:p-8 sm:text-sm">
+          {empty}
+        </p>
+      ) : (
+        <>
+          {/* Mobile cards */}
+          <ul className="divide-y sm:hidden">
+            {items.map((row) => (
+              <li key={row.id} className="px-3.5 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-bold text-slate-950">
+                      {row.user?.fullName ?? '—'}
+                    </p>
+                    <p className="mt-0.5 truncate text-[12px] text-slate-500">
+                      {row.coupon?.title ?? '—'}
+                    </p>
+                  </div>
+                  <Badge tone={row.status === 'SUCCESSFUL' ? 'green' : 'gray'}>
+                    {row.status === 'SUCCESSFUL' ? 'OK' : row.status}
+                  </Badge>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span className="font-semibold text-slate-700">
+                    {redemptionDiscount(row)}
+                  </span>
+                  <span>{formatTime(row.redeemedAt)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs text-slate-400">
+                <tr>
+                  <th className="px-5 py-4">Customer</th>
+                  <th>Coupon</th>
+                  <th>Discount</th>
+                  <th>Time</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+              </thead>
+              <tbody>
+                {items.map((row) => (
+                  <tr className="border-t" key={row.id}>
+                    <td className="px-5 py-4 font-bold">
+                      {row.user?.fullName ?? '—'}
+                    </td>
+                    <td className="text-slate-500">
+                      {row.coupon?.title ?? '—'}
+                    </td>
+                    <td className="text-slate-500">
+                      {redemptionDiscount(row)}
+                    </td>
+                    <td className="text-slate-500">
+                      {formatTime(row.redeemedAt)}
+                    </td>
+                    <td>
+                      <Badge
+                        tone={row.status === 'SUCCESSFUL' ? 'green' : 'gray'}
+                      >
+                        {row.status}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </section>
   )
 }
@@ -393,8 +419,8 @@ function RedeemPanel({
   const rules = validation?.data?.coupon?.ruleSummary ?? []
 
   return (
-    <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-      <div className="flex gap-2 rounded-xl bg-slate-100 p-1">
+    <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:rounded-3xl sm:p-8">
+      <div className="flex gap-1.5 rounded-xl bg-slate-100 p-1 sm:gap-2">
         <button
           type="button"
           onClick={() => {
@@ -402,13 +428,13 @@ function RedeemPanel({
             resetFlow()
             setScannerKey((k) => k + 1)
           }}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold transition ${
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-bold transition sm:gap-2 sm:py-2.5 sm:text-sm ${
             mode === 'scan'
               ? 'bg-white text-slate-950 shadow-sm'
               : 'text-slate-500'
           }`}
         >
-          <QrCode className="size-4" />
+          <QrCode className="size-3.5 sm:size-4" />
           Scan QR
         </button>
         <button
@@ -417,39 +443,41 @@ function RedeemPanel({
             onModeChange('code')
             resetFlow()
           }}
-          className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-bold transition ${
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[12px] font-bold transition sm:gap-2 sm:py-2.5 sm:text-sm ${
             mode === 'code'
               ? 'bg-white text-slate-950 shadow-sm'
               : 'text-slate-500'
           }`}
         >
-          <Ticket className="size-4" />
+          <Ticket className="size-3.5 sm:size-4" />
           Enter code
         </button>
       </div>
 
-      <h2 className="mt-6 font-display text-2xl font-black tracking-tight text-slate-950">
+      <h2 className="mt-5 font-display text-[1.35rem] font-black tracking-tight text-slate-950 sm:mt-6 sm:text-2xl">
         {redeemed
-          ? 'Done — coupon redeemed'
-          : mode === 'scan'
-            ? 'Scan customer QR'
-            : 'Enter coupon code'}
+          ? 'Redeemed'
+          : validation && valid
+            ? 'Confirm redeem'
+            : mode === 'scan'
+              ? 'Scan customer QR'
+              : 'Enter coupon code'}
       </h2>
-      {sessionOutlet?.businessName ? (
-        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600 ring-1 ring-slate-100">
-          Logged in as{' '}
+      {sessionOutlet?.businessName && !(validation && valid) ? (
+        <p className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-100 sm:text-xs">
           <span className="text-slate-950">{sessionOutlet.businessName}</span>
           {sessionOutlet.codePrefix ? (
             <span className="ml-1 font-mono text-[var(--redeem-red)]">
               · {sessionOutlet.codePrefix}
             </span>
           ) : null}
-          . Only this outlet&apos;s coupons can be redeemed here.
         </p>
       ) : null}
-      <p className="mt-1 text-sm text-slate-500">
-        Validate first, then confirm redeem — updates the database instantly.
-      </p>
+      {!validation && !redeemed ? (
+        <p className="mt-1 text-[12px] text-slate-500 sm:text-sm">
+          Validate first, then confirm redeem.
+        </p>
+      ) : null}
 
       {redeemed && validation?.data ? (
         <div className="mt-6 overflow-hidden rounded-2xl bg-[#0a0d10] text-white shadow-[0_20px_50px_rgba(9,12,15,.35)]">
@@ -586,246 +614,265 @@ function RedeemPanel({
 
           {validation && (
             <div
-              className={`mt-4 overflow-hidden rounded-2xl text-sm ${
+              className={`mt-4 overflow-hidden rounded-2xl ${
                 valid
-                  ? 'border border-slate-200 bg-white shadow-[0_12px_32px_rgba(15,23,42,.06)]'
-                  : 'border border-red-200 bg-red-50 text-red-800'
+                  ? 'border border-slate-200 bg-white shadow-[0_10px_28px_rgba(15,23,42,.06)]'
+                  : 'border border-red-200 bg-red-50'
               }`}
             >
-              {valid ? (
-                <div className="flex items-center justify-between gap-3 bg-[#0a0d10] px-4 py-3 text-white">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--redeem-red)]">
-                      <Check className="size-4" strokeWidth={2.5} />
-                    </span>
+              {!valid ? (
+                <div className="space-y-2 p-3.5 sm:p-4">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--redeem-red)]">
-                        Ready to redeem
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-red-500">
+                        {validation.validationStatus.replace(/_/g, ' ')}
                       </p>
-                      <p className="truncate text-sm font-semibold text-white/85">
+                      <p className="mt-1 text-[13px] font-semibold leading-snug text-red-800 sm:text-sm">
                         {validation.message}
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={resetFlow}
+                      className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/80 text-red-600 ring-1 ring-red-100"
+                      aria-label="Clear"
+                    >
+                      <X className="size-4" />
+                    </button>
                   </div>
-                  <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/70 ring-1 ring-white/15">
-                    Valid
-                  </span>
+                  {validation.validationStatus ===
+                    'NOT_AVAILABLE_AT_THIS_OUTLET' &&
+                  validation.data?.outlet ? (
+                    <p className="rounded-xl bg-white/70 px-3 py-2 text-[11px] leading-snug text-red-700/90 ring-1 ring-red-100">
+                      This coupon belongs to{' '}
+                      <span className="font-bold">
+                        {validation.data.outlet.businessName ?? 'another outlet'}
+                      </span>
+                      {validation.data.outlet.codePrefix
+                        ? ` (${validation.data.outlet.codePrefix})`
+                        : ''}
+                      . Login with that Outlet ID to redeem.
+                    </p>
+                  ) : null}
                 </div>
-              ) : (
-                <div className="px-4 pt-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-red-500/80">
-                    {validation.validationStatus}
-                  </p>
-                  <p className="mt-1 font-semibold">{validation.message}</p>
-                </div>
-              )}
-
-              {!valid &&
-              validation.validationStatus === 'NOT_AVAILABLE_AT_THIS_OUTLET' &&
-              validation.data?.outlet ? (
-                <p className="mt-2 px-4 pb-4 text-xs leading-5 text-red-700/90">
-                  Log out of this outlet workspace, then login again using Outlet
-                  ID{' '}
-                  <span className="font-mono font-bold">
-                    {validation.data.outlet.codePrefix || 'LJ-VAO01'}
-                  </span>{' '}
-                  ({validation.data.outlet.businessName ?? 'va'}) — email login
-                  can open a different outlet if you manage more than one.
-                </p>
               ) : null}
 
-              {valid && validation.data && (
-                <div className="space-y-3 p-4 text-slate-800">
-                  <div>
-                    <p className="font-display text-lg font-extrabold tracking-tight text-slate-950">
-                      {validation.data.coupon?.title ?? 'Coupon'}
+              {valid && validation.data ? (
+                <>
+                  <div className="relative bg-[#0a0d10] px-3.5 py-4 text-white sm:px-5 sm:py-5">
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute -right-10 -top-12 h-32 w-32 rounded-full bg-[radial-gradient(circle,rgba(255,45,111,.35),transparent_68%)]"
+                    />
+                    <div className="relative flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--redeem-red)]/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#ff8a95] ring-1 ring-[var(--redeem-red)]/30">
+                        <Check className="size-3" strokeWidth={3} />
+                        Ready to redeem
+                      </span>
                       {validation.data.coupon?.isWelcomeCoupon ? (
-                        <span className="ml-2 inline-flex rounded-md bg-red-50 px-1.5 py-0.5 align-middle text-[10px] font-bold text-[var(--redeem-red)] ring-1 ring-red-100">
+                        <span className="rounded-full bg-white/10 px-2 py-1 text-[10px] font-bold text-white/70 ring-1 ring-white/15">
                           Free welcome
                         </span>
                       ) : null}
+                    </div>
+                    <p className="relative mt-3 font-display text-[1.65rem] font-black leading-none tracking-tight text-[var(--redeem-red)] sm:text-3xl">
+                      {validation.data.coupon?.benefit ??
+                        (validation.data.coupon?.discountValue != null
+                          ? validation.data.coupon.couponType === 'PERCENTAGE'
+                            ? `${validation.data.coupon.discountValue}% off`
+                            : `₹${validation.data.coupon.discountValue} off`
+                          : validation.data.coupon?.couponType?.replace(
+                              /_/g,
+                              ' ',
+                            ) ?? 'Offer')}
                     </p>
-                    {validation.data.coupon?.benefit ? (
-                      <p className="mt-1 text-base font-bold text-[var(--redeem-red)]">
-                        {validation.data.coupon.benefit}
+                    <h3 className="relative mt-1.5 font-display text-[15px] font-extrabold leading-snug text-white sm:text-lg">
+                      {validation.data.coupon?.title ?? 'Coupon'}
+                    </h3>
+                    <p className="relative mt-2 text-[12px] text-white/55 sm:text-[13px]">
+                      {validation.data.customer?.fullName ?? 'Customer'}
+                      {validation.data.customer?.mobile
+                        ? ` · ${validation.data.customer.mobile}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  <div className="space-y-3 p-3.5 sm:p-4">
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f6f7f9] px-3 py-2.5 ring-1 ring-slate-100">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Customer code
+                        </p>
+                        <p className="mt-0.5 break-all font-mono text-[13px] font-black tracking-wide text-slate-950 sm:text-sm">
+                          {validation.data.uniqueCustomerCouponCode ?? '—'}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 ring-1 ring-emerald-100">
+                        {validation.data.status ?? 'ACTIVE'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Valid until
+                        </p>
+                        <p className="mt-0.5 text-[13px] font-bold text-slate-900">
+                          {validation.data.coupon?.validUntil
+                            ? new Date(
+                                validation.data.coupon.validUntil,
+                              ).toLocaleDateString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : validation.data.expiry
+                              ? new Date(
+                                  validation.data.expiry,
+                                ).toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : '—'}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Outlet
+                        </p>
+                        <p className="mt-0.5 truncate text-[13px] font-bold text-slate-900">
+                          {validation.data.outlet?.businessName ??
+                            sessionOutlet?.businessName ??
+                            'This outlet'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {rules.length > 0 ? (
+                      <div className="rounded-xl bg-white ring-1 ring-slate-100">
+                        <p className="border-b border-slate-100 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Rules
+                        </p>
+                        <ul className="space-y-1.5 px-3 py-2.5">
+                          {rules.slice(0, 5).map((r) => (
+                            <li
+                              key={r}
+                              className="flex items-start gap-2 text-[12px] leading-snug text-slate-600"
+                            >
+                              <span className="mt-0.5 grid size-3.5 shrink-0 place-items-center rounded-full bg-[var(--redeem-red)]/12">
+                                <Check
+                                  className="size-2 text-[var(--redeem-red)]"
+                                  strokeWidth={3}
+                                />
+                              </span>
+                              {r}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    {validation.data.coupon?.redemptionRules ? (
+                      <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-900 ring-1 ring-amber-100">
+                        <span className="font-bold">Redeem tip: </span>
+                        {validation.data.coupon.redemptionRules}
                       </p>
                     ) : null}
-                  </div>
 
-                  <div className="rounded-xl bg-[#f6f7f9] px-3.5 py-3 ring-1 ring-slate-100">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Customer coupon code
-                    </p>
-                    <p className="mt-1 break-all font-mono text-xl font-black tracking-wide text-slate-950 sm:text-2xl">
-                      {validation.data.uniqueCustomerCouponCode ?? '—'}
-                    </p>
-                  </div>
-
-                  <dl className="grid gap-2 sm:grid-cols-2">
-                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Type / benefit
-                      </dt>
-                      <dd className="mt-0.5 text-sm font-bold text-[var(--redeem-red)]">
-                        {validation.data.coupon?.couponType ?? '—'}
-                        {validation.data.coupon?.benefit
-                          ? ` · ${validation.data.coupon.benefit}`
-                          : validation.data.coupon?.discountValue != null
-                            ? validation.data.coupon.couponType === 'PERCENTAGE'
-                              ? ` · ${validation.data.coupon.discountValue}%`
-                              : ` · ₹${validation.data.coupon.discountValue}`
-                            : ''}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Offer outlet
-                      </dt>
-                      <dd className="mt-0.5 text-sm font-semibold text-slate-900">
-                        {validation.data.outlet?.businessName ?? 'Any / welcome'}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Customer
-                      </dt>
-                      <dd className="mt-0.5 text-sm font-semibold text-slate-900">
-                        {validation.data.customer?.fullName ?? '—'}
-                        {validation.data.customer?.mobile
-                          ? ` · ${validation.data.customer.mobile}`
-                          : ''}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100">
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Claim status
-                      </dt>
-                      <dd className="mt-0.5 text-sm font-semibold text-slate-900">
-                        {validation.data.status ?? '—'}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl bg-[#fafafb] px-3 py-2.5 ring-1 ring-slate-100 sm:col-span-2">
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Valid until
-                      </dt>
-                      <dd className="mt-0.5 text-sm font-semibold text-slate-900">
-                        {validation.data.coupon?.validUntil
-                          ? new Date(
-                              validation.data.coupon.validUntil,
-                            ).toLocaleDateString('en-IN')
-                          : validation.data.expiry
-                            ? new Date(
-                                validation.data.expiry,
-                              ).toLocaleDateString('en-IN')
-                            : '—'}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  {rules.length > 0 ? (
-                    <ul className="space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
-                      {rules.map((r) => (
-                        <li key={r}>• {r}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {validation.data.coupon?.redemptionRules ? (
-                    <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-600">
-                      <span className="font-bold">Redemption: </span>
-                      {validation.data.coupon.redemptionRules}
-                    </p>
-                  ) : null}
-                  {validation.data.coupon?.termsConditions ? (
-                    <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
-                      {validation.data.coupon.termsConditions}
-                    </p>
-                  ) : null}
-
-                  <div className="space-y-3 border-t border-slate-100 pt-3">
-                    <label className="block">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        Bill amount (₹)
-                        {needsBill ? (
-                          <span className="text-[var(--redeem-red)]"> *</span>
-                        ) : (
-                          <span className="font-medium normal-case text-slate-400">
-                            {' '}
-                            optional
-                          </span>
-                        )}
-                      </span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step="1"
-                        value={billAmount}
-                        onChange={(e) => setBillAmount(e.target.value)}
-                        placeholder={
-                          offerRules.minBill != null
-                            ? `Min ₹${offerRules.minBill}`
-                            : 'e.g. 999'
-                        }
-                        className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
-                      />
-                      {offerRules.minBill != null ? (
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          Min bill ₹{offerRules.minBill}
-                          {billOk && billNum < offerRules.minBill
-                            ? ' — below minimum'
-                            : ''}
+                    {validation.data.coupon?.termsConditions ? (
+                      <details className="rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-100">
+                        <summary className="cursor-pointer list-none text-[11px] font-bold text-slate-500 [&::-webkit-details-marker]:hidden">
+                          Terms &amp; conditions
+                        </summary>
+                        <p className="mt-1.5 text-[11px] leading-snug text-slate-500">
+                          {validation.data.coupon.termsConditions}
                         </p>
-                      ) : null}
-                    </label>
+                      </details>
+                    ) : null}
 
-                    {offerRules.billStepAmount != null &&
-                    offerRules.billStepAmount > 0 ? (
+                    <div className="space-y-2.5 rounded-xl border border-slate-200 bg-[#fafafb] p-3">
                       <label className="block">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                          Vouchers to use
+                          Bill amount (₹)
+                          {needsBill ? (
+                            <span className="text-[var(--redeem-red)]"> *</span>
+                          ) : (
+                            <span className="ml-1 font-medium normal-case text-slate-400">
+                              optional
+                            </span>
+                          )}
                         </span>
                         <input
                           type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={Math.max(1, maxVouchers)}
-                          value={vouchersToUse}
-                          onChange={(e) => setVouchersToUse(e.target.value)}
-                          className="mt-1.5 h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-base font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
+                          inputMode="decimal"
+                          min={0}
+                          step="1"
+                          value={billAmount}
+                          onChange={(e) => setBillAmount(e.target.value)}
+                          placeholder={
+                            offerRules.minBill != null
+                              ? `Min ₹${offerRules.minBill}`
+                              : 'e.g. 999'
+                          }
+                          className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
                         />
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          1 voucher per ₹{offerRules.billStepAmount} bill
-                          {billOk
-                            ? ` · this bill allows ${Math.max(0, maxVouchers)}`
-                            : ''}
-                          {offerRules.maxStackPerBill != null
-                            ? ` · max ${offerRules.maxStackPerBill}/bill`
-                            : ''}
-                          {offerRules.perDayLimit != null
-                            ? ` · max ${offerRules.perDayLimit}/day`
-                            : ''}
-                        </p>
+                        {offerRules.minBill != null ? (
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            Min bill ₹{offerRules.minBill}
+                            {billOk && billNum < offerRules.minBill
+                              ? ' — below minimum'
+                              : ''}
+                          </p>
+                        ) : null}
                       </label>
-                    ) : null}
+
+                      {offerRules.billStepAmount != null &&
+                      offerRules.billStepAmount > 0 ? (
+                        <label className="block">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                            Vouchers to use
+                          </span>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={Math.max(1, maxVouchers)}
+                            value={vouchersToUse}
+                            onChange={(e) => setVouchersToUse(e.target.value)}
+                            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
+                          />
+                          <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                            ₹{offerRules.billStepAmount} bill = 1 voucher
+                            {billOk
+                              ? ` · allows ${Math.max(0, maxVouchers)}`
+                              : ''}
+                            {offerRules.maxStackPerBill != null
+                              ? ` · max ${offerRules.maxStackPerBill}/bill`
+                              : ''}
+                          </p>
+                        </label>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              )}
+                </>
+              ) : null}
             </div>
           )}
 
           {error ? (
-            <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
+            <p className="mt-3 rounded-xl bg-red-50 px-3.5 py-2.5 text-[13px] text-red-600 ring-1 ring-red-100">
               {error}
             </p>
           ) : null}
 
-          <div className="mt-6 flex gap-3">
+          <div className="mt-4 flex gap-2.5 sm:mt-6 sm:gap-3">
             {!valid ? (
               <button
                 type="button"
                 disabled={busy}
                 onClick={validate}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white disabled:opacity-60 sm:h-12 sm:text-sm"
               >
                 {busy && <Loader2 className="size-4 animate-spin" />}
                 Validate
@@ -835,19 +882,22 @@ function RedeemPanel({
                 type="button"
                 disabled={busy}
                 onClick={redeem}
-                className="flex h-14 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-base font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.28)] disabled:opacity-60"
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[14px] font-bold text-white shadow-[0_12px_28px_rgba(255,48,56,.28)] disabled:opacity-60 sm:h-14 sm:text-base"
               >
                 {busy && <Loader2 className="size-4 animate-spin" />}
-                Redeem coupon
+                Confirm redeem
               </button>
             )}
-            {validation && !valid ? (
+            {validation && valid ? (
               <button
                 type="button"
-                onClick={resetFlow}
-                className="h-12 rounded-xl border px-4 text-sm font-bold"
+                onClick={() => {
+                  resetFlow()
+                  setScannerKey((k) => k + 1)
+                }}
+                className="h-12 rounded-xl border border-slate-200 px-3.5 text-[12px] font-bold text-slate-600 sm:h-14 sm:px-4 sm:text-sm"
               >
-                <X className="size-4" />
+                Clear
               </button>
             ) : null}
           </div>
@@ -1212,39 +1262,25 @@ function ProfilePanel() {
   )
 }
 
-function CopyCode({ code }: { code: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(code)
-          setCopied(true)
-          window.setTimeout(() => setCopied(false), 1400)
-        } catch {
-          /* ignore */
-        }
-      }}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:border-[var(--redeem-red)] hover:text-[var(--redeem-red)]"
-    >
-      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  )
+function offerDiscountLabel(o: OutletOffer) {
+  if (o.discountValue != null && Number.isFinite(o.discountValue)) {
+    if (o.couponType === 'PERCENTAGE' || o.couponType === 'PERCENT') {
+      return `${o.discountValue}% off`
+    }
+    return `₹${o.discountValue} off`
+  }
+  const rules = parseOfferRules(o.offerRules)
+  if (rules.discountPercent != null) return `${rules.discountPercent}% off`
+  if (rules.discountAmount != null) return `₹${rules.discountAmount} off`
+  if (rules.complimentaryLabel) return rules.complimentaryLabel
+  if (rules.customOfferLabel) return rules.customOfferLabel
+  return o.couponType.replace(/_/g, ' ')
 }
 
-function OffersPanel({
-  onRedeemCode,
-}: {
-  onRedeemCode?: (code: string) => void
-}) {
+function OffersPanel() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [outletName, setOutletName] = useState('')
-  const [outletId, setOutletId] = useState('')
   const [offers, setOffers] = useState<OutletOffer[]>([])
-  const [ready, setReady] = useState<ReadyClaim[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -1253,20 +1289,20 @@ function OffersPanel({
       setLoading(true)
       setError(null)
       try {
-        const [offersRes, claimsRes] = await Promise.all([
-          api<{
-            outlet?: { id?: string; businessName?: string }
-            items?: OutletOffer[]
-          }>('/outlet/coupons'),
-          api<{ items?: ReadyClaim[] }>('/outlet/claims/ready?limit=30'),
-        ])
+        const offersRes = await api<{
+          outlet?: { id?: string; businessName?: string }
+          items?: OutletOffer[]
+        }>('/outlet/coupons')
         if (cancelled) return
         const list = offersRes.data?.items ?? []
         setOffers(list)
-        setOutletName(offersRes.data?.outlet?.businessName ?? '')
-        setOutletId(offersRes.data?.outlet?.id ?? '')
-        setReady(claimsRes.data?.items ?? [])
-        setSelectedId((cur) => cur ?? list.find((o) => o.status === 'ACTIVE')?.id ?? list[0]?.id ?? null)
+        setSelectedId(
+          (cur) =>
+            cur ??
+            list.find((o) => o.status === 'ACTIVE')?.id ??
+            list[0]?.id ??
+            null,
+        )
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : 'Could not load offers')
@@ -1284,41 +1320,35 @@ function OffersPanel({
   if (error) return <ErrorBlock message={error} />
 
   const selected = offers.find((o) => o.id === selectedId) ?? null
-  const offerQr =
-    selected && outletId
-      ? buildOutletOfferQrPayload({
-          couponCode: selected.couponCode,
-          title: selected.title,
-          outletId,
-          outletName,
-          couponType: selected.couponType,
-        })
-      : ''
+  const selectedRules = selected
+    ? summarizeOfferRules(parseOfferRules(selected.offerRules))
+    : []
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       <div>
-        <p className="text-sm text-slate-500">Your offers</p>
-        <h2 className="mt-1 font-display text-3xl font-black tracking-tight">
-          Coupons &amp; QR codes
+        <p className="text-[12px] text-slate-500 sm:text-sm">Your offers</p>
+        <h2 className="mt-0.5 font-display text-[1.35rem] font-black tracking-tight sm:mt-1 sm:text-3xl">
+          Offers
         </h2>
-        <p className="mt-2 max-w-2xl text-sm text-slate-500">
-          Members claim coupons. Scan or enter their code here to redeem.
+        <p className="mt-1.5 max-w-2xl text-[12px] leading-snug text-slate-500 sm:mt-2 sm:text-sm">
+          Offers linked to your outlet. Open one for full details.
         </p>
       </div>
 
       {offers.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center">
-          <Ticket className="mx-auto size-8 text-slate-300" />
-          <p className="mt-3 font-bold text-slate-800">No offers yet</p>
-          <p className="mt-1 text-sm text-slate-500">
-            When admin links coupons to your outlet, codes and QR will appear
-            here.
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center sm:rounded-3xl sm:p-10">
+          <Ticket className="mx-auto size-7 text-slate-300 sm:size-8" />
+          <p className="mt-3 text-sm font-bold text-slate-800 sm:text-base">
+            No offers yet
+          </p>
+          <p className="mt-1 text-[12px] text-slate-500 sm:text-sm">
+            When admin links coupons to your outlet, they will appear here.
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[0.95fr_1.05fr]">
-          <div className="space-y-3">
+        <div className="grid gap-3 sm:gap-6 lg:grid-cols-[0.95fr_1.05fr]">
+          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:block sm:space-y-3 sm:overflow-visible sm:pb-0">
             {offers.map((o) => {
               const active = o.id === selectedId
               return (
@@ -1326,28 +1356,27 @@ function OffersPanel({
                   key={o.id}
                   type="button"
                   onClick={() => setSelectedId(o.id)}
-                  className={`w-full rounded-2xl border p-4 text-left transition ${
+                  className={`min-w-[14.5rem] shrink-0 rounded-2xl border p-3 text-left transition sm:min-w-0 sm:w-full sm:p-4 ${
                     active
                       ? 'border-[var(--redeem-red)] bg-red-50/60 shadow-sm'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2 sm:gap-3">
                     <div className="min-w-0">
-                      <p className="font-bold text-slate-950">{o.title}</p>
-                      <p className="mt-1 font-mono text-sm font-black tracking-wide text-[var(--redeem-red)]">
-                        {o.couponCode}
+                      <p className="truncate text-[13px] font-bold text-slate-950 sm:text-sm">
+                        {o.title}
+                      </p>
+                      <p className="mt-1 text-[12px] font-bold text-[var(--redeem-red)] sm:text-sm">
+                        {offerDiscountLabel(o)}
                       </p>
                     </div>
                     <Badge tone={o.status === 'ACTIVE' ? 'green' : 'gray'}>
                       {o.status}
                     </Badge>
                   </div>
-                  <p className="mt-2 text-xs text-slate-500">
-                    {o.couponType}
-                    {o.readyToRedeem
-                      ? ` · ${o.readyToRedeem} ready`
-                      : ''}
+                  <p className="mt-1.5 text-[11px] text-slate-500 sm:mt-2 sm:text-xs">
+                    {o.couponType.replace(/_/g, ' ')}
                     {o.redemptionsTotal != null
                       ? ` · ${o.redemptionsTotal} redeemed`
                       : ''}
@@ -1358,137 +1387,97 @@ function OffersPanel({
           </div>
 
           {selected ? (
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--redeem-red)]">
-                Offer pass
-              </p>
-              <h3 className="mt-2 font-display text-2xl font-black text-slate-950">
-                {selected.title}
-              </h3>
-              {selected.shortDescription ? (
-                <p className="mt-1 text-sm text-slate-500">
-                  {selected.shortDescription}
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white sm:rounded-3xl">
+              <div className="bg-[#0a0d10] px-3.5 py-4 text-white sm:px-6 sm:py-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    tone={selected.status === 'ACTIVE' ? 'green' : 'gray'}
+                  >
+                    {selected.status}
+                  </Badge>
+                  {selected.membershipRequired ? (
+                    <span className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/70 ring-1 ring-white/15">
+                      Members only
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-3 font-display text-2xl font-black tracking-tight text-[var(--redeem-red)] sm:text-3xl">
+                  {offerDiscountLabel(selected)}
                 </p>
-              ) : null}
-
-              <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_auto] sm:items-center">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    Coupon code
+                <h3 className="mt-1 font-display text-lg font-black text-white sm:text-xl">
+                  {selected.title}
+                </h3>
+                {selected.shortDescription ? (
+                  <p className="mt-1.5 text-[13px] leading-snug text-white/65 sm:text-sm">
+                    {selected.shortDescription}
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <p className="font-mono text-2xl font-black tracking-wide text-slate-950 sm:text-3xl">
-                      {selected.couponCode}
-                    </p>
-                    <CopyCode code={selected.couponCode} />
-                  </div>
-                  <p className="mt-4 text-xs leading-5 text-slate-500">
-                    Poster QR identifies this offer at your counter. For
-                    redemption, ask the member for their personal QR / code
-                    (from membership claim).
-                  </p>
-                </div>
-                <div className="mx-auto rounded-2xl border border-slate-100 bg-[#fafafb] p-4">
-                  <QRCode
-                    value={offerQr}
-                    size={148}
-                    bgColor="#fafafb"
-                    fgColor={BRAND.ink}
-                    style={{ width: 148, height: 148, display: 'block' }}
-                  />
-                </div>
+                ) : null}
               </div>
 
-              <div className="mt-5 flex flex-wrap gap-2 text-xs text-slate-500">
-                <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold">
-                  {selected.couponType}
-                </span>
-                {selected.membershipRequired ? (
-                  <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold">
-                    Members only
-                  </span>
+              <div className="space-y-4 p-3.5 sm:p-6">
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl bg-[#f6f7f9] px-3 py-2.5 ring-1 ring-slate-100">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Type
+                    </dt>
+                    <dd className="mt-0.5 text-[13px] font-bold text-slate-900">
+                      {selected.couponType.replace(/_/g, ' ')}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl bg-[#f6f7f9] px-3 py-2.5 ring-1 ring-slate-100">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Redeemed
+                    </dt>
+                    <dd className="mt-0.5 text-[13px] font-bold text-slate-900">
+                      {selected.redemptionsTotal ?? 0}
+                    </dd>
+                  </div>
+                  <div className="col-span-2 rounded-xl bg-[#f6f7f9] px-3 py-2.5 ring-1 ring-slate-100 sm:col-span-1">
+                    <dt className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <Clock3 className="size-3" />
+                      Valid until
+                    </dt>
+                    <dd className="mt-0.5 text-[13px] font-bold text-slate-900">
+                      {selected.validUntil
+                        ? formatTime(selected.validUntil)
+                        : '—'}
+                    </dd>
+                  </div>
+                </dl>
+
+                {selectedRules.length > 0 ? (
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Offer rules
+                    </p>
+                    <ul className="mt-2 space-y-1.5">
+                      {selectedRules.map((line) => (
+                        <li
+                          key={line}
+                          className="flex items-start gap-2 text-[13px] leading-snug text-slate-700"
+                        >
+                          <span className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-[var(--redeem-red)]/10">
+                            <Check
+                              className="size-2.5 text-[var(--redeem-red)]"
+                              strokeWidth={3}
+                            />
+                          </span>
+                          {line}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ) : null}
-                {selected.validUntil ? (
-                  <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold">
-                    Until {formatTime(selected.validUntil)}
-                  </span>
-                ) : null}
+
+                <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-[12px] leading-snug text-slate-500 ring-1 ring-slate-100">
+                  To redeem a member offer, open <strong>Redeem</strong> and
+                  scan their QR or enter their personal code.
+                </p>
               </div>
             </div>
           ) : null}
         </div>
       )}
-
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
-        <div className="border-b px-5 py-4">
-          <h3 className="font-black">Ready member codes</h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Active claims for your outlet — tap to open Redeem with this code.
-          </p>
-        </div>
-        {ready.length === 0 ? (
-          <p className="p-8 text-center text-sm text-slate-500">
-            No active member claims waiting yet.
-          </p>
-        ) : (
-          <ul className="divide-y">
-            {ready.map((c) => {
-              const qrValue = buildRedeemQrPayload({
-                qrToken: c.qrToken,
-                code: c.uniqueCustomerCouponCode,
-                couponTitle: c.coupon?.title ?? 'Offer',
-                couponType: c.coupon?.couponType,
-                outletId,
-                outletName,
-                expiresAt: c.expiresAt,
-              })
-              return (
-                <li
-                  key={c.id}
-                  className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-950">
-                      {c.coupon?.title ?? 'Offer'}
-                    </p>
-                    <p className="mt-1 font-mono text-sm font-black text-[var(--redeem-red)]">
-                      {c.uniqueCustomerCouponCode}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {c.customer?.fullName ?? 'Member'} ·{' '}
-                      {c.customer?.mobile ?? '—'} · claimed{' '}
-                      {formatTime(c.claimedAt)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="rounded-xl border border-slate-100 bg-[#fafafb] p-2">
-                      <QRCode
-                        value={qrValue}
-                        size={72}
-                        bgColor="#fafafb"
-                        fgColor={BRAND.ink}
-                        style={{ width: 72, height: 72, display: 'block' }}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <CopyCode code={c.uniqueCustomerCouponCode} />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onRedeemCode?.(c.uniqueCustomerCouponCode)
-                        }
-                        className="inline-flex h-9 items-center justify-center rounded-lg bg-[var(--redeem-red)] px-3 text-xs font-bold text-white"
-                      >
-                        Redeem
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
     </div>
   )
 }
@@ -1567,11 +1556,7 @@ export function OutletWorkspace({
   const todayItems = redemptions.filter((r) => isToday(r.redeemedAt))
 
   if (active === 'Offers') {
-    return (
-      <OffersPanel
-        onRedeemCode={(code) => goRedeem('code', code)}
-      />
-    )
+    return <OffersPanel />
   }
 
   if (active === 'Redeem') {
@@ -1625,48 +1610,51 @@ export function OutletWorkspace({
 
   return (
     <div>
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-sm text-slate-500">Outlet dashboard</p>
-          <h2 className="mt-1 font-display text-3xl font-black tracking-tight">
+      <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-end sm:gap-4">
+        <div className="min-w-0">
+          <p className="text-[12px] text-slate-500 sm:text-sm">Outlet dashboard</p>
+          <h2 className="mt-0.5 truncate font-display text-[1.35rem] font-black tracking-tight sm:mt-1 sm:text-3xl">
             {outletName ?? 'Partner outlet'}
           </h2>
         </div>
-        <p className="rounded-xl bg-slate-100 px-4 py-2 text-sm font-bold text-slate-700">
-          Today: {dashboard?.todayRedemptions ?? 0} · Total:{' '}
-          {dashboard?.totalRedemptions ?? 0}
+        <p className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-[12px] font-bold text-slate-700 sm:px-4 sm:py-2 sm:text-sm">
+          Today: {dashboard?.todayRedemptions ?? 0}
+          <span className="text-slate-300">·</span>
+          Total: {dashboard?.totalRedemptions ?? 0}
         </p>
       </div>
 
-      <section className="mt-8 grid gap-4 sm:grid-cols-3">
+      <section className="mt-4 grid grid-cols-1 gap-2.5 sm:mt-8 sm:grid-cols-3 sm:gap-4">
         <button
           type="button"
           onClick={() => onNavigate?.('Offers')}
-          className="flex flex-col items-start gap-4 rounded-3xl border border-slate-200 bg-white p-7 text-left shadow-sm transition hover:border-[var(--redeem-red)]/40 sm:col-span-1"
+          className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition hover:border-[var(--redeem-red)]/40 sm:flex-col sm:items-start sm:gap-4 sm:rounded-3xl sm:p-7"
         >
-          <span className="grid size-12 place-items-center rounded-2xl bg-red-50 text-[var(--redeem-red)]">
-            <Ticket className="size-6" />
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)] sm:size-12 sm:rounded-2xl">
+            <Ticket className="size-5 sm:size-6" />
           </span>
-          <div>
-            <p className="font-display text-2xl font-black text-slate-950">
-              Offers &amp; QR
+          <div className="min-w-0">
+            <p className="font-display text-base font-black text-slate-950 sm:text-2xl">
+              Your offers
             </p>
-            <p className="mt-1 text-sm text-slate-500">
-              View coupon codes and offer QR for your outlet.
+            <p className="mt-0.5 text-[12px] leading-snug text-slate-500 sm:mt-1 sm:text-sm">
+              See offers linked to your outlet with full details.
             </p>
           </div>
         </button>
         <button
           type="button"
           onClick={() => goRedeem('scan')}
-          className="flex flex-col items-start gap-4 rounded-3xl bg-[var(--redeem-red)] p-7 text-left text-white shadow-[0_12px_28px_rgba(255,48,56,.28)] transition hover:bg-[#e3212a]"
+          className="flex items-center gap-3 rounded-2xl bg-[var(--redeem-red)] p-3.5 text-left text-white shadow-[0_12px_28px_rgba(255,48,56,.28)] transition hover:bg-[#e3212a] sm:flex-col sm:items-start sm:gap-4 sm:rounded-3xl sm:p-7"
         >
-          <span className="grid size-12 place-items-center rounded-2xl bg-white/15">
-            <QrCode className="size-6" />
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/15 sm:size-12 sm:rounded-2xl">
+            <QrCode className="size-5 sm:size-6" />
           </span>
-          <div>
-            <p className="font-display text-2xl font-black">Scan QR</p>
-            <p className="mt-1 text-sm text-white/80">
+          <div className="min-w-0">
+            <p className="font-display text-base font-black sm:text-2xl">
+              Scan QR
+            </p>
+            <p className="mt-0.5 text-[12px] leading-snug text-white/80 sm:mt-1 sm:text-sm">
               Scan / paste customer QR token, validate, then redeem.
             </p>
           </div>
@@ -1674,17 +1662,17 @@ export function OutletWorkspace({
         <button
           type="button"
           onClick={() => goRedeem('code')}
-          className="flex flex-col items-start gap-4 rounded-3xl border border-slate-200 bg-white p-7 text-left shadow-sm transition hover:border-[var(--redeem-red)]/40"
+          className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition hover:border-[var(--redeem-red)]/40 sm:flex-col sm:items-start sm:gap-4 sm:rounded-3xl sm:p-7"
         >
-          <span className="grid size-12 place-items-center rounded-2xl bg-red-50 text-[var(--redeem-red)]">
-            <Ticket className="size-6" />
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-50 text-[var(--redeem-red)] sm:size-12 sm:rounded-2xl">
+            <Ticket className="size-5 sm:size-6" />
           </span>
-          <div>
-            <p className="font-display text-2xl font-black text-slate-950">
+          <div className="min-w-0">
+            <p className="font-display text-base font-black text-slate-950 sm:text-2xl">
               Enter code
             </p>
-            <p className="mt-1 text-sm text-slate-500">
-              Type customer coupon code, validate, then redeem in DB.
+            <p className="mt-0.5 text-[12px] leading-snug text-slate-500 sm:mt-1 sm:text-sm">
+              Enter the customer coupon code, validate, then redeem.
             </p>
           </div>
         </button>

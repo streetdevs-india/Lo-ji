@@ -442,8 +442,8 @@ function CustomerSubpage({ path }: { path: string }) {
         }
       >
         <SurfaceCard className="text-slate-500">
-          More content for this section is coming soon. Explore outlets on the home
-          page or claim your free coupon to get started.
+          Browse partner outlets on the home page, or claim your free welcome
+          coupon to get started.
         </SurfaceCard>
       </CustomerPageShell>
       <AuthModal

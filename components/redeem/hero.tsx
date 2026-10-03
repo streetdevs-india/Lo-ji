@@ -108,7 +108,7 @@ export function HeroClassic({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={`${HERO_HEADLINE}?v=3`}
-              alt="Har Din Weekend — Discover. Scan. Enjoy. Aapke city ke best food, coffee, mocktail, entertainment aur lifestyle offers — sab ek jagah."
+              alt="Har Din Weekend — Discover, scan, and enjoy food, coffee, mocktails, entertainment, and lifestyle offers in your city."
               className="h-auto w-full select-none drop-shadow-[0_8px_20px_rgba(0,0,0,.4)]"
               draggable={false}
             />

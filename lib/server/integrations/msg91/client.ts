@@ -16,12 +16,16 @@ export async function sendOtpSms(mobile: string, otp: string): Promise<SendOtpRe
   const authKey = env.msg91.authKey || env.msg91.apiKey;
   const templateId = env.msg91.templateId;
   const allowDevFallback =
-    !authKey ||
-    !templateId ||
-    process.env.OTP_DEV_FALLBACK === 'true' ||
-    process.env.ALLOW_DEV_OTP === 'true';
+    !authKey || !templateId || env.otpDevFallback;
 
   if (!authKey || !templateId) {
+    // Never leak OTP in production responses. Dev may use debugOtp for local testing.
+    if (env.isProd && !env.otpDevFallback) {
+      console.error(
+        '[msg91] SMS not configured in production (MSG91_AUTH_KEY + MSG91_TEMPLATE_ID)',
+      );
+      return { provider: 'DEV' };
+    }
     console.warn(
       `[msg91] not configured — DEV OTP for ${mobile.slice(0, 4)}**** (set MSG91_AUTH_KEY + MSG91_TEMPLATE_ID for SMS)`,
     );
@@ -51,7 +55,7 @@ export async function sendOtpSms(mobile: string, otp: string): Promise<SendOtpRe
   if (!response.ok) {
     const text = await response.text();
     console.error('[msg91] send failed', response.status, text.slice(0, 200));
-    if (allowDevFallback || process.env.OTP_DEV_FALLBACK === 'true') {
+    if (allowDevFallback && !env.isProd) {
       console.warn('[msg91] falling back to DEV OTP after provider error');
       return { provider: 'DEV', debugOtp: otp };
     }

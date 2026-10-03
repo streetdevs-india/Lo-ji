@@ -2,12 +2,13 @@
 
 import { FormEvent, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ArrowLeft,
   Camera,
   Check,
+  ChevronLeft,
   ImagePlus,
   Loader2,
   MapPin,
+  Store,
   X,
 } from 'lucide-react'
 import { CustomerNav, SiteFooter } from '@/components/redeem/chrome'
@@ -412,12 +413,26 @@ export function JoinOutletFormPage() {
     }
   }
 
-  const titles: Record<number, { title: string; sub?: string }> = {
-    1: { title: 'Tell us about your outlet' },
-    2: { title: 'Where is your outlet?' },
-    3: { title: 'Tell us a little more' },
-    4: { title: 'Add your outlet photos' },
+  const titles: Record<number, { title: string; sub: string }> = {
+    1: {
+      title: 'Outlet basics',
+      sub: 'Name, type and owner contact',
+    },
+    2: {
+      title: 'Location',
+      sub: 'Address customers will see',
+    },
+    3: {
+      title: 'Offers & hours',
+      sub: 'What you sell and when you open',
+    },
+    4: {
+      title: 'Photos & review',
+      sub: 'Logo, cover, then submit',
+    },
   }
+
+  const stepLabels = ['Basics', 'Location', 'Details', 'Photos'] as const
 
   const hoursSummary = form.schedule
     .map((d) =>
@@ -430,27 +445,34 @@ export function JoinOutletFormPage() {
   return (
     <>
       <CustomerNav />
-      <main className="min-h-screen bg-[#0c0e12] pt-14 text-[#f4f0e8]">
-        <div className="mx-auto w-full max-w-md px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-5 sm:max-w-lg sm:px-5 sm:pb-28">
+      <main className="relative min-h-screen overflow-x-hidden bg-[#0a0d10] pt-[4.25rem] text-white sm:pt-16">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-[280px] bg-[radial-gradient(ellipse_at_top,rgba(255,48,56,.16),transparent_55%)]"
+        />
+        <div className="relative mx-auto w-full max-w-md px-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-4 sm:max-w-lg sm:px-4 sm:pb-28 sm:pt-6">
           {submitted ? (
-            <div className="rounded-2xl border border-white/10 bg-[#151820] px-5 py-10 text-center shadow-[0_20px_50px_rgba(0,0,0,.35)]">
-              <div className="mx-auto grid size-14 place-items-center rounded-full bg-[var(--redeem-red)]/20 text-[var(--redeem-red)]">
+            <div className="relative overflow-hidden rounded-[1.25rem] border border-white/10 bg-[#12161e] px-5 py-9 text-center shadow-[0_20px_50px_rgba(0,0,0,.35)]">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.35),transparent_68%)]"
+              />
+              <div className="relative mx-auto grid size-14 place-items-center rounded-full bg-[var(--redeem-red)]/20 text-[var(--redeem-red)] ring-1 ring-[var(--redeem-red)]/30">
                 <Check className="size-7" strokeWidth={2.5} />
               </div>
-              <h1 className="mt-5 font-display text-2xl font-bold tracking-tight text-white">
-                Request Submitted
+              <h1 className="relative mt-5 font-display text-[1.35rem] font-extrabold tracking-tight sm:text-2xl">
+                Request submitted
               </h1>
-              <p className="mt-3 text-sm leading-6 text-white/60">
-                Your outlet details have been sent to the Lo-Ji team. We&apos;ll
-                review your request and provide your login credentials once your
-                outlet is approved.
+              <p className="relative mx-auto mt-2.5 max-w-sm text-[13px] leading-relaxed text-white/60">
+                Lo-ji team will review your outlet. Login credentials are sent
+                after approval.
               </p>
-              <p className="mt-5 inline-flex rounded-full border border-[var(--redeem-red)]/35 bg-[var(--redeem-red)]/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
+              <p className="relative mt-4 inline-flex rounded-full border border-[var(--redeem-red)]/35 bg-[var(--redeem-red)]/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
                 Status: PENDING
               </p>
               <a
                 href="/"
-                className="mt-8 flex h-12 w-full items-center justify-center rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
+                className="relative mt-7 flex h-10 w-full items-center justify-center rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white sm:h-11 sm:text-sm"
               >
                 Done
               </a>
@@ -458,60 +480,94 @@ export function JoinOutletFormPage() {
           ) : (
             <form
               onSubmit={(e: FormEvent) => {
-                // Never auto-submit on Enter — only the Submit button.
                 e.preventDefault()
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'TEXTAREA') {
+                if (
+                  e.key === 'Enter' &&
+                  (e.target as HTMLElement).tagName !== 'TEXTAREA'
+                ) {
                   e.preventDefault()
                 }
               }}
-              className="space-y-5"
+              className="space-y-3.5"
             >
-              <div className="flex items-center gap-3">
+              {step === 1 ? (
+                <div className="relative overflow-hidden rounded-[1.25rem] bg-[#12161e] p-3.5 ring-1 ring-white/10 sm:p-4">
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-[radial-gradient(circle,rgba(255,48,56,.38),transparent_68%)]"
+                  />
+                  <div className="relative flex items-start gap-3">
+                    <span className="grid size-10 place-items-center rounded-2xl bg-[var(--redeem-red)] text-white shadow-[0_8px_20px_rgba(255,48,56,.35)]">
+                      <Store className="size-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--redeem-red)]">
+                        Partner with Lo-ji
+                      </p>
+                      <h1 className="mt-1 font-display text-[1.2rem] font-extrabold leading-tight tracking-tight sm:text-[1.4rem]">
+                        Join as an outlet
+                      </h1>
+                      <p className="mt-1 text-[12px] leading-snug text-white/55">
+                        4 quick steps · free to apply · get approved & go live
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex items-center gap-2.5">
                 {step > 1 ? (
                   <button
                     type="button"
                     onClick={back}
-                    className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5 text-white/80"
-                    aria-label="Back"
+                    className="inline-flex items-center gap-0.5 text-[13px] font-bold text-[var(--redeem-red)] transition hover:text-[#ff4580]"
                   >
-                    <ArrowLeft className="size-5" />
+                    <ChevronLeft className="size-4 shrink-0" strokeWidth={2.75} />
+                    Back
                   </button>
                 ) : (
                   <a
                     href="/"
-                    className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5 text-white/80"
-                    aria-label="Home"
+                    className="inline-flex items-center gap-0.5 text-[13px] font-bold text-[var(--redeem-red)] transition hover:text-[#ff4580]"
                   >
-                    <ArrowLeft className="size-5" />
+                    <ChevronLeft className="size-4 shrink-0" strokeWidth={2.75} />
+                    Home
                   </a>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--redeem-red)]">
-                    Step {step} of 4
-                  </p>
-                  <div className="mt-2 flex gap-1.5">
+                  <div className="flex gap-1">
                     {[1, 2, 3, 4].map((n) => (
                       <span
                         key={n}
-                        className={`h-1 flex-1 rounded-full ${
-                          n <= step ? 'bg-[var(--redeem-red)]' : 'bg-white/10'
+                        className={`h-1 flex-1 rounded-full transition ${
+                          n < step
+                            ? 'bg-[var(--redeem-red)]'
+                            : n === step
+                              ? 'bg-[var(--redeem-red)]/80'
+                              : 'bg-white/10'
                         }`}
                       />
                     ))}
                   </div>
+                  <p className="mt-1.5 text-[10px] font-semibold text-white/40">
+                    Step {step}/4 · {stepLabels[step - 1]}
+                  </p>
                 </div>
               </div>
 
               <div>
-                <h1 className="font-display text-[1.55rem] font-bold leading-tight tracking-tight text-white">
+                <h2 className="font-display text-[1.15rem] font-extrabold leading-tight tracking-tight sm:text-[1.35rem]">
                   {titles[step]?.title}
-                </h1>
+                </h2>
+                <p className="mt-0.5 text-[12px] text-white/50">
+                  {titles[step]?.sub}
+                </p>
               </div>
 
               {step === 1 && (
-                <div className="space-y-4">
+                <div className="space-y-3 rounded-[1.15rem] border border-white/10 bg-[#12161e] p-3.5 sm:p-4">
                   <Field
                     label="Outlet / Business Name"
                     required
@@ -527,22 +583,20 @@ export function JoinOutletFormPage() {
                   </Field>
 
                   <div>
-                    <p className="mb-2 text-[12px] font-medium text-white/65">
-                      Business type <span className="text-[var(--redeem-red)]">*</span>
+                    <p className="mb-1.5 text-[11px] font-semibold text-white/65">
+                      Business type{' '}
+                      <span className="text-[var(--redeem-red)]">*</span>
                     </p>
-                    <p className="mb-2 text-[11px] text-white/40">
-                      What kind of outlet are you joining as?
-                    </p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {CATEGORIES.map((c) => (
                         <button
                           key={c}
                           type="button"
                           onClick={() => update('category', c)}
-                          className={`min-h-11 rounded-full border px-3.5 text-sm font-semibold ${
+                          className={`min-h-9 rounded-full border px-3 text-[12px] font-semibold transition ${
                             form.category === c
                               ? 'border-[var(--redeem-red)] bg-[var(--redeem-red)] text-white'
-                              : 'border-white/12 bg-white/5 text-white/70'
+                              : 'border-white/12 bg-white/5 text-white/70 hover:border-white/25'
                           }`}
                         >
                           {c}
@@ -553,7 +607,7 @@ export function JoinOutletFormPage() {
                   </div>
 
                   <Field
-                    label="Owner / Contact Person Name"
+                    label="Owner / Contact Person"
                     required
                     error={fieldErrors.ownerName}
                   >
@@ -578,7 +632,7 @@ export function JoinOutletFormPage() {
                           : 'border-white/12 focus-within:border-[var(--redeem-red)]'
                       }`}
                     >
-                      <span className="grid place-items-center border-r border-white/10 px-3 text-sm text-white/45">
+                      <span className="grid place-items-center border-r border-white/10 px-3 text-[13px] text-white/45">
                         +91
                       </span>
                       <input
@@ -590,7 +644,7 @@ export function JoinOutletFormPage() {
                           )
                         }
                         inputMode="numeric"
-                        className="h-12 flex-1 bg-transparent px-3 text-base text-white outline-none placeholder:text-white/35"
+                        className="h-11 flex-1 bg-transparent px-3 text-[13px] text-white outline-none placeholder:text-white/35 sm:h-12 sm:text-sm"
                         placeholder="9876543210"
                         autoComplete="tel"
                       />
@@ -611,7 +665,7 @@ export function JoinOutletFormPage() {
               )}
 
               {step === 2 && (
-                <div className="space-y-4">
+                <div className="space-y-3 rounded-[1.15rem] border border-white/10 bg-[#12161e] p-3.5 sm:p-4">
                   <Field
                     label="Full Address"
                     required
@@ -621,17 +675,17 @@ export function JoinOutletFormPage() {
                       value={form.address}
                       onChange={(e) => update('address', e.target.value)}
                       rows={3}
-                      className={`${inputClass(fieldErrors.address)} min-h-[88px] resize-none py-3`}
+                      className={`${inputClass(fieldErrors.address)} min-h-[84px] resize-none py-2.5`}
                       placeholder="Shop no., street, landmark"
                     />
                   </Field>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <Field label="City" required error={fieldErrors.city}>
                       <input
                         value={form.city}
                         onChange={(e) => update('city', e.target.value)}
                         className={inputClass(fieldErrors.city)}
-                        placeholder="Noida"
+                        placeholder="Rohtak"
                       />
                     </Field>
                     <Field
@@ -649,7 +703,7 @@ export function JoinOutletFormPage() {
                         }
                         inputMode="numeric"
                         className={inputClass(fieldErrors.pincode)}
-                        placeholder="201301"
+                        placeholder="124001"
                       />
                     </Field>
                   </div>
@@ -658,10 +712,10 @@ export function JoinOutletFormPage() {
                     <button
                       type="button"
                       onClick={() => setMapsOpen(true)}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--redeem-red)]/40 bg-[var(--redeem-red)]/8 text-sm font-semibold text-[var(--redeem-red)]"
+                      className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--redeem-red)]/40 bg-[var(--redeem-red)]/10 text-[12px] font-semibold text-[var(--redeem-red)] sm:h-11 sm:text-[13px]"
                     >
-                      <MapPin className="size-4" />
-                      Add Google Maps Location
+                      <MapPin className="size-3.5" />
+                      Add Google Maps link
                     </button>
                   ) : (
                     <Field label="Google Maps link (optional)">
@@ -680,71 +734,73 @@ export function JoinOutletFormPage() {
               )}
 
               {step === 3 && (
-                <div className="space-y-4">
-                  <Field
-                    label="Short Description"
-                    required
-                    error={fieldErrors.description}
-                  >
-                    <textarea
-                      value={form.description}
-                      onChange={(e) =>
-                        update(
-                          'description',
-                          e.target.value.slice(0, 200),
-                        )
-                      }
-                      rows={3}
-                      maxLength={200}
-                      className={`${inputClass(fieldErrors.description)} min-h-[96px] resize-none py-3`}
-                      placeholder="What makes your outlet special?"
-                    />
-                    <p className="mt-1 text-right text-[11px] text-white/40">
-                      {form.description.length}/200
-                    </p>
-                  </Field>
+                <div className="space-y-3">
+                  <div className="space-y-3 rounded-[1.15rem] border border-white/10 bg-[#12161e] p-3.5 sm:p-4">
+                    <Field
+                      label="Short Description"
+                      required
+                      error={fieldErrors.description}
+                    >
+                      <textarea
+                        value={form.description}
+                        onChange={(e) =>
+                          update(
+                            'description',
+                            e.target.value.slice(0, 200),
+                          )
+                        }
+                        rows={3}
+                        maxLength={200}
+                        className={`${inputClass(fieldErrors.description)} min-h-[88px] resize-none py-2.5`}
+                        placeholder="What makes your outlet special?"
+                      />
+                      <p className="mt-1 text-right text-[10px] text-white/40">
+                        {form.description.length}/200
+                      </p>
+                    </Field>
 
-                  <Field
-                    label={capacityLabel(form.category || 'Other')}
-                    required
-                    error={fieldErrors.capacity}
-                  >
-                    <p className="mb-1.5 text-[11px] text-white/40">
-                      {capacityHint(form.category || 'Other')}
-                    </p>
-                    <input
-                      value={form.capacity}
-                      onChange={(e) =>
-                        update(
-                          'capacity',
-                          e.target.value.replace(/\D/g, '').slice(0, 4),
-                        )
-                      }
-                      inputMode="numeric"
-                      className={inputClass(fieldErrors.capacity)}
-                      placeholder={
-                        form.category === 'Salon' || form.category === 'Spa'
-                          ? '8'
-                          : '80'
-                      }
-                    />
-                  </Field>
+                    <Field
+                      label={capacityLabel(form.category || 'Other')}
+                      required
+                      error={fieldErrors.capacity}
+                    >
+                      <p className="mb-1 text-[10px] text-white/40">
+                        {capacityHint(form.category || 'Other')}
+                      </p>
+                      <input
+                        value={form.capacity}
+                        onChange={(e) =>
+                          update(
+                            'capacity',
+                            e.target.value.replace(/\D/g, '').slice(0, 4),
+                          )
+                        }
+                        inputMode="numeric"
+                        className={inputClass(fieldErrors.capacity)}
+                        placeholder={
+                          form.category === 'Salon' || form.category === 'Spa'
+                            ? '8'
+                            : '80'
+                        }
+                      />
+                    </Field>
+                  </div>
 
-                  <div>
-                    <p className="mb-2 text-[12px] font-medium text-white/65">
+                  <div className="rounded-[1.15rem] border border-white/10 bg-[#12161e] p-3.5 sm:p-4">
+                    <p className="text-[11px] font-semibold text-white/65">
                       What do you offer?{' '}
                       <span className="text-[var(--redeem-red)]">*</span>
                     </p>
-                    <p className="mb-2 text-[11px] text-white/40">
-                      Select all that apply — admin will see this on review.
+                    <p className="mt-0.5 text-[10px] text-white/40">
+                      Select all that apply
                     </p>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                       {OFFER_OPTIONS.map((opt) => {
                         const on = form.offerOn.includes(opt)
                         return (
                           <label
                             key={opt}
-                            className={`flex min-h-11 items-center gap-3 rounded-xl border px-3 py-2.5 text-sm ${
+                            className={`flex min-h-10 items-center gap-2.5 rounded-xl border px-3 py-2 text-[12px] transition ${
                               on
                                 ? 'border-[var(--redeem-red)] bg-[var(--redeem-red)]/15 text-white'
                                 : 'border-white/12 bg-white/5 text-white/70'
@@ -754,7 +810,7 @@ export function JoinOutletFormPage() {
                               type="checkbox"
                               checked={on}
                               onChange={() => toggleOffer(opt)}
-                              className="size-4 accent-[var(--redeem-red)]"
+                              className="size-3.5 accent-[var(--redeem-red)]"
                             />
                             <span className="font-medium">{opt}</span>
                           </label>
@@ -764,30 +820,30 @@ export function JoinOutletFormPage() {
                     <FieldHint message={fieldErrors.offerOn} />
                   </div>
 
-                  <div>
+                  <div className="rounded-[1.15rem] border border-white/10 bg-[#12161e] p-3.5 sm:p-4">
                     <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="text-[12px] font-medium text-white/65">
-                        Opening Hours
+                      <p className="text-[11px] font-semibold text-white/65">
+                        Opening hours
                       </p>
                       <button
                         type="button"
                         onClick={applyMondayToAll}
-                        className="text-[11px] font-semibold text-[var(--redeem-red)]"
+                        className="text-[11px] font-bold text-[var(--redeem-red)]"
                       >
-                        Apply Monday to all
+                        Apply Mon to all
                       </button>
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-1.5">
                       {form.schedule.map((row, idx) => (
                         <div
                           key={row.day}
-                          className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5"
+                          className="rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-semibold text-white">
-                              {row.day}
+                            <p className="text-[12px] font-semibold text-white">
+                              {row.day.slice(0, 3)}
                             </p>
-                            <label className="flex items-center gap-2 text-[11px] font-semibold text-white/55">
+                            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-white/55">
                               <input
                                 type="checkbox"
                                 checked={row.closed}
@@ -799,13 +855,13 @@ export function JoinOutletFormPage() {
                                   }
                                   update('schedule', next)
                                 }}
-                                className="size-4 accent-[var(--redeem-red)]"
+                                className="size-3.5 accent-[var(--redeem-red)]"
                               />
                               Closed
                             </label>
                           </div>
                           {!row.closed ? (
-                            <div className="mt-2 flex items-center gap-2">
+                            <div className="mt-1.5 flex items-center gap-1.5">
                               <input
                                 type="time"
                                 value={row.open}
@@ -814,7 +870,7 @@ export function JoinOutletFormPage() {
                                   next[idx] = { ...row, open: e.target.value }
                                   update('schedule', next)
                                 }}
-                                className="h-11 flex-1 rounded-lg border border-white/12 bg-white/5 px-2 text-sm text-white outline-none"
+                                className="h-9 flex-1 rounded-lg border border-white/12 bg-white/5 px-2 text-[12px] text-white outline-none"
                               />
                               <span className="text-white/35">—</span>
                               <input
@@ -828,7 +884,7 @@ export function JoinOutletFormPage() {
                                   }
                                   update('schedule', next)
                                 }}
-                                className="h-11 flex-1 rounded-lg border border-white/12 bg-white/5 px-2 text-sm text-white outline-none"
+                                className="h-9 flex-1 rounded-lg border border-white/12 bg-white/5 px-2 text-[12px] text-white outline-none"
                               />
                             </div>
                           ) : null}
@@ -840,102 +896,110 @@ export function JoinOutletFormPage() {
               )}
 
               {step === 4 && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    <UploadCard
-                      label="Add Logo"
-                      preview={form.logo}
-                      onClick={() => setPhotoPicker('logo')}
-                      onClear={() => update('logo', null)}
+                <div className="space-y-3">
+                  <div className="rounded-[1.15rem] border border-white/10 bg-[#12161e] p-3.5 sm:p-4">
+                    <p className="text-[11px] font-semibold text-white/65">
+                      Outlet photos
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-white/40">
+                      Logo + cover help customers recognize you
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                      <UploadCard
+                        label="Logo"
+                        preview={form.logo}
+                        onClick={() => setPhotoPicker('logo')}
+                        onClear={() => update('logo', null)}
+                      />
+                      <UploadCard
+                        label="Cover"
+                        preview={form.coverImage}
+                        onClick={() => setPhotoPicker('cover')}
+                        onClear={() => update('coverImage', null)}
+                      />
+                    </div>
+                    <div className="mt-2.5">
+                      <UploadCard
+                        label="More photos"
+                        preview={form.gallery[0] ?? null}
+                        count={form.gallery.length}
+                        onClick={() => setPhotoPicker('gallery')}
+                        onClear={() => update('gallery', [])}
+                        wide
+                      />
+                    </div>
+                    <input
+                      ref={logoRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void onPickImage(e.target.files?.[0], 'logo')
+                        e.target.value = ''
+                      }}
                     />
-                    <UploadCard
-                      label="Add Cover"
-                      preview={form.coverImage}
-                      onClick={() => setPhotoPicker('cover')}
-                      onClear={() => update('coverImage', null)}
+                    <input
+                      ref={coverRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void onPickImage(e.target.files?.[0], 'cover')
+                        e.target.value = ''
+                      }}
+                    />
+                    <input
+                      ref={galleryRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void onPickImage(e.target.files?.[0], 'gallery')
+                        e.target.value = ''
+                      }}
+                    />
+                    <input
+                      ref={logoCameraRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => {
+                        void onPickImage(e.target.files?.[0], 'logo')
+                        e.target.value = ''
+                      }}
+                    />
+                    <input
+                      ref={coverCameraRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => {
+                        void onPickImage(e.target.files?.[0], 'cover')
+                        e.target.value = ''
+                      }}
+                    />
+                    <input
+                      ref={galleryCameraRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => {
+                        void onPickImage(e.target.files?.[0], 'gallery')
+                        e.target.value = ''
+                      }}
                     />
                   </div>
-                  <UploadCard
-                    label="Add Photos"
-                    preview={form.gallery[0] ?? null}
-                    count={form.gallery.length}
-                    onClick={() => setPhotoPicker('gallery')}
-                    onClear={() => update('gallery', [])}
-                    wide
-                  />
-                  {/* Gallery pickers (no capture → phone shows gallery / files) */}
-                  <input
-                    ref={logoRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      void onPickImage(e.target.files?.[0], 'logo')
-                      e.target.value = ''
-                    }}
-                  />
-                  <input
-                    ref={coverRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      void onPickImage(e.target.files?.[0], 'cover')
-                      e.target.value = ''
-                    }}
-                  />
-                  <input
-                    ref={galleryRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      void onPickImage(e.target.files?.[0], 'gallery')
-                      e.target.value = ''
-                    }}
-                  />
-                  {/* Camera pickers */}
-                  <input
-                    ref={logoCameraRef}
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    onChange={(e) => {
-                      void onPickImage(e.target.files?.[0], 'logo')
-                      e.target.value = ''
-                    }}
-                  />
-                  <input
-                    ref={coverCameraRef}
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    onChange={(e) => {
-                      void onPickImage(e.target.files?.[0], 'cover')
-                      e.target.value = ''
-                    }}
-                  />
-                  <input
-                    ref={galleryCameraRef}
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    onChange={(e) => {
-                      void onPickImage(e.target.files?.[0], 'gallery')
-                      e.target.value = ''
-                    }}
-                  />
 
-                  <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
-                      Review your details
+                  <div className="rounded-[1.15rem] border border-white/10 bg-[#12161e] p-3.5 sm:p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--redeem-red)]">
+                      Review before submit
                     </p>
-                    <dl className="mt-3 space-y-2 text-sm">
-                      <ReviewRow label="Outlet Name" value={form.businessName} />
-                      <ReviewRow label="Business type" value={form.category} />
+                    <dl className="mt-2.5 space-y-2 text-[12px]">
+                      <ReviewRow label="Outlet" value={form.businessName} />
+                      <ReviewRow label="Type" value={form.category} />
                       <ReviewRow label="Owner" value={form.ownerName} />
                       <ReviewRow
                         label="Mobile"
@@ -947,10 +1011,10 @@ export function JoinOutletFormPage() {
                       />
                       <ReviewRow label="Capacity" value={form.capacity} />
                       <ReviewRow
-                        label="Offers on"
+                        label="Offers"
                         value={form.offerOn.join(', ')}
                       />
-                      <ReviewRow label="Opening Hours" value={hoursSummary} />
+                      <ReviewRow label="Hours" value={hoursSummary} />
                       <ReviewRow
                         label="Photos"
                         value={[
@@ -969,18 +1033,18 @@ export function JoinOutletFormPage() {
               )}
 
               {error ? (
-                <p className="rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-300">
+                <p className="rounded-xl bg-red-500/15 px-3.5 py-2.5 text-[12px] text-red-300 ring-1 ring-red-400/20">
                   {error}
                 </p>
               ) : null}
 
-              <div className="mt-6 border-t border-white/10 pt-4">
+              <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 border-t border-white/10 bg-[#0a0d10]/95 px-3 py-2.5 backdrop-blur sm:static sm:z-auto sm:mt-2 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
                 <div className="mx-auto w-full max-w-md sm:max-w-none">
                   {step < 4 ? (
                     <button
                       type="button"
                       onClick={next}
-                      className="flex h-12 w-full items-center justify-center rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white"
+                      className="flex h-10 w-full items-center justify-center rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.3)] sm:h-11 sm:text-sm"
                     >
                       Continue
                     </button>
@@ -989,19 +1053,19 @@ export function JoinOutletFormPage() {
                       type="button"
                       disabled={loading}
                       onClick={submitApplication}
-                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white disabled:opacity-60"
+                      className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-[13px] font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.3)] disabled:opacity-60 sm:h-11 sm:text-sm"
                     >
                       {loading ? (
-                        <Loader2 className="size-4 animate-spin" />
+                        <Loader2 className="size-3.5 animate-spin" />
                       ) : null}
-                      Submit Request
+                      Submit request
                     </button>
                   )}
-                  <p className="mt-2.5 mb-1 text-center text-[11px] text-white/40">
+                  <p className="mt-2 text-center text-[11px] text-white/40">
                     Already approved?{' '}
                     <a
                       href="/outlet/login"
-                      className="font-semibold text-[var(--redeem-red)]"
+                      className="font-bold text-[var(--redeem-red)]"
                     >
                       Outlet login
                     </a>
@@ -1023,7 +1087,7 @@ export function JoinOutletFormPage() {
           }}
         >
           <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-white/10 bg-[#151820] shadow-2xl">
-            <p className="border-b border-white/10 px-4 py-3 text-center text-sm font-semibold text-white">
+            <p className="border-b border-white/10 px-4 py-3 text-center text-[13px] font-semibold text-white">
               {photoPicker === 'logo'
                 ? 'Add logo'
                 : photoPicker === 'cover'
@@ -1032,7 +1096,7 @@ export function JoinOutletFormPage() {
             </p>
             <button
               type="button"
-              className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm font-semibold text-white hover:bg-white/5"
+              className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-[13px] font-semibold text-white hover:bg-white/5"
               onClick={() => {
                 const kind = photoPicker
                 setPhotoPicker(null)
@@ -1048,7 +1112,7 @@ export function JoinOutletFormPage() {
             </button>
             <button
               type="button"
-              className="flex w-full items-center gap-3 border-t border-white/8 px-4 py-3.5 text-left text-sm font-semibold text-white hover:bg-white/5"
+              className="flex w-full items-center gap-3 border-t border-white/8 px-4 py-3.5 text-left text-[13px] font-semibold text-white hover:bg-white/5"
               onClick={() => {
                 const kind = photoPicker
                 setPhotoPicker(null)
@@ -1064,7 +1128,7 @@ export function JoinOutletFormPage() {
             </button>
             <button
               type="button"
-              className="w-full border-t border-white/10 px-4 py-3.5 text-center text-sm font-medium text-white/50 hover:bg-white/5"
+              className="w-full border-t border-white/10 px-4 py-3.5 text-center text-[13px] font-medium text-white/50 hover:bg-white/5"
               onClick={() => setPhotoPicker(null)}
             >
               Cancel
@@ -1079,7 +1143,7 @@ export function JoinOutletFormPage() {
 }
 
 function inputClass(error?: string) {
-  return `mt-1.5 h-12 w-full rounded-xl border bg-white/5 px-3.5 text-base text-white outline-none placeholder:text-white/35 ${
+  return `mt-1.5 h-11 w-full rounded-xl border bg-white/5 px-3.5 text-[13px] text-white outline-none placeholder:text-white/35 sm:h-12 sm:text-sm ${
     error
       ? 'border-red-400'
       : 'border-white/12 focus:border-[var(--redeem-red)]'
@@ -1099,7 +1163,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="text-[12px] font-medium text-white/65">
+      <span className="text-[11px] font-semibold text-white/65">
         {label}
         {required ? <span className="text-[var(--redeem-red)]"> *</span> : null}
       </span>
@@ -1111,9 +1175,9 @@ function Field({
 
 function ReviewRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex gap-3">
-      <dt className="w-28 shrink-0 text-white/40">{label}</dt>
-      <dd className="min-w-0 flex-1 font-medium text-white/90 break-words">
+    <div className="flex gap-2.5 border-b border-white/5 pb-2 last:border-0 last:pb-0">
+      <dt className="w-20 shrink-0 text-[11px] text-white/40 sm:w-24">{label}</dt>
+      <dd className="min-w-0 flex-1 text-[12px] font-medium leading-snug text-white/90 break-words">
         {value || '—'}
       </dd>
     </div>
@@ -1138,7 +1202,7 @@ function UploadCard({
   return (
     <div
       className={`relative overflow-hidden rounded-xl border border-dashed border-white/15 bg-white/[0.03] ${
-        wide ? 'col-span-2 min-h-[120px]' : 'min-h-[120px]'
+        wide ? 'min-h-[100px]' : 'min-h-[100px]'
       }`}
     >
       {preview ? (
@@ -1152,16 +1216,16 @@ function UploadCard({
       <button
         type="button"
         onClick={onClick}
-        className={`relative flex size-full min-h-[120px] flex-col items-center justify-center gap-2 px-3 ${
+        className={`relative flex size-full min-h-[100px] flex-col items-center justify-center gap-1.5 px-3 ${
           preview ? 'bg-black/45 text-white' : 'text-white/70'
         }`}
       >
         {preview ? (
-          <Camera className="size-5" />
+          <Camera className="size-4" />
         ) : (
-          <ImagePlus className="size-5 text-[var(--redeem-red)]" />
+          <ImagePlus className="size-4 text-[var(--redeem-red)]" />
         )}
-        <span className="text-xs font-semibold">
+        <span className="text-[11px] font-semibold">
           {label}
           {count ? ` (${count}/3)` : ''}
         </span>
@@ -1170,7 +1234,7 @@ function UploadCard({
         <button
           type="button"
           onClick={onClear}
-          className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-black/60 text-white"
+          className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-black/60 text-white"
           aria-label="Remove"
         >
           <X className="size-3.5" />

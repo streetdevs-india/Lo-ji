@@ -23,6 +23,35 @@ function int(key: string, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** Public site origin for emails / redirects (never leave prod on localhost). */
+function resolveFrontendUrl(): string {
+  const candidates = [
+    process.env.FRONTEND_URL,
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.RENDER_EXTERNAL_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : '',
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+  ]
+  for (const raw of candidates) {
+    const v = (raw || '').trim()
+    if (!v) continue
+    const withProtocol = /^https?:\/\//i.test(v) ? v : `https://${v}`
+    const origin = withProtocol.replace(/\/$/, '')
+    // Skip localhost when another host candidate might exist later only if
+    // we already found a non-local — prefer first non-empty; if first is
+    // localhost in production, keep looking.
+    const isLocal = /localhost|127\.0\.0\.1/i.test(origin)
+    if (isLocal && optional('NODE_ENV', 'development') === 'production') {
+      continue
+    }
+    return origin
+  }
+  return 'http://localhost:3000'
+}
+
 export const env = {
   nodeEnv: optional('NODE_ENV', 'development'),
   isProd: optional('NODE_ENV', 'development') === 'production',
@@ -39,13 +68,20 @@ export const env = {
     return 'dev-only-change-me-redeem-jwt-secret-32chars';
   })(),
   jwtExpiresIn: optional('JWT_EXPIRES_IN', '7d'),
-  frontendUrl: optional('FRONTEND_URL', 'http://localhost:3000'),
+  get frontendUrl() {
+    return resolveFrontendUrl()
+  },
+  /** Outlet partner login page — used in approval / reset emails */
+  get outletLoginUrl() {
+    return `${resolveFrontendUrl()}/outlet/login`
+  },
   /** Leave empty in production for host-only cookies (recommended on Render) */
   cookieDomain: optional('COOKIE_DOMAIN', ''),
   cookieName: optional('COOKIE_NAME', 'redeem_session'),
   adminCookieName: optional('ADMIN_COOKIE_NAME', 'redeem_admin_session'),
   outletCookieName: optional('OUTLET_COOKIE_NAME', 'redeem_outlet_session'),
 
+  /** Security / integrations — always from env, never hardcode secrets in code */
   msg91: {
     apiKey: optional('MSG91_API_KEY'),
     authKey: optional('MSG91_AUTH_KEY'),
@@ -57,6 +93,12 @@ export const env = {
   },
   get msg91WidgetEnabled() {
     return Boolean(env.msg91.widgetId && env.msg91.widgetTokenAuth)
+  },
+  /** Dev-only OTP fallbacks — must stay false/unset in production */
+  get otpDevFallback() {
+    return (
+      bool('OTP_DEV_FALLBACK', false) || bool('ALLOW_DEV_OTP', false)
+    )
   },
 
   whatsapp: {

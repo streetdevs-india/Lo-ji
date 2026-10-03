@@ -37,10 +37,10 @@ export function otpCode(value: string): string | null {
   return null
 }
 
-/** MSG91 widget OTP (4 / 6 / 8 per widget settings) */
+/** MSG91 widget OTP — Lo-ji widget is configured for 6 digits */
 export function otpCodeWidget(value: string): string | null {
   const d = digitsOnly(value)
-  if (d.length < 4 || d.length > 8) return 'Enter the OTP sent to your phone'
+  if (d.length !== 6) return 'Enter the 6-digit OTP'
   return null
 }
 

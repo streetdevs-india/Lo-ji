@@ -1,12 +1,29 @@
+function whatsappDigits() {
+  const raw =
+    process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER?.trim() || '917082171035'
+  const digits = raw.replace(/\D/g, '')
+  return digits || '917082171035'
+}
+
+function formatWhatsappDisplay(digits: string) {
+  // 91XXXXXXXXXX → +91 XXXXX XXXXX
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`
+  }
+  return `+${digits}`
+}
+
+const WA = whatsappDigits()
+
 export const BRAND = {
   red: '#ff2d6f',
   redSoft: '#ff4d8a',
   ink: '#080b0d',
   inkSoft: '#101417',
-  /** Support WhatsApp / contact (digits only, country code included) */
-  whatsapp: '917082171035',
+  /** Support WhatsApp / contact (digits only, country code included) — from env */
+  whatsapp: WA,
   /** Display form for UI */
-  whatsappDisplay: '+91 70821 71035',
+  whatsappDisplay: formatWhatsappDisplay(WA),
 } as const
 
 /** Clean Unsplash restaurant interior — no people / no UI artifacts */
@@ -76,12 +93,12 @@ export const MEMBERSHIP_PLANS = [
     key: 'yearly' as const,
     slug: 'lo-ji-yearly',
     name: 'Lo-ji Membership',
-    price: '₹3999',
+    price: '₹1500',
     period: '/ year',
     tag: '1 year access',
     discount: '+18% GST',
     points: [
-      '₹3999 + 18% GST — or ₹999 intro within 24h of free claim',
+      '₹1500 + 18% GST — or ₹999 intro within 24h of free claim',
       'Access all linked partner outlets',
       'Outlet-wise coupons & vouchers included',
       'OTP + QR redemption at partner counters',

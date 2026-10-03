@@ -364,7 +364,7 @@ export async function createMembershipOrder(userId: string, planId: string) {
     throw new AppError('You already have an active membership', 409, ErrorCodes.CONFLICT);
   }
 
-  // Charge personalised price: ₹999 intro (24h after free claim) or ₹3999 regular.
+  // Charge personalised price: ₹999 intro (24h after free claim) or ₹1500 regular.
   const offer = await resolveUserMembershipOffer(userId);
   const chargeAmount = offer.totalPayable;
   const amountPaise = Math.round(chargeAmount * 100);

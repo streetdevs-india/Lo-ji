@@ -14,7 +14,7 @@ export const SURPRISE_CATEGORIES = [
     name: 'Coffee',
     slug: 'coffee',
     img: '/media/categories/coffee.png',
-    blurb: 'Cafe deals, latte evenings aur city ke best brew spots.',
+    blurb: 'Cafe deals and the city’s best coffee spots.',
     tone: 'from-[#3d2314]/90 via-[#1a100c]/40 to-transparent',
   },
   {
@@ -28,14 +28,14 @@ export const SURPRISE_CATEGORIES = [
     name: 'Food',
     slug: 'food',
     img: '/media/categories/food.png',
-    blurb: 'Burgers se biryani tak — hunger-proof savings.',
+    blurb: 'From burgers to biryani — savings on every craving.',
     tone: 'from-[#3a220f]/90 via-[#140e08]/40 to-transparent',
   },
   {
     name: 'Entertainment',
     slug: 'entertainment',
     img: '/media/categories/entertainment.png',
-    blurb: 'Clubs, shows aur weekend energy — enjoy more, pay less.',
+    blurb: 'Clubs, shows, and weekend plans — enjoy more for less.',
     tone: 'from-[#2a1450]/90 via-[#0e0818]/40 to-transparent',
   },
   {
@@ -49,7 +49,7 @@ export const SURPRISE_CATEGORIES = [
     name: 'Hotels & Getaways',
     slug: 'hotels',
     img: '/media/categories/hotels.png',
-    blurb: 'Staycations aur getaways — soft beds, sharper offers.',
+    blurb: 'Staycations and getaways — better stays, better offers.',
     tone: 'from-[#2a2014]/90 via-[#100c08]/40 to-transparent',
   },
 ] as const
@@ -110,11 +110,10 @@ export function SurprisePage() {
                 Back
               </Link>
               <h1 className="mt-5 font-display text-[1.85rem] font-extrabold tracking-tight sm:text-4xl">
-                What&apos;s Your Surprise Today?{' '}
-                <span aria-hidden>🎁</span>
+                What&apos;s Your Surprise Today?
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-6 text-white/65 sm:text-[15px]">
-                Coffee, food, nightlife, salon aur getaways — pick a vibe and
+                Coffee, food, nightlife, salon, and getaways — pick a vibe and
                 explore offers near you.
               </p>
             </div>

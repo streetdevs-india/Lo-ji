@@ -381,13 +381,13 @@ export function ClaimCouponPage() {
           className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(ellipse_at_70%_0%,rgba(255,48,56,.28),transparent_55%),radial-gradient(ellipse_at_10%_20%,rgba(255,176,32,.12),transparent_45%)]"
         />
 
-        <div className="relative mx-auto w-full max-w-lg px-4 pt-20 sm:px-5">
+        <div className="relative mx-auto w-full max-w-lg px-3 pt-[4.5rem] pb-8 sm:max-w-xl sm:px-5 sm:pt-20 md:max-w-5xl lg:max-w-6xl">
           {loading ? (
             <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-16 text-center text-sm text-white/50">
               Loading free offers…
             </div>
           ) : apiClaim ? (
-            <>
+            <div className="mx-auto max-w-lg">
               <div className="grid grid-cols-[1.15fr_0.85fr] items-end gap-2">
                 <div>
                   <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--redeem-red)]">
@@ -539,68 +539,78 @@ export function ClaimCouponPage() {
                   ))}
                 </ol>
               </div>
-            </>
+            </div>
           ) : (
             <>
-              <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--redeem-red)]">
-                <span className="h-px w-5 bg-[var(--redeem-red)]" />
-                Free welcome offers
-              </p>
-              <h1 className="mt-2 font-display text-2xl font-extrabold text-white sm:text-[1.85rem]">
-                Pick <span className="text-[#ffb020]">one free</span> outlet
-                offer
-              </h1>
-              <p className="mt-2 text-sm text-white/50">
-                Choose any partner below. You can claim only one free welcome
-                coupon per account — then show QR at that outlet.
-              </p>
+              <div className="mx-auto max-w-2xl text-center md:text-left">
+                <p className="flex items-center justify-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--redeem-red)] md:justify-start">
+                  <span className="h-px w-5 bg-[var(--redeem-red)]" />
+                  Free welcome offers
+                </p>
+                <h1 className="mt-2 font-display text-[1.45rem] font-extrabold leading-tight text-white sm:text-[1.85rem]">
+                  Pick <span className="text-[#ffb020]">one free</span> outlet
+                  offer
+                </h1>
+                <p className="mt-2 text-[13px] leading-snug text-white/50 sm:text-sm">
+                  Choose any partner below. One free welcome coupon per account
+                  — then show QR at that outlet.
+                </p>
+              </div>
 
               {!authed ? (
-                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-                  <p className="text-sm text-white/55">
+                <div className="mx-auto mt-4 max-w-md rounded-[1.15rem] border border-white/10 bg-white/[0.04] p-3.5 md:mx-0 md:max-w-lg sm:p-4">
+                  <p className="text-[13px] text-white/55">
                     Sign up once with OTP, then claim your free offer.
                   </p>
-                  <div className="mt-3 flex flex-col gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('signup')
-                        setAuthOpen(true)
-                      }}
-                      className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--redeem-red)] text-sm font-bold text-white"
-                    >
-                      Sign up to claim <ArrowRight className="size-4" />
-                    </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('signup')
+                      setAuthOpen(true)
+                    }}
+                    className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[var(--redeem-red)] text-[13px] font-bold text-white sm:h-11 sm:text-sm"
+                  >
+                    Sign up to claim <ArrowRight className="size-4" />
+                  </button>
+                  <p className="mt-2.5 text-center text-[12px] text-white/45">
+                    Already have an account?{' '}
                     <button
                       type="button"
                       onClick={() => {
                         setAuthMode('login')
                         setAuthOpen(true)
                       }}
-                      className="inline-flex h-10 items-center justify-center rounded-full border border-white/20 text-sm font-bold text-white/85"
+                      className="font-bold text-[var(--redeem-red)] transition hover:text-[#ff4580]"
                     >
                       Log in
                     </button>
-                  </div>
+                  </p>
                 </div>
               ) : null}
 
               {error ? (
-                <p className="mt-3 rounded-xl bg-red-500/15 px-3 py-2 text-sm text-red-300">
+                <p className="mx-auto mt-3 max-w-lg rounded-xl bg-red-500/15 px-3 py-2 text-[13px] text-red-300 md:mx-0">
                   {error}
                 </p>
               ) : null}
 
               {!offers.length ? (
-                <p className="mt-6 text-sm text-white/45">
+                <p className="mt-6 text-[13px] text-white/45">
                   No free welcome offers are live right now.
                 </p>
               ) : (
-                <ul className="mt-5 space-y-3">
+                <ul className="mt-5 grid grid-cols-1 gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-3.5 lg:grid-cols-3">
                   {offers.map((offer) => {
                     const name =
                       offer.outlet?.businessName || 'Partner outlet'
                     const city = offer.outlet?.city
+                    const address = offer.outlet?.address
+                    const place =
+                      address && city && address.toLowerCase().includes(city.toLowerCase())
+                        ? address
+                        : [address, city].filter(Boolean).join(', ') ||
+                          city ||
+                          'Rohtak'
                     const img =
                       offer.image ||
                       offer.outlet?.coverImage ||
@@ -615,59 +625,57 @@ export function ClaimCouponPage() {
                     return (
                       <li
                         key={offer.id}
-                        className="overflow-hidden rounded-[1.25rem] border border-white/10 bg-[#0d1118]"
+                        className="flex flex-col overflow-hidden rounded-[1.15rem] border border-white/10 bg-[#0d1118] shadow-[0_10px_28px_rgba(0,0,0,.25)] transition hover:border-white/20"
                       >
-                        <div className="grid grid-cols-[5.5rem_1fr] gap-0 sm:grid-cols-[6.5rem_1fr]">
-                          <div className="relative min-h-[7.5rem] bg-black/40">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={img}
-                              alt=""
-                              className="absolute inset-0 size-full object-cover"
-                            />
-                          </div>
-                          <div className="flex min-w-0 flex-col p-3.5">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--redeem-red)]">
-                              Free welcome
+                        <div className="relative h-[6.5rem] overflow-hidden bg-black/40 sm:h-[7.25rem]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={img}
+                            alt={name}
+                            className="size-full object-cover"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#0d1118] via-black/10 to-transparent" />
+                          <span className="absolute left-2 top-2 rounded-full bg-[var(--redeem-red)] px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white">
+                            Free welcome
+                          </span>
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-col gap-1 p-3 sm:gap-1.5 sm:p-3.5">
+                          <h2 className="line-clamp-2 font-display text-[14px] font-extrabold leading-snug text-white sm:text-[15px]">
+                            {name}
+                          </h2>
+                          <p className="flex items-start gap-1 text-[11px] leading-snug text-white/45">
+                            <MapPin className="mt-0.5 size-3 shrink-0 text-[var(--redeem-red)]" />
+                            <span className="line-clamp-2">{place}</span>
+                          </p>
+                          <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#ffb020]">
+                            {what}
+                          </p>
+                          {offer.ruleSummary?.length ? (
+                            <p className="line-clamp-2 text-[10px] leading-snug text-white/40">
+                              {offer.ruleSummary.slice(0, 2).join(' · ')}
                             </p>
-                            <h2 className="mt-0.5 truncate font-display text-base font-extrabold text-white">
-                              {name}
-                            </h2>
-                            <p className="mt-0.5 flex items-center gap-1 text-xs text-white/45">
-                              <MapPin className="size-3 shrink-0" />
-                              {[city, offer.outlet?.address]
-                                .filter(Boolean)
-                                .join(' · ') || 'Rohtak'}
+                          ) : null}
+                          {fmtDate(offer.validUntil) ? (
+                            <p className="text-[10px] text-white/35">
+                              Valid till {fmtDate(offer.validUntil)}
                             </p>
-                            <p className="mt-2 text-sm font-semibold text-[#ffb020]">
-                              {what}
-                            </p>
-                            {offer.ruleSummary?.length ? (
-                              <p className="mt-1 line-clamp-2 text-[11px] text-white/40">
-                                {offer.ruleSummary.slice(0, 2).join(' · ')}
-                              </p>
-                            ) : null}
-                            {fmtDate(offer.validUntil) ? (
-                              <p className="mt-1 text-[10px] text-white/35">
-                                Valid till {fmtDate(offer.validUntil)}
-                              </p>
-                            ) : null}
-                            <button
-                              type="button"
-                              disabled={Boolean(claimingId)}
-                              onClick={() => void claimWelcome(offer.id, offer)}
-                              className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[var(--redeem-red)] text-xs font-bold text-white disabled:opacity-60"
-                            >
-                              {busy ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <Ticket className="size-3.5" />
-                              )}
-                              {authed
-                                ? 'Claim free at this outlet'
-                                : 'Sign up & claim'}
-                            </button>
-                          </div>
+                          ) : null}
+                          <button
+                            type="button"
+                            disabled={Boolean(claimingId)}
+                            onClick={() => void claimWelcome(offer.id, offer)}
+                            className="mt-2 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--redeem-red)] text-[11px] font-bold text-white disabled:opacity-60 sm:mt-2.5 sm:h-10 sm:text-xs"
+                          >
+                            {busy ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Ticket className="size-3.5" />
+                            )}
+                            {authed
+                              ? 'Claim free'
+                              : 'Sign up & claim'}
+                          </button>
                         </div>
                       </li>
                     )

@@ -138,8 +138,7 @@ export function CategoriesSection() {
       <div className="relative mx-auto w-full max-w-xl md:max-w-5xl lg:max-w-6xl">
         <div className="cat-head flex items-end justify-between gap-3">
           <h2 className="cat-head-item font-display text-[1.35rem] font-bold leading-tight tracking-tight sm:text-[1.6rem]">
-            What&apos;s Your Surprise Today?{' '}
-            <span aria-hidden>🎁</span>
+            What&apos;s Your Surprise Today?
           </h2>
           <a
             href="/surprise"
@@ -448,15 +447,15 @@ export function HomeOutletsSection() {
             .
           </p>
         ) : (
-          <div className="mt-5 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-3 md:grid-cols-3 md:gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-6 sm:grid-cols-2 sm:gap-3 md:grid-cols-3 md:gap-3">
             {visible.map((o) => (
               <motion.article
                 key={o.id}
-                className="out-card group overflow-hidden rounded-[1rem] border border-white/8 bg-[#151a24] sm:rounded-[1.15rem]"
+                className="out-card group overflow-hidden rounded-[0.9rem] border border-white/8 bg-[#151a24] sm:rounded-[1.15rem]"
                 whileHover={{ y: -3 }}
                 transition={{ type: 'spring', stiffness: 380, damping: 28 }}
               >
-                <div className="relative aspect-[16/9] overflow-hidden bg-[#0f131a]">
+                <div className="relative aspect-[4/3] overflow-hidden bg-[#0f131a] sm:aspect-[16/9]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={outletCover(o)}
@@ -465,11 +464,11 @@ export function HomeOutletsSection() {
                     loading="lazy"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#151a24] via-black/20 to-transparent" />
-                  <span className="absolute left-2 top-2 rounded-full bg-[#ff2d6f] px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white sm:left-2.5 sm:top-2.5 sm:text-[9px]">
+                  <span className="absolute left-1.5 top-1.5 max-w-[70%] truncate rounded-md bg-[#ff2d6f] px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-wider text-white sm:left-2.5 sm:top-2.5 sm:max-w-none sm:rounded-full sm:px-2 sm:text-[9px]">
                     {o.category?.name || 'Outlet'}
                   </span>
                   {o.city ? (
-                    <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white backdrop-blur-sm sm:right-2.5 sm:top-2.5 sm:text-[9px]">
+                    <span className="absolute right-1.5 top-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-wider text-white backdrop-blur-sm sm:right-2.5 sm:top-2.5 sm:rounded-full sm:px-2 sm:text-[9px]">
                       {o.city}
                     </span>
                   ) : null}
@@ -478,22 +477,22 @@ export function HomeOutletsSection() {
                     <img
                       src={o.logo}
                       alt=""
-                      className="absolute bottom-2 left-2 size-7 rounded-md border-2 border-white/80 object-cover shadow-md sm:bottom-2.5 sm:left-2.5 sm:size-8 sm:rounded-lg"
+                      className="absolute bottom-1.5 left-1.5 size-6 rounded-md border-2 border-white/80 object-cover shadow-md sm:bottom-2.5 sm:left-2.5 sm:size-8 sm:rounded-lg"
                     />
                   ) : null}
                 </div>
-                <div className="p-2.5 sm:p-3">
-                  <h3 className="font-display text-[13px] font-bold tracking-tight text-white sm:text-[14px]">
+                <div className="p-2 sm:p-3">
+                  <h3 className="line-clamp-1 font-display text-[11px] font-bold tracking-tight text-white sm:text-[14px]">
                     {o.businessName}
                   </h3>
-                  <p className="mt-1.5 flex items-start gap-1 text-[11px] leading-4 text-white/60 sm:text-[12px]">
-                    <MapPin className="mt-0.5 size-3 shrink-0 text-[#ff2d6f]" />
+                  <p className="mt-1 flex items-start gap-1 text-[10px] leading-tight text-white/60 sm:mt-1.5 sm:text-[12px] sm:leading-4">
+                    <MapPin className="mt-0.5 size-2.5 shrink-0 text-[#ff2d6f] sm:size-3" />
                     <span className="line-clamp-2">
                       {[o.address, o.city, o.state].filter(Boolean).join(', ')}
                     </span>
                   </p>
-                  <p className="mt-1 flex items-start gap-1 text-[11px] leading-4 text-white/60 sm:text-[12px]">
-                    <Clock3 className="mt-0.5 size-3 shrink-0 text-[#ff2d6f]" />
+                  <p className="mt-0.5 flex items-start gap-1 text-[10px] leading-tight text-white/60 sm:mt-1 sm:text-[12px] sm:leading-4">
+                    <Clock3 className="mt-0.5 size-2.5 shrink-0 text-[#ff2d6f] sm:size-3" />
                     <span className="line-clamp-1">{hours(o)}</span>
                   </p>
                 </div>

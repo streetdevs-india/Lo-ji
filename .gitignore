@@ -6,10 +6,11 @@ __v0_jsx-dev-runtime.ts
 .v0-trash/
 .vercel/
 
-# Environment variables
+# Environment variables (keep secrets out of git)
 .env
 .env*.local
 server/.env
+# Commit `.env.example` (template only — no real secrets)
 
 # Common ignores
 node_modules
@@ -19,4 +20,3 @@ server/dist
 .DS_Store
 coverage
 *.log
-.env.example

@@ -319,7 +319,13 @@ export function ProfilePage({
     outletName: string,
     outletId?: string,
   ) {
-    if (!coupon.claim?.uniqueCustomerCouponCode || !coupon.claim.qrToken) return
+    if (
+      coupon.claim?.status !== 'ACTIVE' ||
+      !coupon.claim.uniqueCustomerCouponCode ||
+      !coupon.claim.qrToken
+    ) {
+      return
+    }
     const code = coupon.claim.uniqueCustomerCouponCode
     setActivePass({
       title: coupon.title,
@@ -335,7 +341,7 @@ export function ProfilePage({
       }),
       subtitle: `${outletName} · show at counter`,
       brochureNote: coupon.brochureLabel,
-      status: coupon.claim.status,
+      status: 'ACTIVE',
       validUntil: coupon.claim.expiresAt ?? null,
     })
   }
@@ -1189,10 +1195,10 @@ function OfferRow({
   const used = c.used ?? 0
   const remaining = c.remaining
   const totalQuota = c.totalQuota
+  // One unused QR at a time: Show QR while ACTIVE; after redeem, Claim Again.
   const canClaimMore =
-    remaining == null ? !activeClaim : remaining > 0 && !activeClaim
-  const allUsed =
-    typeof remaining === 'number' && remaining <= 0 && !activeClaim && used > 0
+    !activeClaim && (remaining == null || remaining > 0)
+  const allUsed = !activeClaim && !canClaimMore && used > 0
   const until = formatValidUntil(c.validUntil)
   const discount =
     c.couponType === 'PERCENTAGE'
@@ -1203,17 +1209,18 @@ function OfferRow({
           ? `₹${c.discountValue}`
           : null
   const usageLine =
-    totalQuota != null
-      ? `${used}/${totalQuota} used${
-          remaining != null && remaining > 0
-            ? ` · ${remaining} left`
-            : remaining === 0
-              ? ' · all used'
-              : ''
-        }`
+    c.brochureLabel ||
+    (totalQuota != null
+      ? activeClaim
+        ? `${used}/${totalQuota} used · ready to show`
+        : remaining != null && remaining > 0
+          ? `${used}/${totalQuota} used · ${remaining} left`
+          : used > 0
+            ? `${used}/${totalQuota} used · all used`
+            : `${totalQuota} uses`
       : used > 0
         ? `${used} redeemed`
-        : c.brochureLabel || 'Member offer'
+        : 'Member offer')
 
   return (
     <div className="rounded-xl border border-slate-200 bg-[#fafafb] p-2.5 ring-1 ring-slate-100 sm:p-3">
@@ -1288,7 +1295,7 @@ function OfferRow({
                 {claimingId === c.id ? (
                   <Loader2 className="size-3 animate-spin" />
                 ) : null}
-                {used > 0 ? 'Again' : 'Claim'}
+                {used > 0 ? 'Claim Again' : 'Claim'}
               </button>
             )
           ) : null}

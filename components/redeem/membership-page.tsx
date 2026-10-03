@@ -1740,13 +1740,10 @@ function OfferDetailBody({
   const used = claimState?.used ?? 0
   const remaining = claimState?.remaining
   const activeClaim = claimState?.claim?.status === 'ACTIVE'
+  // Claim → Show QR (ACTIVE) → after redeem Claim Again (new code/QR)
   const canClaimMore =
-    remaining == null ? !activeClaim : remaining > 0 && !activeClaim
-  const allUsed =
-    typeof remaining === 'number' &&
-    remaining <= 0 &&
-    !activeClaim &&
-    used > 0
+    !activeClaim && (remaining == null || remaining > 0)
+  const allUsed = !activeClaim && !canClaimMore && used > 0
 
   const usesShort =
     claimState?.totalQuota != null

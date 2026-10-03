@@ -186,12 +186,16 @@ export async function getActivity(userId: string) {
           if (unlimited) {
             brochureLabel =
               activeHeld > 0
-                ? `Unlimited · ${activeHeld} ready`
+                ? `Unlimited · ready to show`
                 : used > 0
                   ? `Unlimited · ${used} redeemed`
                   : 'Unlimited uses';
           } else if (activeHeld > 0) {
-            brochureLabel = `${used} of ${quota} used · ${activeHeld} ready · ${remaining} left`;
+            // Don't say "all used" while an unused QR is still held
+            brochureLabel =
+              remaining != null && remaining > 0
+                ? `${used} of ${quota} used · ready to show · ${remaining} left`
+                : `${used} of ${quota} used · ready to show`;
           } else if (used > 0 && (remaining ?? 0) > 0) {
             brochureLabel = `${used} of ${quota} used · ${remaining} left`;
           } else if (used > 0 && remaining === 0) {

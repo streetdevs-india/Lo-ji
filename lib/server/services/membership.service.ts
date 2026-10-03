@@ -573,6 +573,7 @@ export async function activateMembershipFromPayment(input: {
       data: { membershipId: result.membership.id },
     });
 
+    // Offers are claim-on-demand (Claim → Show QR → Claim Again). No pack pre-issue.
     try {
       const { grantMembershipBrochurePacks } = await import('./coupon.service');
       const grant = await grantMembershipBrochurePacks(
@@ -589,49 +590,17 @@ export async function activateMembershipFromPayment(input: {
               issued: grant.issued,
               at: new Date().toISOString(),
               ok: true,
+              mode: 'claim_on_demand',
             },
           } as Prisma.InputJsonValue,
         },
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Brochure grant failed';
-      console.error('[membership] brochure grant failed', {
+      // Non-fatal — membership already active; members can still claim from profile
+      console.error('[membership] brochure grant hook failed', {
         paymentId: result.payment.id,
-        userId: result.payment.userId,
-        membershipId: result.membership.id,
-        planId: result.membership.planId,
-        error: message,
+        error: err instanceof Error ? err.message : err,
       });
-      try {
-        await prisma.payment.update({
-          where: { id: result.payment.id },
-          data: {
-            metadata: {
-              ...(((result.payment.metadata as Record<string, unknown> | null) ??
-                {}) as Record<string, unknown>),
-              brochureGrant: {
-                issued: 0,
-                at: new Date().toISOString(),
-                ok: false,
-                error: message,
-              },
-            } as Prisma.InputJsonValue,
-          },
-        });
-        await createInAppNotification({
-          userId: result.payment.userId,
-          type: 'SYSTEM',
-          title: 'Offers pending',
-          body: 'Membership is active. Brochure packs could not be issued automatically — contact support if offers are missing.',
-          data: {
-            membershipId: result.membership.id,
-            paymentId: result.payment.id,
-            brochureGrantError: message,
-          },
-        });
-      } catch (persistErr) {
-        console.error('[membership] failed to persist brochure grant error', persistErr);
-      }
     }
 
     const user = await prisma.user.findUnique({ where: { id: result.payment.userId } });

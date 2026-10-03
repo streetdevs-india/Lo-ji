@@ -1098,77 +1098,60 @@ export async function adminGetOffer(id: string) {
   }
 }
 
-/** After membership buy — issue brochure packs (1 claim = 1 brochure) for finite quotas */
-export async function grantMembershipBrochurePacks(userId: string, planId: string) {
-  const plan = await prisma.membershipPlan.findUnique({
-    where: { id: planId },
-    include: {
-      planOutlets: {
-        include: {
-          outlet: {
-            select: {
-              id: true,
-              codePrefix: true,
-              businessName: true,
-              coupons: {
-                where: {
-                  status: 'ACTIVE',
-                  membershipRequired: true,
-                  isWelcomeCoupon: false,
-                },
-                select: {
-                  id: true,
-                  title: true,
-                  perUserLimit: true,
-                  validUntil: true,
-                  offerRules: true,
-                  outletId: true,
-                },
-              },
-            },
-          },
-        },
+/**
+ * Legacy hook after membership buy.
+ * Packs are no longer pre-issued — members Claim → Show QR → redeem → Claim Again
+ * (one unused QR at a time). Kept so activation callers stay stable.
+ */
+export async function grantMembershipBrochurePacks(
+  _userId: string,
+  _planId: string,
+) {
+  return { issued: 0 as const, skipped: true as const };
+}
+
+/**
+ * Release unused membership offer claims so UI shows Claim / Claim Again.
+ * Does not touch welcome coupons or REDEEMED history. Frees linked units.
+ */
+export async function releaseUnusedMembershipClaims(opts?: {
+  userId?: string;
+}) {
+  const active = await prisma.couponClaim.findMany({
+    where: {
+      status: 'ACTIVE',
+      ...(opts?.userId ? { userId: opts.userId } : {}),
+      coupon: {
+        membershipRequired: true,
+        isWelcomeCoupon: false,
       },
     },
+    select: { id: true, couponUnitId: true },
   });
-  if (!plan) return { issued: 0 };
 
-  const { parseOfferRules } = await import('@/lib/offer-rules');
-  let issued = 0;
-
-  for (const po of plan.planOutlets) {
-    const outlet = po.outlet;
-    for (const coupon of outlet.coupons) {
-      const rules = parseOfferRules(coupon.offerRules);
-      const quota =
-        rules.perUserQuota != null
-          ? rules.perUserQuota
-          : coupon.perUserLimit;
-      if (quota == null || quota >= 900) continue;
-      const count = Math.min(Math.max(1, Number(quota)), 40);
-
-      const existing = await prisma.couponClaim.count({
-        where: {
-          userId,
-          couponId: coupon.id,
-          status: { in: ['ACTIVE', 'REDEEMED'] },
-        },
+  let released = 0;
+  for (const row of active) {
+    await prisma.$transaction(async (tx) => {
+      await tx.couponClaim.update({
+        where: { id: row.id },
+        data: { status: 'EXPIRED', couponUnitId: null },
       });
-      const toCreate = Math.max(0, count - existing);
-      if (toCreate === 0) continue;
-
-      for (let i = 0; i < toCreate; i++) {
-        try {
-          await claimCoupon(userId, coupon.id, { allowMultipleActive: true })
-          issued += 1
-        } catch {
-          break
-        }
+      if (row.couponUnitId) {
+        await tx.couponUnit.update({
+          where: { id: row.couponUnitId },
+          data: {
+            status: 'AVAILABLE',
+            claimedByUserId: null,
+            claimedAt: null,
+            redeemedAt: null,
+          },
+        });
       }
-    }
+    });
+    released += 1;
   }
 
-  return { issued };
+  return { released };
 }
 
 /** Offers assigned to this outlet — codes + stats for partner dashboard */

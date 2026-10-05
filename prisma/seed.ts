@@ -687,13 +687,14 @@ async function main() {
 
   await upsertOffer({
     code: 'VEL-20P',
-    title: 'Min ₹999 → 20% flat',
+    title: 'Min ₹999+ → 20% flat',
     slug: 'velora-20pct',
     outletId: velora.id,
     couponType: 'PERCENTAGE',
     discountValue: 20,
     perUserLimit: 999,
-    shortDescription: 'Unlimited in year',
+    shortDescription:
+      'Minimum billing ₹999+ — get 20% flat on all customer services. Unlimited during membership year.',
     offerRules: {
       offerKind: 'PERCENT_OFF',
       minBill: 999,
@@ -705,13 +706,14 @@ async function main() {
   });
   await upsertOffer({
     code: 'VEL-30P',
-    title: 'Min ₹2999 → 30% flat',
+    title: 'Min ₹2999+ → 30% flat',
     slug: 'velora-30pct',
     outletId: velora.id,
     couponType: 'PERCENTAGE',
     discountValue: 30,
     perUserLimit: 999,
-    shortDescription: 'Unlimited in year',
+    shortDescription:
+      'Minimum billing ₹2999+ — get 30% flat on all customer services. Unlimited during membership year.',
     offerRules: {
       offerKind: 'PERCENT_OFF',
       minBill: 2999,

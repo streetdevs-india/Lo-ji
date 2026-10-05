@@ -1,15 +1,16 @@
 /** Lo-ji yearly membership pricing
- *  - Intro ₹999: within 24h of first free-welcome claim (same user id)
- *  - Regular ₹1500: after that window (or if no free claim yet)
+ *  - Intro ₹999 + GST: within 48h of first free-welcome claim
+ *  - Regular ₹1500 incl. GST: after that window (or if no free claim yet)
  */
 
 export const LOJI_MEMBERSHIP_INTRO_BASE = 999
+/** Regular total charged (GST included in this amount) */
 export const LOJI_MEMBERSHIP_REGULAR_BASE = 1500
 /** @deprecated use LOJI_MEMBERSHIP_INTRO_BASE — kept for older imports */
 export const LOJI_MEMBERSHIP_BASE = LOJI_MEMBERSHIP_INTRO_BASE
 export const LOJI_MEMBERSHIP_GST_PERCENT = 18
 export const LOJI_MEMBERSHIP_SLUG = 'lo-ji-yearly'
-export const LOJI_MEMBERSHIP_INTRO_WINDOW_MS = 24 * 60 * 60 * 1000
+export const LOJI_MEMBERSHIP_INTRO_WINDOW_MS = 48 * 60 * 60 * 1000
 
 export type MembershipGstBreakdown = {
   basePrice: number
@@ -18,6 +19,10 @@ export type MembershipGstBreakdown = {
   totalPayable: number
   validityLabel: string
   currency: string
+  /** Main UI price (999 intro / 1500 regular) */
+  displayPrice: number
+  /** Regular is GST-inclusive; intro is exclusive (+GST at pay) */
+  gstInclusive: boolean
 }
 
 export type MembershipPriceOffer = MembershipGstBreakdown & {
@@ -32,7 +37,25 @@ export type MembershipPriceOffer = MembershipGstBreakdown & {
 export function computeMembershipGst(
   basePrice = LOJI_MEMBERSHIP_REGULAR_BASE,
   gstPercent = LOJI_MEMBERSHIP_GST_PERCENT,
+  mode: 'exclusive' | 'inclusive' = 'exclusive',
 ): MembershipGstBreakdown {
+  if (mode === 'inclusive') {
+    const totalPayable = Math.round(basePrice * 100) / 100
+    const exclusiveBase =
+      Math.round((totalPayable / (1 + gstPercent / 100)) * 100) / 100
+    const gstAmount =
+      Math.round((totalPayable - exclusiveBase) * 100) / 100
+    return {
+      basePrice: exclusiveBase,
+      gstPercent,
+      gstAmount,
+      totalPayable,
+      displayPrice: totalPayable,
+      gstInclusive: true,
+      validityLabel: '1 year',
+      currency: 'INR',
+    }
+  }
   const gstAmount = Math.round(basePrice * gstPercent) / 100
   const totalPayable = Math.round((basePrice + gstAmount) * 100) / 100
   return {
@@ -40,6 +63,8 @@ export function computeMembershipGst(
     gstPercent,
     gstAmount,
     totalPayable,
+    displayPrice: basePrice,
+    gstInclusive: false,
     validityLabel: '1 year',
     currency: 'INR',
   }
@@ -49,7 +74,6 @@ export function resolveMembershipBasePrice(input: {
   welcomeClaimedAt: Date | string | null | undefined
   now?: Date
 }): {
-  basePrice: number
   tier: 'intro' | 'regular'
   introExpiresAt: Date | null
   hoursRemaining: number | null
@@ -58,7 +82,6 @@ export function resolveMembershipBasePrice(input: {
   const claimedRaw = input.welcomeClaimedAt
   if (!claimedRaw) {
     return {
-      basePrice: LOJI_MEMBERSHIP_REGULAR_BASE,
       tier: 'regular',
       introExpiresAt: null,
       hoursRemaining: null,
@@ -68,7 +91,6 @@ export function resolveMembershipBasePrice(input: {
     claimedRaw instanceof Date ? claimedRaw : new Date(claimedRaw)
   if (Number.isNaN(claimedAt.getTime())) {
     return {
-      basePrice: LOJI_MEMBERSHIP_REGULAR_BASE,
       tier: 'regular',
       introExpiresAt: null,
       hoursRemaining: null,
@@ -83,14 +105,12 @@ export function resolveMembershipBasePrice(input: {
       (introExpiresAt.getTime() - now.getTime()) / 3_600_000,
     )
     return {
-      basePrice: LOJI_MEMBERSHIP_INTRO_BASE,
       tier: 'intro',
       introExpiresAt,
       hoursRemaining,
     }
   }
   return {
-    basePrice: LOJI_MEMBERSHIP_REGULAR_BASE,
     tier: 'regular',
     introExpiresAt,
     hoursRemaining: 0,
@@ -102,7 +122,14 @@ export function buildMembershipPriceOffer(input: {
   now?: Date
 }): MembershipPriceOffer {
   const resolved = resolveMembershipBasePrice(input)
-  const gst = computeMembershipGst(resolved.basePrice)
+  const gst =
+    resolved.tier === 'intro'
+      ? computeMembershipGst(LOJI_MEMBERSHIP_INTRO_BASE, LOJI_MEMBERSHIP_GST_PERCENT, 'exclusive')
+      : computeMembershipGst(
+          LOJI_MEMBERSHIP_REGULAR_BASE,
+          LOJI_MEMBERSHIP_GST_PERCENT,
+          'inclusive',
+        )
   const claimedRaw = input.welcomeClaimedAt
   let welcomeClaimedAt: string | null = null
   if (claimedRaw) {
@@ -130,6 +157,8 @@ export function parsePlanGst(benefits: unknown): MembershipGstBreakdown | null {
   const gstAmount = Number(b.gstAmount)
   const totalPayable = Number(b.totalPayable)
   if (!Number.isFinite(basePrice) || !Number.isFinite(totalPayable)) return null
+  const gstInclusive = Boolean(b.gstInclusive) || totalPayable === LOJI_MEMBERSHIP_REGULAR_BASE
+  const displayPrice = Number(b.displayPrice)
   return {
     basePrice,
     gstPercent: Number.isFinite(gstPercent)
@@ -139,6 +168,12 @@ export function parsePlanGst(benefits: unknown): MembershipGstBreakdown | null {
       ? gstAmount
       : Math.round(basePrice * gstPercent) / 100,
     totalPayable,
+    displayPrice: Number.isFinite(displayPrice)
+      ? displayPrice
+      : gstInclusive
+        ? totalPayable
+        : basePrice,
+    gstInclusive,
     validityLabel:
       typeof b.validityLabel === 'string' ? b.validityLabel : '1 year',
     currency: typeof b.currency === 'string' ? b.currency : 'INR',

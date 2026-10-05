@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
-import { ArrowRight, Check, Crown, FileText, QrCode, Tag, Users } from 'lucide-react'
+import { ArrowRight, Building2, Check, CreditCard, Crown, FileText, QrCode, Smartphone, Tag, Users, Wallet } from 'lucide-react'
 import { api, MEMBERSHIP_PLANS } from '@/lib/redeem'
 import { revealOnScroll } from '@/components/redeem/motion'
 
@@ -339,6 +339,122 @@ export function JoinOutletSection() {
           </span>
         </div>
       </a>
+    </section>
+  )
+}
+
+const PAYMENT_METHODS = [
+  {
+    label: 'UPI',
+    sub: 'GPay · PhonePe · Paytm',
+    icon: Smartphone,
+  },
+  {
+    label: 'Cards',
+    sub: 'Visa · Mastercard · RuPay',
+    icon: CreditCard,
+  },
+  {
+    label: 'Net banking',
+    sub: 'All major banks',
+    icon: Building2,
+  },
+  {
+    label: 'Wallets',
+    sub: 'Popular wallets',
+    icon: Wallet,
+  },
+] as const
+
+/** Below Join as outlet — platform accepts all payment types */
+export function PaymentsAcceptedSection() {
+  const root = useRef<HTMLElement>(null)
+
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        revealOnScroll(root.current, '.pay-head > *', {
+          y: 16,
+          stagger: 0.05,
+          duration: 0.45,
+          start: 'top 88%',
+        })
+        revealOnScroll(root.current, '.pay-chip', {
+          y: 22,
+          stagger: 0.07,
+          duration: 0.5,
+          scale: 0.96,
+          delay: 0.04,
+          start: 'top 86%',
+        })
+      })
+      mm.add('(prefers-reduced-motion: reduce)', () => {
+        gsap.set('.pay-head > *, .pay-chip', {
+          clearProps: 'all',
+          opacity: 1,
+          y: 0,
+          scale: 1,
+        })
+      })
+      return () => mm.revert()
+    },
+    { scope: root },
+  )
+
+  return (
+    <section
+      id="payments-accepted"
+      ref={root}
+      className="relative overflow-hidden bg-[#0b0e14] px-3 pb-10 pt-2 text-white sm:px-5 sm:pb-12 sm:pt-3"
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(ellipse_at_50%_0%,rgba(255,45,111,.12),transparent_60%)]"
+      />
+      <div className="relative mx-auto w-full max-w-xl md:max-w-5xl lg:max-w-6xl">
+        <div className="pay-head overflow-hidden rounded-[1.2rem] border border-white/10 bg-[#12161e] px-4 py-5 sm:rounded-[1.35rem] sm:px-6 sm:py-6">
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ff2d6f]">
+            Secure checkout
+          </p>
+          <h2 className="mt-1.5 font-display text-[1.25rem] font-extrabold tracking-tight sm:text-[1.5rem]">
+            All payment methods accepted
+          </h2>
+          <p className="mt-1.5 max-w-xl text-[12px] leading-snug text-white/60 sm:text-[13px]">
+            Lo-ji membership payments work with every major option in India —
+            pick what suits you at checkout.
+          </p>
+
+          <ul className="mt-5 grid grid-cols-2 gap-2 sm:mt-6 sm:grid-cols-4 sm:gap-2.5">
+            {PAYMENT_METHODS.map((m) => {
+              const Icon = m.icon
+              return (
+                <li
+                  key={m.label}
+                  className="pay-chip flex flex-col items-start gap-2 rounded-[1rem] bg-[#0b0e14] px-3 py-3 ring-1 ring-white/8 transition hover:ring-[#ff2d6f]/35 sm:px-3.5 sm:py-3.5"
+                >
+                  <span className="grid size-9 place-items-center rounded-xl bg-[#ff2d6f]/15 text-[#ff2d6f]">
+                    <Icon className="size-4" strokeWidth={1.75} />
+                  </span>
+                  <div>
+                    <p className="text-[13px] font-bold text-white sm:text-sm">
+                      {m.label}
+                    </p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-white/45 sm:text-[11px]">
+                      {m.sub}
+                    </p>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          <p className="mt-4 flex items-center gap-1.5 text-[11px] font-semibold text-white/50 sm:mt-5 sm:text-[12px]">
+            <Check className="size-3.5 shrink-0 text-[#ff2d6f]" strokeWidth={2.5} />
+            Powered by secure payment gateway · encrypted & trusted
+          </p>
+        </div>
+      </div>
     </section>
   )
 }

@@ -5,11 +5,14 @@ import { sendWhatsAppMessage } from '../integrations/whatsapp/client';
 import { extractQrToken, isOutletOfferQr } from '../utils/crypto';
 import {
   isBlackoutToday,
-  maxVouchersForBill,
+  billStackStep,
+  maxStackAllowed,
   parseOfferRules,
+  perUserQuotaCap,
   summarizeOfferRules,
 } from '@/lib/offer-rules';
 import { Prisma } from '@prisma/client';
+import { generateCustomerCouponCode, generateQrToken } from '../utils/crypto';
 
 export type ValidationStatus =
   | 'VALID'
@@ -47,6 +50,36 @@ export async function validateCouponForOutlet(input: {
 
   const result = await evaluateClaim(claim, input.outletId);
   const rules = parseOfferRules(claim.coupon.offerRules);
+
+  let availableVouchers = 1;
+  let stackStep: number | null = null;
+  if (result.status === 'VALID') {
+    // Free welcome = always 1 coupon per user. Multi-stack only for membership offers.
+    if (claim.coupon.isWelcomeCoupon || !claim.coupon.membershipRequired) {
+      availableVouchers = 1;
+      stackStep = null;
+    } else {
+      const redeemed = await prisma.couponClaim.count({
+        where: {
+          userId: claim.userId,
+          couponId: claim.couponId,
+          status: 'REDEEMED',
+        },
+      });
+      const cap = perUserQuotaCap(rules, claim.coupon.perUserLimit);
+      const softCap =
+        rules.maxStackPerBill != null && rules.maxStackPerBill > 0
+          ? rules.maxStackPerBill
+          : rules.perTransactionLimit != null && rules.perTransactionLimit > 1
+            ? rules.perTransactionLimit
+            : 10;
+      const remaining =
+        cap == null ? softCap : Math.max(0, cap - redeemed);
+      // Remaining uses customer still has (bill amount caps how many this redeem)
+      availableVouchers = Math.max(0, remaining);
+      stackStep = billStackStep(rules);
+    }
+  }
 
   return {
     validationStatus: result.status,
@@ -95,6 +128,9 @@ export async function validateCouponForOutlet(input: {
               expectedOutletId: claim.coupon.outletId,
             },
             discount: claim.coupon.discountValue,
+            availableVouchers,
+            billStackStep: stackStep,
+            unitDiscount: claim.coupon.discountValue,
             expiry: claim.expiresAt,
             claimedAt: claim.claimedAt,
             status: claim.status,
@@ -107,6 +143,7 @@ export async function validateCouponForOutlet(input: {
             status: claim.status,
             expiry: claim.expiresAt,
             eligibility: false,
+            availableVouchers: 0,
             coupon: {
               title: claim.coupon.title,
               couponType: claim.coupon.couponType,
@@ -238,12 +275,16 @@ export async function redeemCouponForOutlet(input: {
           ErrorCodes.INVALID_REQUEST,
         );
       }
-      const want = Math.max(1, Math.floor(Number(input.vouchersToUse) || 1));
+      const wantRaw = Math.max(1, Math.floor(Number(input.vouchersToUse) || 1));
 
       const needsBill =
         rules.minBill != null ||
         rules.billStepAmount != null ||
-        (rules.maxStackPerBill != null && rules.maxStackPerBill > 1);
+        (rules.maxStackPerBill != null && rules.maxStackPerBill > 1) ||
+        (wantRaw > 1 &&
+          coupon.membershipRequired &&
+          !coupon.isWelcomeCoupon &&
+          billStackStep(rules) != null);
       if (needsBill && (input.billAmount == null || Number.isNaN(input.billAmount))) {
         throw new AppError(
           rules.minBill != null
@@ -263,29 +304,72 @@ export async function redeemCouponForOutlet(input: {
         }
       }
 
-      // Multi-voucher only when billStepAmount is set (PDF / outlet stacking rules)
-      if (rules.billStepAmount != null && rules.billStepAmount > 0) {
-        if (input.billAmount == null || Number.isNaN(input.billAmount)) {
-          throw new AppError(
-            'Enter bill amount to use multiple vouchers',
-            400,
-            ErrorCodes.INVALID_REQUEST,
-          );
-        }
-        const maxV = maxVouchersForBill(rules, input.billAmount);
-        if (want > maxV) {
-          throw new AppError(
-            `This bill allows max ${maxV} voucher(s)`,
-            400,
-            ErrorCodes.INVALID_REQUEST,
-          );
-        }
-      } else if (want > 1) {
+      const redeemedCount = await tx.couponClaim.count({
+        where: {
+          userId: claimRow.user_id,
+          couponId: coupon.id,
+          status: 'REDEEMED',
+        },
+      });
+      const cap = perUserQuotaCap(rules, coupon.perUserLimit);
+      const softCap =
+        rules.maxStackPerBill != null && rules.maxStackPerBill > 0
+          ? rules.maxStackPerBill
+          : rules.perTransactionLimit != null && rules.perTransactionLimit > 1
+            ? rules.perTransactionLimit
+            : 10;
+      // Free welcome / non-member offers: exactly 1 voucher. Multi only for membership.
+      const remainingUses =
+        coupon.isWelcomeCoupon || !coupon.membershipRequired
+          ? 1
+          : cap == null
+            ? softCap
+            : Math.max(0, cap - redeemedCount);
+      const maxAllowed = maxStackAllowed(rules, {
+        available: remainingUses,
+        billAmount: input.billAmount,
+      });
+      if (maxAllowed < 1) {
+        const step = billStackStep(rules);
         throw new AppError(
-          'This offer allows only 1 voucher per redeem',
+          step != null && input.billAmount != null
+            ? `Bill too low — need at least ₹${step} for 1 voucher`
+            : 'No voucher uses left for this offer',
+          409,
+          ErrorCodes.COUPON_LIMIT_REACHED,
+        );
+      }
+      if (wantRaw > maxAllowed) {
+        const step = billStackStep(rules);
+        throw new AppError(
+          coupon.isWelcomeCoupon || !coupon.membershipRequired
+            ? 'Free welcome coupon — only 1 voucher per redeem'
+            : step != null && input.billAmount != null
+              ? `Bill ₹${input.billAmount} allows max ${maxAllowed} voucher(s) (₹${step} per voucher)`
+              : `This bill / offer allows max ${maxAllowed} voucher(s)`,
           400,
           ErrorCodes.INVALID_REQUEST,
         );
+      }
+      const want = wantRaw;
+
+      // Multi-voucher requires bill — ₹step (minBill / billStep) decides how many
+      if (want > 1) {
+        const step = billStackStep(rules);
+        if (!step) {
+          throw new AppError(
+            'This offer allows only 1 voucher per redeem',
+            400,
+            ErrorCodes.INVALID_REQUEST,
+          );
+        }
+        if (input.billAmount == null || Number.isNaN(input.billAmount)) {
+          throw new AppError(
+            `Enter bill amount (₹${step} bill = 1 voucher)`,
+            400,
+            ErrorCodes.INVALID_REQUEST,
+          );
+        }
       }
 
       if (rules.perDayLimit != null) {
@@ -363,13 +447,47 @@ export async function redeemCouponForOutlet(input: {
           LIMIT ${want - 1}
           FOR UPDATE
         `;
-        if (extraClaims.length < want - 1) {
-          throw new AppError(
-            `Customer only has ${1 + extraClaims.length} active voucher(s) for this offer`,
-            409,
-            ErrorCodes.COUPON_LIMIT_REACHED,
-          );
+      }
+
+      // Auto-mint remaining vouchers from unused quota (claim-on-demand)
+      const stillNeed = want - 1 - extraClaims.length;
+      if (stillNeed > 0) {
+        let prefix = 'LOJI';
+        if (coupon.outletId) {
+          const outlet = await tx.outlet.findUnique({
+            where: { id: coupon.outletId },
+            select: { codePrefix: true, businessName: true },
+          });
+          if (outlet) {
+            const { outletCodePrefix } = await import('@/lib/offer-rules');
+            prefix = outlet.codePrefix || outletCodePrefix(outlet.businessName);
+          }
         }
+        for (let i = 0; i < stillNeed; i++) {
+          const minted = await tx.couponClaim.create({
+            data: {
+              couponId: coupon.id,
+              userId: claimRow.user_id,
+              uniqueCustomerCouponCode: generateCustomerCouponCode(prefix),
+              qrToken: generateQrToken(),
+              expiresAt: coupon.validUntil,
+              status: 'ACTIVE',
+            },
+            select: { id: true, couponUnitId: true },
+          });
+          extraClaims.push({
+            id: minted.id,
+            coupon_unit_id: minted.couponUnitId,
+          });
+        }
+      }
+
+      if (1 + extraClaims.length < want) {
+        throw new AppError(
+          `Customer only has ${1 + extraClaims.length} voucher(s) for this offer`,
+          409,
+          ErrorCodes.COUPON_LIMIT_REACHED,
+        );
       }
 
       const allClaimRows: Array<{ id: string; coupon_unit_id: string | null }> = [
@@ -471,8 +589,13 @@ export async function redeemCouponForOutlet(input: {
   });
 
   const unit = Number(unitDiscount);
+  const isPercentOrBogo =
+    redemption.coupon.couponType === 'PERCENTAGE' ||
+    redemption.coupon.couponType === 'BOGO';
   const totalDiscount =
-    Number.isFinite(unit) && vouchersUsed > 1 ? unit * vouchersUsed : unitDiscount;
+    !isPercentOrBogo && Number.isFinite(unit) && vouchersUsed > 1
+      ? unit * vouchersUsed
+      : unitDiscount;
 
   return {
     id: redemption.id,

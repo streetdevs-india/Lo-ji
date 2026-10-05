@@ -32,7 +32,7 @@ export async function ensureLojiYearlyLinksAllActiveOutlets() {
   });
 }
 
-/** First free-welcome claim time for this user (starts the 24h intro window). */
+/** First free-welcome claim time for this user (starts the 48h intro window). */
 export async function getWelcomeClaimedAt(
   userId: string,
 ): Promise<Date | null> {
@@ -61,12 +61,21 @@ export async function listMembershipPlans(userId?: string | null) {
     LOJI_MEMBERSHIP_SLUG,
     LOJI_MEMBERSHIP_INTRO_BASE,
     LOJI_MEMBERSHIP_REGULAR_BASE,
+    LOJI_MEMBERSHIP_GST_PERCENT,
     computeMembershipGst,
   } = await import('@/lib/membership-pricing');
 
-  // Catalogue: store regular price; personalize per-user below (intro ₹999 / 24h).
-  const regularGst = computeMembershipGst(LOJI_MEMBERSHIP_REGULAR_BASE);
-  const introGst = computeMembershipGst(LOJI_MEMBERSHIP_INTRO_BASE);
+  // Catalogue: store regular ₹1500 incl. GST; personalize per-user (intro ₹999+GST / 48h).
+  const regularGst = computeMembershipGst(
+    LOJI_MEMBERSHIP_REGULAR_BASE,
+    LOJI_MEMBERSHIP_GST_PERCENT,
+    'inclusive',
+  );
+  const introGst = computeMembershipGst(
+    LOJI_MEMBERSHIP_INTRO_BASE,
+    LOJI_MEMBERSHIP_GST_PERCENT,
+    'exclusive',
+  );
   await prisma.membershipPlan.updateMany({
     where: { slug: LOJI_MEMBERSHIP_SLUG },
     data: {
@@ -79,8 +88,8 @@ export async function listMembershipPlans(userId?: string | null) {
         regularBase: LOJI_MEMBERSHIP_REGULAR_BASE,
         introTotalPayable: introGst.totalPayable,
         highlights: [
-          `Intro ₹${LOJI_MEMBERSHIP_INTRO_BASE} + GST (24h after free claim)`,
-          `Regular ₹${LOJI_MEMBERSHIP_REGULAR_BASE} + GST`,
+          `Intro ₹${LOJI_MEMBERSHIP_INTRO_BASE} + GST (48h after free claim)`,
+          `Regular ₹${LOJI_MEMBERSHIP_REGULAR_BASE} incl. GST`,
           '1 year partner outlet access',
           'Outlet-wise coupons & vouchers',
         ],
@@ -172,11 +181,20 @@ export async function listMembershipPlans(userId?: string | null) {
             : `${brochureCount ?? c.perUserLimit} uses per member`;
           const day =
             rules.perDayLimit != null ? ` · max ${rules.perDayLimit}/day` : '';
+          const channelLabel =
+            rules.channel === 'both' ||
+            (rules.takeawayAllowed && !rules.dineInOnly)
+              ? ' · Dining + takeaway'
+              : rules.dineInOnly || rules.channel === 'dine_in'
+                ? ' · Dining'
+                : rules.channel === 'takeaway'
+                  ? ' · Takeaway'
+                  : '';
           const ruleSummary = summarizeOfferRules(rules);
           return {
             ...c,
             brochureCount,
-            brochurePack: pack + day,
+            brochurePack: pack + day + channelLabel,
             offerRules: rules,
             ruleSummary,
             redemptionRules:
@@ -193,6 +211,8 @@ export async function listMembershipPlans(userId?: string | null) {
       gstPercent: gst.gstPercent,
       gstAmount: gst.gstAmount,
       totalPayable: gst.totalPayable,
+      displayPrice: gst.displayPrice,
+      gstInclusive: gst.gstInclusive,
       price: gst.totalPayable,
     };
   });
@@ -364,7 +384,7 @@ export async function createMembershipOrder(userId: string, planId: string) {
     throw new AppError('You already have an active membership', 409, ErrorCodes.CONFLICT);
   }
 
-  // Charge personalised price: ₹999 intro (24h after free claim) or ₹1500 regular.
+  // Charge: intro = ₹999+GST; regular = ₹1500 incl. GST
   const offer = await resolveUserMembershipOffer(userId);
   const chargeAmount = offer.totalPayable;
   const amountPaise = Math.round(chargeAmount * 100);
@@ -382,6 +402,8 @@ export async function createMembershipOrder(userId: string, planId: string) {
           gstPercent: offer.gstPercent,
           gstAmount: offer.gstAmount,
           totalPayable: chargeAmount,
+          displayPrice: offer.displayPrice,
+          gstInclusive: offer.gstInclusive,
           pricingTier: offer.tier,
           introExpiresAt: offer.introExpiresAt,
           welcomeClaimedAt: offer.welcomeClaimedAt,

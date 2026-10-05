@@ -96,9 +96,9 @@ export const MEMBERSHIP_PLANS = [
     price: '₹1500',
     period: '/ year',
     tag: '1 year access',
-    discount: '+18% GST',
+    discount: 'incl. GST',
     points: [
-      '₹1500 + 18% GST — or ₹999 intro within 24h of free claim',
+      '₹999 + GST intro within 48h of free claim · then ₹1500 incl. GST',
       'Access all linked partner outlets',
       'Outlet-wise coupons & vouchers included',
       'OTP + QR redemption at partner counters',

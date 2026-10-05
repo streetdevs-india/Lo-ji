@@ -27,7 +27,7 @@ import {
 import { AuthModal } from '@/components/redeem/auth-modal'
 import { CouponPassModal } from '@/components/redeem/coupon-pass'
 import { api } from '@/lib/redeem'
-import { buildRedeemQrPayload } from '@/lib/offer-rules'
+import { buildRedeemQrPayload, parseOfferRules } from '@/lib/offer-rules'
 import { formatInr } from '@/lib/membership-pricing'
 import {
   FieldHint,
@@ -1200,14 +1200,26 @@ function OfferRow({
     !activeClaim && (remaining == null || remaining > 0)
   const allUsed = !activeClaim && !canClaimMore && used > 0
   const until = formatValidUntil(c.validUntil)
+  const rules = parseOfferRules(c.offerRules)
   const discount =
-    c.couponType === 'PERCENTAGE'
-      ? `${c.discountValue}% OFF`
+    c.couponType === 'PERCENTAGE' ||
+    rules.discountPercent != null ||
+    rules.uiOfferType === 'percentage' ||
+    (/party|birthday|anniversary|kitty/i.test(c.title || '') &&
+      Number(c.discountValue) > 0 &&
+      Number(c.discountValue) <= 100)
+      ? `${rules.discountPercent ?? c.discountValue}% OFF`
       : c.couponType === 'BOGO'
         ? 'Buy 1 Get 1'
-        : c.discountValue != null
-          ? `₹${c.discountValue}`
-          : null
+        : c.couponType === 'COMPLIMENTARY_VALUE'
+          ? `₹${c.discountValue} free`
+          : c.couponType === 'CUSTOM' || c.couponType === 'PACKAGE'
+            ? c.discountValue != null
+              ? `₹${c.discountValue}`
+              : null
+            : c.discountValue != null
+              ? `₹${c.discountValue}`
+              : null
   const usageLine =
     c.brochureLabel ||
     (totalQuota != null

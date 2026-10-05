@@ -10,6 +10,8 @@ type Pricing = {
   tier?: 'intro' | 'regular'
   basePrice?: number
   totalPayable?: number
+  displayPrice?: number
+  gstInclusive?: boolean
   gstPercent?: number
   regularBase?: number
   introBase?: number
@@ -58,7 +60,10 @@ export function AlreadyClaimedModal({
               ? {
                   basePrice: plan.basePrice,
                   totalPayable: plan.totalPayable,
+                  displayPrice: plan.displayPrice,
+                  gstInclusive: plan.gstInclusive,
                   gstPercent: plan.gstPercent,
+                  tier: plan.pricing?.tier,
                 }
               : null),
         )
@@ -76,9 +81,13 @@ export function AlreadyClaimedModal({
 
   if (!mounted || !open) return null
 
-  const base = pricing?.basePrice ?? pricing?.regularBase ?? 1500
-  const total = pricing?.totalPayable
   const isIntro = pricing?.tier === 'intro'
+  const display =
+    pricing?.displayPrice ??
+    (isIntro
+      ? (pricing?.introBase ?? pricing?.basePrice ?? 999)
+      : (pricing?.totalPayable ?? pricing?.regularBase ?? 1500))
+  const base = display
   const hoursLeft =
     pricing?.hoursRemaining != null
       ? Math.max(1, Math.ceil(pricing.hoursRemaining))
@@ -131,22 +140,33 @@ export function AlreadyClaimedModal({
                 <span className="ml-2 text-base font-semibold text-white/50">
                   / year
                 </span>
-              </p>
-              <p className="mt-1 text-xs text-white/50">
-                +{pricing?.gstPercent ?? 18}% GST
-                {total != null ? ` · total ${formatInr(total)}` : ''}
+                {isIntro ? (
+                  <span className="ml-2 text-sm font-semibold text-white/40">
+                    + GST
+                  </span>
+                ) : (
+                  <span className="ml-2 text-sm font-semibold text-white/40">
+                    incl. GST
+                  </span>
+                )}
               </p>
               {isIntro ? (
+                <p className="mt-1 text-[11px] text-white/45">
+                  +{pricing?.gstPercent ?? 18}% GST at checkout
+                </p>
+              ) : null}
+              {isIntro ? (
                 <p className="mt-3 rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/25">
-                  Intro price · {hoursLeft != null ? `${hoursLeft}h left` : '24h window'}{' '}
-                  after your free claim · then{' '}
-                  {formatInr(pricing?.regularBase ?? 1500)}
+                  Intro price ·{' '}
+                  {hoursLeft != null ? `${hoursLeft}h left` : '48h window'} after
+                  free claim · then {formatInr(pricing?.regularBase ?? 1500)}{' '}
+                  incl. GST
                 </p>
               ) : (
                 <p className="mt-3 text-xs text-white/45">
-                  Regular price
+                  Regular price ₹1500 incl. GST
                   {pricing?.introBase != null
-                    ? ` · intro was ${formatInr(pricing.introBase)} for 24h after free claim`
+                    ? ` · intro was ${formatInr(pricing.introBase)} for 48h`
                     : ''}
                 </p>
               )}
@@ -159,7 +179,8 @@ export function AlreadyClaimedModal({
             href="/membership"
             className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.28)] transition hover:bg-[#e3212a]"
           >
-            Get membership · {formatInr(base)}{' '}
+            Get membership · {formatInr(base)}
+            {isIntro ? ' + GST' : ''}{' '}
             <ArrowRight className="size-4" />
           </a>
           <button

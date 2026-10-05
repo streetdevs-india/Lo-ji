@@ -11,7 +11,8 @@ import {
 } from 'lucide-react'
 import { api } from '@/lib/redeem'
 import {
-  maxVouchersForBill,
+  billStackStep,
+  maxStackAllowed,
   parseOfferRules,
   summarizeOfferRules,
   type OfferRules,
@@ -69,6 +70,7 @@ type ValidateResult = {
       validUntil?: string
       status?: string
       isWelcomeCoupon?: boolean
+      membershipRequired?: boolean
       benefit?: string
       ruleSummary?: string[]
       offerRules?: unknown
@@ -78,6 +80,9 @@ type ValidateResult = {
     customer?: { fullName?: string | null; mobile?: string }
     uniqueCustomerCouponCode?: string
     discount?: number | string
+    availableVouchers?: number
+    billStackStep?: number | null
+    unitDiscount?: number | string
     expiry?: string
     claimedAt?: string
     status?: string
@@ -295,21 +300,50 @@ function RedeemPanel({
   const offerRules: OfferRules = parseOfferRules(
     validation?.data?.coupon?.offerRules,
   )
+  const availableFromApi = Math.max(
+    0,
+    Math.floor(Number(validation?.data?.availableVouchers) || 0),
+  )
+  const stackStep =
+    validation?.data?.billStackStep != null
+      ? Number(validation.data.billStackStep)
+      : billStackStep(offerRules)
+  const canStackMember =
+    validation?.data?.coupon?.membershipRequired === true &&
+    !validation?.data?.coupon?.isWelcomeCoupon &&
+    availableFromApi > 1 &&
+    stackStep != null &&
+    stackStep > 0
   const needsBill =
     offerRules.minBill != null ||
     offerRules.billStepAmount != null ||
-    (offerRules.maxStackPerBill != null && offerRules.maxStackPerBill > 1)
+    (offerRules.maxStackPerBill != null && offerRules.maxStackPerBill > 1) ||
+    canStackMember
   const billNum = Number(billAmount)
   const billOk =
     billAmount.trim() !== '' && Number.isFinite(billNum) && billNum >= 0
-  const maxVouchers =
-    offerRules.billStepAmount != null &&
-    offerRules.billStepAmount > 0 &&
-    billOk &&
-    billNum > 0
-      ? maxVouchersForBill(offerRules, billNum)
-      : 1
-  const vouchersNum = Math.max(1, Math.floor(Number(vouchersToUse) || 1))
+  const maxVouchers = Math.max(
+    1,
+    maxStackAllowed(offerRules, {
+      available: Math.max(1, availableFromApi),
+      billAmount: billOk ? billNum : null,
+    }),
+  )
+  const vouchersNum = Math.min(
+    maxVouchers,
+    Math.max(1, Math.floor(Number(vouchersToUse) || 1)),
+  )
+  const unitDiscountNum = Number(
+    validation?.data?.unitDiscount ??
+      validation?.data?.discount ??
+      validation?.data?.coupon?.discountValue ??
+      0,
+  )
+  const totalDiscountPreview =
+    Number.isFinite(unitDiscountNum) && vouchersNum > 1
+      ? unitDiscountNum * vouchersNum
+      : unitDiscountNum
+  const showMultiVoucher = canStackMember
 
   const runValidate = async (body: {
     qrToken?: string
@@ -387,6 +421,10 @@ function RedeemPanel({
         return
       }
     }
+    if (showMultiVoucher && vouchersNum > maxVouchers) {
+      setError(`Max ${maxVouchers} voucher(s) for this customer / offer`)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -397,9 +435,10 @@ function RedeemPanel({
       } = { couponClaimId: claimId }
       if (needsBill && billOk) {
         body.billAmount = billNum
-        body.vouchersToUse = vouchersNum
       } else if (billOk && billAmount.trim()) {
         body.billAmount = billNum
+      }
+      if (vouchersNum > 1 || showMultiVoucher) {
         body.vouchersToUse = vouchersNum
       }
       await api('/outlet/coupons/redeem', {
@@ -680,7 +719,10 @@ function RedeemPanel({
                         (validation.data.coupon?.discountValue != null
                           ? validation.data.coupon.couponType === 'PERCENTAGE'
                             ? `${validation.data.coupon.discountValue}% off`
-                            : `₹${validation.data.coupon.discountValue} off`
+                            : validation.data.coupon.couponType === 'CUSTOM' ||
+                                validation.data.coupon.couponType === 'PACKAGE'
+                              ? `₹${validation.data.coupon.discountValue}`
+                              : `₹${validation.data.coupon.discountValue}`
                           : validation.data.coupon?.couponType?.replace(
                               /_/g,
                               ' ',
@@ -827,8 +869,7 @@ function RedeemPanel({
                         ) : null}
                       </label>
 
-                      {offerRules.billStepAmount != null &&
-                      offerRules.billStepAmount > 0 ? (
+                      {showMultiVoucher ? (
                         <label className="block">
                           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                             Vouchers to use
@@ -843,14 +884,35 @@ function RedeemPanel({
                             className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-950 outline-none focus:border-[var(--redeem-red)] [-webkit-text-fill-color:#0f172a]"
                           />
                           <p className="mt-1 text-[11px] leading-snug text-slate-500">
-                            ₹{offerRules.billStepAmount} bill = 1 voucher
+                            ₹{stackStep} bill = 1 voucher
                             {billOk
-                              ? ` · allows ${Math.max(0, maxVouchers)}`
-                              : ''}
-                            {offerRules.maxStackPerBill != null
-                              ? ` · max ${offerRules.maxStackPerBill}/bill`
+                              ? ` · this bill allows ${maxVouchers}`
+                              : ' · enter bill first'}
+                            {' · '}
+                            customer has {availableFromApi} left
+                            {stackStep
+                              ? ` · e.g. ₹${stackStep * 2} → 2 vouchers`
                               : ''}
                           </p>
+                          {Number.isFinite(unitDiscountNum) &&
+                          unitDiscountNum > 0 &&
+                          validation?.data?.coupon?.couponType !==
+                            'PERCENTAGE' &&
+                          validation?.data?.coupon?.couponType !== 'BOGO' ? (
+                            <p className="mt-1 text-[12px] font-bold text-slate-800">
+                              Discount on bill:{' '}
+                              <span className="text-[var(--redeem-red)]">
+                                ₹{totalDiscountPreview}
+                              </span>
+                              {vouchersNum > 1
+                                ? ` (₹${unitDiscountNum} × ${vouchersNum})`
+                                : ''}
+                            </p>
+                          ) : vouchersNum > 1 ? (
+                            <p className="mt-1 text-[12px] font-bold text-slate-800">
+                              Applying {vouchersNum} vouchers on this bill
+                            </p>
+                          ) : null}
                         </label>
                       ) : null}
                     </div>
@@ -1263,13 +1325,57 @@ function ProfilePanel() {
 }
 
 function offerDiscountLabel(o: OutletOffer) {
-  if (o.discountValue != null && Number.isFinite(o.discountValue)) {
-    if (o.couponType === 'PERCENTAGE' || o.couponType === 'PERCENT') {
-      return `${o.discountValue}% off`
+  const rules = parseOfferRules(o.offerRules)
+  const type = (o.couponType || '').toUpperCase()
+
+  if (
+    type === 'PERCENTAGE' ||
+    type === 'PERCENT' ||
+    rules.discountPercent != null ||
+    rules.uiOfferType === 'percentage'
+  ) {
+    const pct = rules.discountPercent ?? o.discountValue
+    if (pct != null && Number.isFinite(Number(pct))) return `${pct}% off`
+  }
+
+  if (type === 'BOGO') return 'Buy 1 Get 1'
+
+  if (
+    type === 'FREE_ITEM' ||
+    type === 'PICK_ONE_FREE' ||
+    type === 'SPECIAL_OFFER'
+  ) {
+    return rules.complimentaryLabel || 'Free offer'
+  }
+
+  if (type === 'COMPLIMENTARY_VALUE') {
+    const v = rules.complimentaryValue ?? o.discountValue
+    return v != null && Number(v) > 0 ? `₹${v} free` : 'Complimentary'
+  }
+
+  if (type === 'GIFT_CERTIFICATE' || type === 'FIXED_AMOUNT') {
+    const v = rules.discountAmount ?? o.discountValue
+    return v != null && Number(v) > 0 ? `₹${v} off` : 'Gift certificate'
+  }
+
+  if (type === 'CUSTOM' || type === 'PACKAGE') {
+    if (
+      /party|birthday|anniversary|kitty|percent|%/i.test(
+        `${rules.customOfferLabel || ''} ${o.title || ''}`,
+      )
+    ) {
+      const pct = Number(o.discountValue)
+      if (Number.isFinite(pct) && pct > 0 && pct <= 100) return `${pct}% off`
     }
+    if (o.discountValue != null && Number(o.discountValue) > 0) {
+      return `₹${o.discountValue}`
+    }
+    return rules.customOfferLabel || o.couponType.replace(/_/g, ' ')
+  }
+
+  if (o.discountValue != null && Number.isFinite(o.discountValue)) {
     return `₹${o.discountValue} off`
   }
-  const rules = parseOfferRules(o.offerRules)
   if (rules.discountPercent != null) return `${rules.discountPercent}% off`
   if (rules.discountAmount != null) return `₹${rules.discountAmount} off`
   if (rules.complimentaryLabel) return rules.complimentaryLabel

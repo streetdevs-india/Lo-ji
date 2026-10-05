@@ -82,6 +82,12 @@ export type OfferFormState = {
   /** No global inventory cap — do not mint N coupon units */
   unlimitedInventory: boolean
   maxPerTransaction: string
+  /** Membership: stack several vouchers on one bill by ₹ step */
+  allowMultiOnBill: boolean
+  /** ₹ bill per 1 voucher (e.g. 1500 → ₹3000 = 2 vouchers) */
+  billStepAmount: string
+  /** Hard cap on vouchers on a single bill */
+  maxStackPerBill: string
   maxRedemptions: string
   exclusivePerVisit: boolean
   availability: 'all_day' | 'lunch' | 'dinner' | 'custom'
@@ -138,6 +144,54 @@ const OFFER_TYPES: { id: UiOfferType; label: string; api: CouponTypeApi }[] = [
   { id: 'cashback', label: 'Cashback / Credit', api: 'GIFT_CERTIFICATE' },
   { id: 'custom', label: 'Custom Offer', api: 'CUSTOM' },
 ]
+
+const OFFER_TYPE_IDS = new Set<string>(OFFER_TYPES.map((t) => t.id))
+
+/** Map stored uiOfferType / offerKind / couponType → known UI id (avoids crash on edit). */
+function resolveUiOfferType(
+  rulesUi?: string | null,
+  offerKind?: string | null,
+  couponType?: string | null,
+): UiOfferType {
+  const raw = (rulesUi || '').trim()
+  if (raw && OFFER_TYPE_IDS.has(raw)) return raw as UiOfferType
+
+  const kind = (offerKind || raw || couponType || '').trim().toUpperCase()
+  if (kind) {
+    const byApi = OFFER_TYPES.find((t) => t.api === kind)
+    if (byApi) return byApi.id
+  }
+
+  switch ((couponType || '').toUpperCase()) {
+    case 'BOGO':
+      return 'bogo'
+    case 'PERCENTAGE':
+      return 'percentage'
+    case 'FIXED_AMOUNT':
+      return 'fixed'
+    case 'FREE_ITEM':
+      return 'comp_item'
+    case 'COMPLIMENTARY_VALUE':
+      return 'comp_service'
+    case 'GIFT_CERTIFICATE':
+      return 'cashback'
+    case 'SPECIAL_OFFER':
+    case 'PACKAGE':
+    case 'PICK_ONE_FREE':
+      return 'min_bill'
+    case 'CUSTOM':
+      return 'custom'
+    default:
+      return 'percentage'
+  }
+}
+
+function offerTypeMeta(uiOfferType: string) {
+  return (
+    OFFER_TYPES.find((t) => t.id === uiOfferType) ??
+    OFFER_TYPES.find((t) => t.id === 'percentage')!
+  )
+}
 
 const RULE_CHIPS: {
   key: keyof OfferFormState['rules']
@@ -256,6 +310,9 @@ export function emptyOfferForm(partial?: Partial<OfferFormState>): OfferFormStat
     unlimitedPerUser: false,
     unlimitedInventory: false,
     maxPerTransaction: '1',
+    allowMultiOnBill: false,
+    billStepAmount: '',
+    maxStackPerBill: '',
     maxRedemptions: '10',
     exclusivePerVisit: false,
     availability: 'all_day',
@@ -291,6 +348,9 @@ export function welcomeOfferForm(): OfferFormState {
     couponQuantity: '1',
     maxPerUser: '1',
     maxRedemptions: '1',
+    allowMultiOnBill: false,
+    billStepAmount: '',
+    maxStackPerBill: '',
     membershipRequired: false,
     isWelcomeCoupon: true,
     rules: {
@@ -324,23 +384,11 @@ export function couponRowToOfferForm(c: {
   offerRules?: OfferRules | null
 }): OfferFormState {
   const rules = c.offerRules ?? {}
-  const ui =
-    (rules.uiOfferType as UiOfferType | undefined) ||
-    (c.couponType === 'BOGO'
-      ? 'bogo'
-      : c.couponType === 'PERCENTAGE'
-        ? 'percentage'
-        : c.couponType === 'FIXED_AMOUNT'
-          ? 'fixed'
-          : c.couponType === 'FREE_ITEM'
-            ? 'comp_item'
-            : c.couponType === 'COMPLIMENTARY_VALUE'
-              ? 'comp_service'
-              : c.couponType === 'GIFT_CERTIFICATE'
-                ? 'cashback'
-                : c.couponType === 'CUSTOM'
-                  ? 'custom'
-                  : 'percentage')
+  const ui = resolveUiOfferType(
+    rules.uiOfferType,
+    rules.offerKind,
+    c.couponType,
+  )
 
   const qtyNum =
     c.usageLimit ??
@@ -358,6 +406,23 @@ export function couponRowToOfferForm(c: {
     rules.perUserQuota == null ||
     Number(rules.perUserQuota) >= 900 ||
     (c.perUserLimit != null && c.perUserLimit >= 900)
+
+  const perTxn = Number(rules.perTransactionLimit ?? 1)
+  const maxStack = Number(rules.maxStackPerBill ?? 0)
+  const billStep =
+    rules.billStepAmount != null && Number(rules.billStepAmount) > 0
+      ? Number(rules.billStepAmount)
+      : null
+  const allowMultiOnBill =
+    !c.isWelcomeCoupon &&
+    Boolean(c.membershipRequired) &&
+    rules.onePerTransaction !== true &&
+    (billStep != null ||
+      maxStack > 1 ||
+      perTxn > 1 ||
+      (rules.minBill != null &&
+        Number(rules.minBill) > 0 &&
+        (perTxn > 1 || maxStack > 1)))
 
   return emptyOfferForm({
     outletId: c.outletId ?? c.outlet?.id ?? '',
@@ -389,7 +454,9 @@ export function couponRowToOfferForm(c: {
     rules: {
       onePerDay: Boolean(rules.onePerDay ?? rules.perDayLimit === 1),
       onePerVisit: Boolean(rules.onePerVisit ?? rules.perVisitLimit === 1),
-      onePerTransaction: Boolean(rules.onePerTransaction),
+      onePerTransaction: allowMultiOnBill
+        ? false
+        : Boolean(rules.onePerTransaction ?? perTxn <= 1),
       onePerTable: Boolean(rules.onePerTable),
       cannotCombine: rules.stackable === false,
       dineInOnly: Boolean(rules.dineInOnly || rules.channel === 'dine_in'),
@@ -405,7 +472,31 @@ export function couponRowToOfferForm(c: {
       : String(rules.perUserQuota ?? c.perUserLimit ?? 10),
     unlimitedPerUser: unlimited,
     unlimitedInventory,
-    maxPerTransaction: String(rules.perTransactionLimit ?? 1),
+    maxPerTransaction: String(
+      allowMultiOnBill
+        ? maxStack > 1
+          ? maxStack
+          : perTxn > 1
+            ? perTxn
+            : 10
+        : rules.perTransactionLimit ?? 1,
+    ),
+    allowMultiOnBill,
+    billStepAmount:
+      billStep != null
+        ? String(billStep)
+        : allowMultiOnBill && rules.minBill != null
+          ? String(rules.minBill)
+          : '',
+    maxStackPerBill: allowMultiOnBill
+      ? String(
+          maxStack > 1
+            ? maxStack
+            : perTxn > 1
+              ? perTxn
+              : 10,
+        )
+      : '',
     maxRedemptions: unlimitedInventory
       ? '10'
       : String(rules.maxRedemptions ?? c.usageLimit ?? qty),
@@ -434,7 +525,7 @@ export function buildOfferSavePayload(
   form: OfferFormState,
   status: 'DRAFT' | 'ACTIVE',
 ): OfferSavePayload {
-  const typeMeta = OFFER_TYPES.find((t) => t.id === form.uiOfferType)!
+  const typeMeta = offerTypeMeta(form.uiOfferType)
   const unlimitedInventory = form.unlimitedInventory
   const qty = unlimitedInventory
     ? 0
@@ -445,6 +536,35 @@ export function buildOfferSavePayload(
     : Math.max(1, Number(form.maxPerUser) || (qty > 0 ? qty : 1))
   const discount = Number(form.discountValue)
   const discountValue = Number.isFinite(discount) ? Math.max(0, discount) : 0
+
+  const allowMulti =
+    form.allowMultiOnBill &&
+    form.membershipRequired &&
+    !form.isWelcomeCoupon
+  const billStepRaw = form.billStepAmount.trim()
+    ? Number(form.billStepAmount)
+    : form.minBill.trim()
+      ? Number(form.minBill)
+      : NaN
+  const billStepAmount =
+    allowMulti && Number.isFinite(billStepRaw) && billStepRaw > 0
+      ? billStepRaw
+      : undefined
+  const maxStackRaw = Number(form.maxStackPerBill)
+  const maxStackPerBill =
+    allowMulti && Number.isFinite(maxStackRaw) && maxStackRaw > 1
+      ? Math.floor(maxStackRaw)
+      : allowMulti
+        ? Math.max(
+            2,
+            Math.floor(Number(form.maxPerTransaction) || maxPerUser || 10),
+          )
+        : undefined
+  const perTxnLimit = allowMulti
+    ? maxStackPerBill
+    : form.rules.onePerTransaction
+      ? 1
+      : Number(form.maxPerTransaction) || undefined
 
   let validFrom = form.validFrom
   let validUntil = form.validUntil
@@ -535,18 +655,18 @@ export function buildOfferSavePayload(
     perUserQuota: unlimited ? null : maxPerUser,
     perDayLimit: form.rules.onePerDay ? 1 : undefined,
     perVisitLimit: form.rules.onePerVisit ? 1 : undefined,
-    perTransactionLimit: form.rules.onePerTransaction
-      ? Number(form.maxPerTransaction) || 1
-      : Number(form.maxPerTransaction) || undefined,
+    perTransactionLimit: perTxnLimit,
     perTableLimit: form.rules.onePerTable ? 1 : undefined,
     maxRedemptions: unlimitedInventory
       ? undefined
       : Number(form.maxRedemptions) || qty,
+    billStepAmount,
+    maxStackPerBill,
     stackable: !form.rules.cannotCombine,
     exclusivePerVisit: form.exclusivePerVisit,
     onePerDay: form.rules.onePerDay,
     onePerVisit: form.rules.onePerVisit,
-    onePerTransaction: form.rules.onePerTransaction,
+    onePerTransaction: allowMulti ? false : form.rules.onePerTransaction,
     onePerTable: form.rules.onePerTable,
     dineInOnly: form.rules.dineInOnly,
     takeawayAllowed: form.rules.takeawayAllowed,
@@ -611,6 +731,22 @@ export function validateOfferForm(form: OfferFormState): string | null {
   if (form.minBill.trim()) {
     const m = Number(form.minBill)
     if (!Number.isFinite(m) || m < 0) return 'Minimum bill cannot be negative.'
+  }
+  if (
+    form.allowMultiOnBill &&
+    form.membershipRequired &&
+    !form.isWelcomeCoupon
+  ) {
+    const step = Number(
+      form.billStepAmount.trim() || form.minBill.trim() || NaN,
+    )
+    if (!Number.isFinite(step) || step <= 0) {
+      return 'Multi-coupon needs bill step (or minimum bill), e.g. ₹1500 = 1 voucher.'
+    }
+    const maxStack = Number(form.maxStackPerBill || form.maxPerTransaction)
+    if (!Number.isFinite(maxStack) || maxStack < 2) {
+      return 'Max coupons per bill must be at least 2 for multi-coupon.'
+    }
   }
   if (form.validityMode === 'fixed') {
     if (!form.validFrom || !form.validUntil)
@@ -1394,7 +1530,11 @@ export function AdminOfferForm({
                   </button>
                   {showAdvancedRules ? (
                   <div className="flex flex-wrap gap-2">
-                    {RULE_CHIPS.map((chip) => {
+                    {RULE_CHIPS.filter((chip) =>
+                      form.allowMultiOnBill
+                        ? chip.key !== 'onePerTransaction'
+                        : true,
+                    ).map((chip) => {
                       const on = form.rules[chip.key]
                       return (
                         <button
@@ -1415,10 +1555,113 @@ export function AdminOfferForm({
                   </div>
                   ) : (
                     <p className="mb-3 text-xs text-slate-500">
-                      Defaults already apply (one per day / visit / transaction). Open advanced only if you need extra rules.
+                      {form.allowMultiOnBill
+                        ? 'Multi-coupon on — bill step controls how many vouchers per redeem.'
+                        : 'Defaults already apply (one per day / visit / transaction). Open advanced only if you need extra rules.'}
                     </p>
                   )}
                   <div className="mt-4 space-y-3">
+                    {!form.isWelcomeCoupon && form.membershipRequired ? (
+                      <div className="rounded-xl border border-slate-200 bg-[#fafafb] p-3.5">
+                        <label className="flex cursor-pointer items-start gap-3">
+                          <input
+                            type="checkbox"
+                            checked={form.allowMultiOnBill}
+                            onChange={(e) => {
+                              const on = e.target.checked
+                              setForm((f) => {
+                                const stepFallback =
+                                  f.billStepAmount.trim() ||
+                                  f.minBill.trim() ||
+                                  '1500'
+                                const stackFallback =
+                                  f.maxStackPerBill.trim() ||
+                                  (Number(f.maxPerUser) > 1
+                                    ? f.maxPerUser
+                                    : '10')
+                                return {
+                                  ...f,
+                                  allowMultiOnBill: on,
+                                  billStepAmount: on
+                                    ? stepFallback
+                                    : '',
+                                  maxStackPerBill: on ? stackFallback : '',
+                                  maxPerTransaction: on
+                                    ? stackFallback
+                                    : '1',
+                                  rules: {
+                                    ...f.rules,
+                                    onePerTransaction: !on,
+                                  },
+                                  minBill:
+                                    on && !f.minBill.trim()
+                                      ? stepFallback
+                                      : f.minBill,
+                                }
+                              })
+                              setLocalError('')
+                            }}
+                            className="mt-0.5 size-4 accent-[var(--redeem-red)]"
+                          />
+                          <span>
+                            <span className="block text-sm font-bold text-slate-900">
+                              Multiple coupons on one bill
+                            </span>
+                            <span className="mt-0.5 block text-xs text-slate-500">
+                              Member can use several vouchers together — bill
+                              decides how many (e.g. ₹1500 = 1, ₹3000 = 2).
+                              Free welcome stays 1 only.
+                            </span>
+                          </span>
+                        </label>
+                        {form.allowMultiOnBill ? (
+                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <label className="block">
+                              <FieldLabel>₹ bill per 1 voucher</FieldLabel>
+                              <div className="mt-1.5 flex gap-2">
+                                <span className="grid h-11 w-10 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-500">
+                                  ₹
+                                </span>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={form.billStepAmount}
+                                  onChange={(e) =>
+                                    update('billStepAmount', e.target.value)
+                                  }
+                                  className={`${inputCls} mt-0`}
+                                  placeholder="1500"
+                                />
+                              </div>
+                              <p className="mt-1 text-[11px] text-slate-500">
+                                Same as min bill if left empty
+                              </p>
+                            </label>
+                            <label className="block">
+                              <FieldLabel>Max coupons / bill</FieldLabel>
+                              <input
+                                type="number"
+                                min={2}
+                                value={form.maxStackPerBill}
+                                onChange={(e) => {
+                                  const v = e.target.value
+                                  setForm((f) => ({
+                                    ...f,
+                                    maxStackPerBill: v,
+                                    maxPerTransaction: v || f.maxPerTransaction,
+                                  }))
+                                }}
+                                className={inputCls}
+                                placeholder="10"
+                              />
+                              <p className="mt-1 text-[11px] text-slate-500">
+                                Hard cap for one redeem / transaction
+                              </p>
+                            </label>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
                     <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-[#fafafb] p-3.5">
                       <input
                         type="checkbox"
@@ -1451,15 +1694,24 @@ export function AdminOfferForm({
                         />
                       </label>
                       <label className="block">
-                        <FieldLabel>Max per transaction</FieldLabel>
+                        <FieldLabel>
+                          {form.allowMultiOnBill
+                            ? 'Max per bill (sync)'
+                            : 'Max per transaction'}
+                        </FieldLabel>
                         <input
                           type="number"
                           min={1}
-                          value={form.maxPerTransaction}
+                          disabled={form.allowMultiOnBill}
+                          value={
+                            form.allowMultiOnBill
+                              ? form.maxStackPerBill || form.maxPerTransaction
+                              : form.maxPerTransaction
+                          }
                           onChange={(e) =>
                             update('maxPerTransaction', e.target.value)
                           }
-                          className={inputCls}
+                          className={`${inputCls} disabled:opacity-50`}
                         />
                       </label>
                       <label className="block">

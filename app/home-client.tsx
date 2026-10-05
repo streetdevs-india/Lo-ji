@@ -24,7 +24,7 @@ import {
   SurfaceCard,
 } from '@/components/redeem/customer-shell'
 import { SurprisePage } from '@/components/redeem/surprise-page'
-import { JoinOutletSection, MembershipSection, OutletJoiningWorksSection } from '@/components/redeem/sections'
+import { JoinOutletSection, MembershipSection, OutletJoiningWorksSection, PaymentsAcceptedSection } from '@/components/redeem/sections'
 import {
   CategoriesSection,
   HomeOutletsSection,
@@ -104,6 +104,7 @@ function CustomerHome() {
         <TrendingOffersSection />
         <MembershipSection />
         <JoinOutletSection />
+        <PaymentsAcceptedSection />
         <OutletJoiningWorksSection />
         <HomeOutletsSection />
         <VoicesSection />

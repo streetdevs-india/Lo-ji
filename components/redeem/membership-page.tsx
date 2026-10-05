@@ -23,7 +23,7 @@ import { useGSAP } from '@gsap/react'
 import { AuthModal } from '@/components/redeem/auth-modal'
 import { CustomerNav, SiteFooter } from '@/components/redeem/chrome'
 import { CouponPassModal } from '@/components/redeem/coupon-pass'
-import { buildRedeemQrPayload } from '@/lib/offer-rules'
+import { buildRedeemQrPayload, parseOfferRules } from '@/lib/offer-rules'
 import {
   api,
   MEMBERSHIP_PLANS,
@@ -54,6 +54,8 @@ type PlanPricing = {
   gstPercent?: number
   gstAmount?: number
   totalPayable?: number
+  displayPrice?: number
+  gstInclusive?: boolean
 }
 
 type Plan = {
@@ -78,6 +80,8 @@ type Plan = {
   gstPercent?: number | null
   gstAmount?: number | null
   totalPayable?: number | null
+  displayPrice?: number | null
+  gstInclusive?: boolean | null
 }
 
 type OpeningInfo = {
@@ -249,6 +253,10 @@ function enrichPlan(p: Plan): Plan {
     const n = Number(v)
     return Number.isFinite(n) ? n : null
   }
+  const display =
+    (p as Plan).displayPrice ??
+    num(p.pricing?.displayPrice) ??
+    num(benefits?.displayPrice)
   const base =
     (p as Plan).basePrice ??
     num(p.pricing?.basePrice) ??
@@ -264,16 +272,31 @@ function enrichPlan(p: Plan): Plan {
     num(benefits?.gstPercent) ??
     18
   const tier = p.pricing?.tier
+  const gstInclusive = Boolean(
+    (p as Plan).gstInclusive ??
+      p.pricing?.gstInclusive ??
+      benefits?.gstInclusive ??
+      tier === 'regular',
+  )
+  const showPrice =
+    display ??
+    (tier === 'intro' ? base : total) ??
+    base ??
+    total
   const gstPoints =
-    base != null
-      ? [
-          tier === 'intro'
-            ? `Intro ₹${base} + ${gstPct}% GST — 24h after your free claim`
-            : `₹${base} + ${gstPct}% GST`,
-          `Total payable ₹${total}`,
-          'Valid for 1 full year from activation',
-          'Partner outlets + outlet-wise coupons included',
-        ]
+    showPrice != null
+      ? tier === 'intro'
+        ? [
+            `Intro ₹${showPrice} + GST — 48h after free claim`,
+            `GST added at payment`,
+            'Valid for 1 full year from activation',
+            'Partner outlets + outlet-wise coupons included',
+          ]
+        : [
+            `₹${showPrice} incl. GST`,
+            'Valid for 1 full year from activation',
+            'Partner outlets + outlet-wise coupons included',
+          ]
       : null
   return {
     ...p,
@@ -281,7 +304,7 @@ function enrichPlan(p: Plan): Plan {
     name: p.name.replace(/REDEEM/gi, 'Lo-ji'),
     tag:
       tier === 'intro'
-        ? '24h intro price'
+        ? '48h intro price'
         : (meta?.tag ?? '1 year access'),
     period: periodLabel(p),
     points:
@@ -292,6 +315,8 @@ function enrichPlan(p: Plan): Plan {
     benefits: p.benefits,
     pricing: p.pricing ?? null,
     basePrice: base,
+    displayPrice: showPrice,
+    gstInclusive,
     gstPercent: gstPct,
     gstAmount:
       (p as Plan).gstAmount ??
@@ -1095,7 +1120,10 @@ export function MembershipPage() {
                   <div className="relative mt-4 flex flex-wrap items-end gap-x-2 gap-y-0.5 sm:mt-5">
                     <p className="font-display text-[1.75rem] font-extrabold leading-none tracking-tight sm:text-5xl">
                       {formatPrice(
-                        activePlan.basePrice ??
+                        activePlan.displayPrice ??
+                          (activePlan.pricing?.tier === 'intro'
+                            ? activePlan.basePrice
+                            : activePlan.totalPayable) ??
                           activeMeta.price ??
                           activePlan.price,
                       )}
@@ -1103,6 +1131,16 @@ export function MembershipPage() {
                     <span className="pb-0.5 text-[13px] text-white/50 sm:pb-1.5 sm:text-sm">
                       {activeMeta.period}
                     </span>
+                    {activePlan.pricing?.tier === 'intro' ||
+                    activePlan.gstInclusive === false ? (
+                      <span className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-white/40 sm:pb-2 sm:text-[11px]">
+                        + GST
+                      </span>
+                    ) : (
+                      <span className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-white/40 sm:pb-2 sm:text-[11px]">
+                        incl. GST
+                      </span>
+                    )}
                   </div>
 
                   {activePlan.pricing?.tier === 'intro' ? (
@@ -1110,28 +1148,26 @@ export function MembershipPage() {
                       Intro price for{' '}
                       {activePlan.pricing.hoursRemaining != null
                         ? `${Math.max(1, Math.ceil(activePlan.pricing.hoursRemaining))}h`
-                        : '24h'}{' '}
+                        : '48h'}{' '}
                       after free claim · then{' '}
-                      {formatPrice(activePlan.pricing.regularBase ?? 1500)}
+                      {formatPrice(activePlan.pricing.regularBase ?? 1500)}{' '}
+                      incl. GST
                     </p>
                   ) : activePlan.pricing?.welcomeClaimedAt ? (
                     <p className="relative mt-2 text-[11px] leading-snug text-white/45 sm:text-xs">
-                      Intro window ended · regular membership price
+                      Intro window ended · ₹1500 incl. GST
                     </p>
                   ) : (
                     <p className="relative mt-2 text-[11px] leading-snug text-white/45 sm:text-xs">
-                      Claim free welcome first to unlock ₹999 intro (24h)
+                      Claim free welcome first to unlock ₹999 intro (48h)
                     </p>
                   )}
 
-                  <p className="relative mt-1.5 text-[11px] text-white/45 sm:text-xs">
-                    +{activePlan.gstPercent ?? 18}% GST · total{' '}
-                    <span className="font-semibold text-white/80">
-                      {formatPrice(
-                        activePlan.totalPayable ?? activePlan.price,
-                      )}
-                    </span>
-                  </p>
+                  {activePlan.pricing?.tier === 'intro' ? (
+                    <p className="relative mt-1.5 text-[10px] text-white/40 sm:text-[11px]">
+                      +{activePlan.gstPercent ?? 18}% GST at checkout
+                    </p>
+                  ) : null}
 
                   <ul className="relative mt-4 space-y-2 border-t border-white/10 pt-3.5 sm:mt-5 sm:space-y-2.5 sm:pt-4">
                     {(activeMeta.points?.length
@@ -1168,8 +1204,16 @@ export function MembershipPage() {
                           <span className="truncate">
                             Get membership ·{' '}
                             {formatPrice(
-                              activePlan.totalPayable ?? activePlan.price,
+                              activePlan.displayPrice ??
+                                (activePlan.pricing?.tier === 'intro'
+                                  ? activePlan.basePrice
+                                  : activePlan.totalPayable) ??
+                                activePlan.price,
                             )}
+                            {activePlan.pricing?.tier === 'intro' ||
+                            activePlan.gstInclusive === false
+                              ? ' + GST'
+                              : ''}
                           </span>
                           <ArrowRight className="size-3.5 shrink-0 sm:size-4" />
                         </>
@@ -1463,8 +1507,16 @@ export function MembershipPage() {
                     <span className="truncate">
                       Get membership ·{' '}
                       {formatPrice(
-                        activePlan.totalPayable ?? activePlan.price,
+                        activePlan.displayPrice ??
+                          (activePlan.pricing?.tier === 'intro'
+                            ? activePlan.basePrice
+                            : activePlan.totalPayable) ??
+                          activePlan.price,
                       )}
+                      {activePlan.pricing?.tier === 'intro' ||
+                      activePlan.gstInclusive === false
+                        ? ' + GST'
+                        : ''}
                     </span>
                     <ArrowRight className="size-3.5 shrink-0 sm:size-4" />
                   </>
@@ -1512,12 +1564,56 @@ export function MembershipPage() {
 }
 
 function offerDiscountLabel(c: OutletCoupon) {
-  if (c.couponType === 'PERCENTAGE') return `${c.discountValue}% off`
-  if (c.couponType === 'BOGO') return 'Buy 1 Get 1'
+  const rules = parseOfferRules(c.offerRules)
+  const type = (c.couponType || '').toUpperCase()
+
+  if (
+    type === 'PERCENTAGE' ||
+    type === 'PERCENT' ||
+    rules.discountPercent != null ||
+    rules.uiOfferType === 'percentage'
+  ) {
+    const pct = rules.discountPercent ?? Number(c.discountValue)
+    if (Number.isFinite(pct)) return `${pct}% off`
+  }
+
+  if (type === 'BOGO') return 'Buy 1 Get 1'
+
+  if (
+    type === 'FREE_ITEM' ||
+    type === 'PICK_ONE_FREE' ||
+    type === 'SPECIAL_OFFER'
+  ) {
+    return rules.complimentaryLabel || 'Free offer'
+  }
+
+  if (type === 'COMPLIMENTARY_VALUE') {
+    const v = rules.complimentaryValue ?? Number(c.discountValue)
+    return Number.isFinite(v) && v > 0 ? `₹${v} free` : 'Complimentary'
+  }
+
+  if (type === 'GIFT_CERTIFICATE' || type === 'FIXED_AMOUNT') {
+    const v = rules.discountAmount ?? Number(c.discountValue)
+    return Number.isFinite(v) && v > 0 ? `₹${v} off` : 'Gift certificate'
+  }
+
+  // Package / custom (e.g. romantic dinner at ₹1199 — not "off")
+  if (type === 'CUSTOM' || type === 'PACKAGE') {
+    const label = rules.customOfferLabel || ''
+    if (/party|birthday|anniversary|kitty|percent|%/i.test(label + (c.title || '') + (c.shortDescription || ''))) {
+      const pct = Number(c.discountValue)
+      if (Number.isFinite(pct) && pct > 0 && pct <= 100) return `${pct}% off`
+    }
+    if (c.discountValue != null && Number(c.discountValue) > 0) {
+      return `₹${c.discountValue}`
+    }
+    return label || 'Special offer'
+  }
+
   if (c.discountValue != null && Number(c.discountValue) > 0) {
     return `₹${c.discountValue} off`
   }
-  return c.couponType || 'Special offer'
+  return c.couponType?.replace(/_/g, ' ') || 'Special offer'
 }
 
 function OutletDetailsPage({

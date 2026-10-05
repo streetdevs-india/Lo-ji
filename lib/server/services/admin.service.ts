@@ -153,6 +153,7 @@ export async function listUsers(query: Record<string, unknown>) {
         createdAt: true,
         lastLoginAt: true,
         isMobileVerified: true,
+        isEmailVerified: true,
       },
       orderBy: { createdAt: 'desc' },
       skip,
@@ -161,7 +162,17 @@ export async function listUsers(query: Record<string, unknown>) {
     prisma.user.count({ where }),
   ]);
 
-  return { items, page, limit, total };
+  const { isCustomerAccountVerified } = await import('@/lib/account-verified');
+
+  return {
+    items: items.map((u) => ({
+      ...u,
+      isAccountVerified: isCustomerAccountVerified(u),
+    })),
+    page,
+    limit,
+    total,
+  };
 }
 
 export async function updateUserStatus(adminId: string, userId: string, status: string) {

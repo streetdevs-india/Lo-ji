@@ -364,33 +364,33 @@ export async function customerLoginWithEmail(input: {
   const email = input.email.trim().toLowerCase();
   assertLoginAllowed('customer-email', email, { maxFails: 8 });
 
-  const user = await prisma.user.findFirst({
+  const found = await prisma.user.findFirst({
     where: {
       email,
       role: UserRole.CUSTOMER,
     },
   });
 
-  if (!user || !user.passwordHash) {
+  if (!found || !found.passwordHash) {
     recordLoginFailure('customer-email', email, { maxFails: 8 });
     throw new AppError('Invalid email or password', 401, ErrorCodes.UNAUTHORIZED);
   }
 
-  const ok = await verifySecret(user.passwordHash, input.password);
+  const ok = await verifySecret(found.passwordHash, input.password);
   if (!ok) {
     recordLoginFailure('customer-email', email, { maxFails: 8 });
     throw new AppError('Invalid email or password', 401, ErrorCodes.UNAUTHORIZED);
   }
 
-  if (user.status === 'BLOCKED' || user.status === 'DISABLED') {
+  if (found.status === 'BLOCKED' || found.status === 'DISABLED') {
     throw new AppError('Account is not active', 403, ErrorCodes.FORBIDDEN);
   }
 
   clearLoginFailures('customer-email', email);
 
-  await prisma.user.update({
+  const user = await prisma.user.update({
     where: { id: user.id },
-    data: { lastLoginAt: new Date() },
+    data: { lastLoginAt: new Date(), isEmailVerified: true },
   });
 
   await createInAppNotification({

@@ -694,8 +694,10 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
               orderBy: { createdAt: 'desc' },
             }),
           ]);
+          const { isCustomerAccountVerified } = await import('@/lib/account-verified');
           return jsonOk({
             ...user,
+            isAccountVerified: isCustomerAccountVerified(user),
             counts: { claims: claimsCount, redemptions: redemptionsCount },
             membership,
           });

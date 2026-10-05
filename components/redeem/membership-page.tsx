@@ -1210,10 +1210,6 @@ export function MembershipPage() {
                                   : activePlan.totalPayable) ??
                                 activePlan.price,
                             )}
-                            {activePlan.pricing?.tier === 'intro' ||
-                            activePlan.gstInclusive === false
-                              ? ' + GST'
-                              : ''}
                           </span>
                           <ArrowRight className="size-3.5 shrink-0 sm:size-4" />
                         </>
@@ -1513,10 +1509,6 @@ export function MembershipPage() {
                             : activePlan.totalPayable) ??
                           activePlan.price,
                       )}
-                      {activePlan.pricing?.tier === 'intro' ||
-                      activePlan.gstInclusive === false
-                        ? ' + GST'
-                        : ''}
                     </span>
                     <ArrowRight className="size-3.5 shrink-0 sm:size-4" />
                   </>

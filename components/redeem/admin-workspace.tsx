@@ -23,6 +23,7 @@ import {
   requiredName,
   requiredText,
 } from '@/lib/form-validation'
+import { isCustomerAccountVerified } from '@/lib/account-verified'
 
 type Paginated<T> = { items?: T[]; total?: number; page?: number }
 
@@ -1136,6 +1137,8 @@ type UserRow = {
   createdAt?: string
   lastLoginAt?: string | null
   isMobileVerified?: boolean
+  isEmailVerified?: boolean
+  isAccountVerified?: boolean
 }
 
 type UserDetail = UserRow & {
@@ -1338,7 +1341,7 @@ function UsersPanel() {
                         Verified
                       </dt>
                       <dd className="mt-0.5">
-                        {u.isMobileVerified ? (
+                        {isCustomerAccountVerified(u) ? (
                           <span className="font-semibold text-emerald-700">
                             Verified
                           </span>
@@ -1406,7 +1409,9 @@ function UsersPanel() {
                     <tr>
                       <th className="px-4 py-3">Name</th>
                       <th className="px-4 py-3">Mobile</th>
-                      <th className="px-4 py-3">Verified</th>
+                      <th className="px-4 py-3" title="Verified if mobile OTP or email signup/login">
+                        Verified
+                      </th>
                       <th className="px-4 py-3">Status</th>
                       <th className="px-4 py-3">Joined</th>
                       <th className="px-4 py-3">Actions</th>
@@ -1427,7 +1432,7 @@ function UsersPanel() {
                           {formatMobile(u.mobile)}
                         </td>
                         <td className="px-4 py-3 align-top">
-                          {u.isMobileVerified ? (
+                          {isCustomerAccountVerified(u) ? (
                             <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
                               Verified
                             </span>
@@ -1568,6 +1573,14 @@ function UsersPanel() {
                       </p>
                       <p className="mt-1 text-sm font-bold text-slate-950">
                         {detail.isMobileVerified ? 'Yes' : 'No'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Email verified
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-950">
+                        {detail.isEmailVerified ? 'Yes' : 'No'}
                       </p>
                     </div>
                     <div>

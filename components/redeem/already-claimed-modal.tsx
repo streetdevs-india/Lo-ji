@@ -180,7 +180,6 @@ export function AlreadyClaimedModal({
             className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.28)] transition hover:bg-[#e3212a]"
           >
             Get membership · {formatInr(base)}
-            {isIntro ? ' + GST' : ''}{' '}
             <ArrowRight className="size-4" />
           </a>
           <button

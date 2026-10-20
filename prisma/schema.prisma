@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider = "mongodb"
+  url      = env("MONGODB_URI")
 }
 
 // ─────────────────────────────────────────────
@@ -234,20 +234,20 @@ enum WebhookProvider {
 // ─────────────────────────────────────────────
 
 model User {
-  id               String     @id @default(uuid()) @db.Uuid
-  fullName         String?    @map("full_name")
+  id               String     @id @default(uuid()) @map("_id")
+  fullName         String?   
   mobile           String     @unique
-  email            String?    @unique
-  passwordHash     String?    @map("password_hash")
+  email            String?
+  passwordHash     String?   
   role             UserRole   @default(CUSTOMER)
   status           UserStatus @default(ACTIVE)
-  isMobileVerified Boolean    @default(false) @map("is_mobile_verified")
-  isEmailVerified  Boolean    @default(false) @map("is_email_verified")
-  profileImage     String?    @map("profile_image")
-  lastLoginAt      DateTime?  @map("last_login_at")
+  isMobileVerified Boolean    @default(false)
+  isEmailVerified  Boolean    @default(false)
+  profileImage     String?   
+  lastLoginAt      DateTime? 
   permissions      Json?
-  createdAt        DateTime   @default(now()) @map("created_at")
-  updatedAt        DateTime   @updatedAt @map("updated_at")
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
   outletAdmins     OutletAdmin[]
   couponClaims     CouponClaim[]
@@ -264,7 +264,6 @@ model User {
   campaignsCreated Campaign[]         @relation("CampaignCreatedBy")
   applicationsReviewed OutletApplication[] @relation("ApplicationReviewer")
 
-  @@index([mobile])
   @@index([email])
   @@index([status])
   @@index([createdAt])
@@ -273,15 +272,15 @@ model User {
 }
 
 model OtpVerification {
-  id         String     @id @default(uuid()) @db.Uuid
+  id         String     @id @default(uuid()) @map("_id")
   mobile     String
-  otpHash    String     @map("otp_hash")
+  otpHash    String    
   purpose    OtpPurpose
   attempts   Int        @default(0)
-  expiresAt  DateTime   @map("expires_at")
-  verifiedAt DateTime?  @map("verified_at")
-  ipAddress  String?    @map("ip_address")
-  createdAt  DateTime   @default(now()) @map("created_at")
+  expiresAt  DateTime  
+  verifiedAt DateTime? 
+  ipAddress  String?   
+  createdAt  DateTime   @default(now())
 
   @@index([mobile])
   @@index([expiresAt])
@@ -294,14 +293,14 @@ model OtpVerification {
 // ─────────────────────────────────────────────
 
 model Category {
-  id          String         @id @default(uuid()) @db.Uuid
+  id          String         @id @default(uuid()) @map("_id")
   name        String
   slug        String         @unique
   description String?
   image       String?
   status      CategoryStatus @default(ACTIVE)
-  createdAt   DateTime       @default(now()) @map("created_at")
-  updatedAt   DateTime       @updatedAt @map("updated_at")
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
 
   outlets      Outlet[]
   coupons      Coupon[]
@@ -311,15 +310,15 @@ model Category {
 }
 
 model Brand {
-  id          String      @id @default(uuid()) @db.Uuid
+  id          String      @id @default(uuid()) @map("_id")
   name        String
   slug        String      @unique
   logo        String?
   description String?
   website     String?
   status      BrandStatus @default(ACTIVE)
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   outlets Outlet[]
   coupons Coupon[]
@@ -328,29 +327,29 @@ model Brand {
 }
 
 model Outlet {
-  id           String       @id @default(uuid()) @db.Uuid
-  businessName String       @map("business_name")
-  ownerName    String       @map("owner_name")
+  id           String       @id @default(uuid()) @map("_id")
+  businessName String      
+  ownerName    String      
   mobile       String
   email        String?
   logo         String?
-  coverImage   String?      @map("cover_image")
-  categoryId   String?      @map("category_id") @db.Uuid
-  brandId      String?      @map("brand_id") @db.Uuid
+  coverImage   String?     
+  categoryId   String?     
+  brandId      String?     
   description  String?
   address      String?
   city         String?
   state        String?
   pincode      String?
-  codePrefix    String?      @map("code_prefix")
+  codePrefix    String?     
   /** Admin-visible outlet login password (auth still uses User.passwordHash). */
-  loginPassword String?      @map("login_password")
-  latitude      Decimal?     @db.Decimal(10, 7)
-  longitude     Decimal?     @db.Decimal(10, 7)
+  loginPassword String?     
+  latitude      Float?    
+  longitude     Float?    
   status        OutletStatus @default(PENDING)
-  openingInfo   Json?        @map("opening_info")
-  createdAt     DateTime     @default(now()) @map("created_at")
-  updatedAt     DateTime     @updatedAt @map("updated_at")
+  openingInfo   Json?       
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
   category         Category?         @relation(fields: [categoryId], references: [id])
   brand            Brand?            @relation(fields: [brandId], references: [id])
@@ -370,13 +369,13 @@ model Outlet {
 }
 
 model OutletApplication {
-  id              String            @id @default(uuid()) @db.Uuid
-  businessName    String            @map("business_name")
-  ownerName       String            @map("owner_name")
+  id              String            @id @default(uuid()) @map("_id")
+  businessName    String           
+  ownerName       String           
   mobile          String
   email           String?
-  passwordHash    String?           @map("password_hash")
-  categoryId      String?           @map("category_id") @db.Uuid
+  passwordHash    String?          
+  categoryId      String?          
   address         String?
   city            String?
   state           String?
@@ -385,13 +384,13 @@ model OutletApplication {
   documents       Json?
   images          Json?
   logo            String?
-  openingInfo     Json?             @map("opening_info")
+  openingInfo     Json?            
   status          ApplicationStatus @default(PENDING)
-  rejectionReason String?           @map("rejection_reason")
-  reviewedById    String?           @map("reviewed_by") @db.Uuid
-  reviewedAt      DateTime?         @map("reviewed_at")
-  createdAt       DateTime          @default(now()) @map("created_at")
-  updatedAt       DateTime          @updatedAt @map("updated_at")
+  rejectionReason String?          
+  reviewedById    String?          
+  reviewedAt      DateTime?        
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   category   Category? @relation(fields: [categoryId], references: [id])
   reviewedBy User?     @relation("ApplicationReviewer", fields: [reviewedById], references: [id])
@@ -402,12 +401,12 @@ model OutletApplication {
 }
 
 model OutletAdmin {
-  id        String            @id @default(uuid()) @db.Uuid
-  outletId  String            @map("outlet_id") @db.Uuid
-  userId    String            @map("user_id") @db.Uuid
+  id        String            @id @default(uuid()) @map("_id")
+  outletId  String           
+  userId    String           
   status    OutletAdminStatus @default(ACTIVE)
-  createdAt DateTime          @default(now()) @map("created_at")
-  updatedAt DateTime          @updatedAt @map("updated_at")
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
 
   outlet      Outlet       @relation(fields: [outletId], references: [id], onDelete: Cascade)
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -424,32 +423,32 @@ model OutletAdmin {
 // ─────────────────────────────────────────────
 
 model Coupon {
-  id                  String       @id @default(uuid()) @db.Uuid
+  id                  String       @id @default(uuid()) @map("_id")
   title               String
   slug                String       @unique
-  shortDescription    String?      @map("short_description")
+  shortDescription    String?     
   description         String?
-  couponType          CouponType   @map("coupon_type")
-  discountValue       Decimal      @map("discount_value") @db.Decimal(12, 2)
-  brandId             String?      @map("brand_id") @db.Uuid
-  outletId            String?      @map("outlet_id") @db.Uuid
-  categoryId          String?      @map("category_id") @db.Uuid
-  couponCode          String       @unique @map("coupon_code")
+  couponType          CouponType  
+  discountValue       Float     
+  brandId             String?     
+  outletId            String?     
+  categoryId          String?     
+  couponCode          String       @unique
   image               String?
-  bannerImage         String?      @map("banner_image")
-  validFrom           DateTime     @map("valid_from")
-  validUntil          DateTime     @map("valid_until")
-  usageLimit          Int?         @map("usage_limit")
-  perUserLimit        Int          @default(1) @map("per_user_limit")
-  membershipRequired  Boolean      @default(false) @map("membership_required")
-  termsConditions     String?      @map("terms_conditions")
+  bannerImage         String?     
+  validFrom           DateTime    
+  validUntil          DateTime    
+  usageLimit          Int?        
+  perUserLimit        Int          @default(1)
+  membershipRequired  Boolean      @default(false)
+  termsConditions     String?     
   /** Flexible offer engine: minBill, BOGO items, quotas, blackouts, channel, etc. */
-  offerRules          Json?        @map("offer_rules")
+  offerRules          Json?       
   status              CouponStatus @default(DRAFT)
-  isWelcomeCoupon     Boolean      @default(false) @map("is_welcome_coupon")
-  createdById         String?      @map("created_by") @db.Uuid
-  createdAt           DateTime     @default(now()) @map("created_at")
-  updatedAt           DateTime     @updatedAt @map("updated_at")
+  isWelcomeCoupon     Boolean      @default(false)
+  createdById         String?     
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
   brand       Brand?        @relation(fields: [brandId], references: [id])
   outlet      Outlet?       @relation(fields: [outletId], references: [id])
@@ -477,23 +476,23 @@ model Coupon {
  * Generated on publish — NOT one Offer per voucher.
  */
 model CouponUnit {
-  id              String           @id @default(uuid()) @db.Uuid
-  couponId        String           @map("coupon_id") @db.Uuid
-  outletId        String?          @map("outlet_id") @db.Uuid
+  id              String           @id @default(uuid()) @map("_id")
+  couponId        String          
+  outletId        String?         
   code            String           @unique
-  qrToken         String           @unique @map("qr_token")
+  qrToken         String           @unique
   status          CouponUnitStatus @default(AVAILABLE)
-  claimedByUserId String?          @map("claimed_by_user_id") @db.Uuid
-  claimedAt       DateTime?        @map("claimed_at")
-  redeemedAt      DateTime?        @map("redeemed_at")
-  expiresAt       DateTime?        @map("expires_at")
-  createdAt       DateTime         @default(now()) @map("created_at")
-  updatedAt       DateTime         @updatedAt @map("updated_at")
+  claimedByUserId String?         
+  claimedAt       DateTime?       
+  redeemedAt      DateTime?       
+  expiresAt       DateTime?       
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
   coupon    Coupon       @relation(fields: [couponId], references: [id], onDelete: Cascade)
   outlet    Outlet?      @relation(fields: [outletId], references: [id])
   claimedBy User?        @relation("CouponUnitClaimedBy", fields: [claimedByUserId], references: [id])
-  claim     CouponClaim?
+  claims    CouponClaim[]
 
   @@index([couponId])
   @@index([outletId])
@@ -504,14 +503,14 @@ model CouponUnit {
 }
 
 model CouponClaim {
-  id                      String      @id @default(uuid()) @db.Uuid
-  couponId                String      @map("coupon_id") @db.Uuid
-  couponUnitId            String?     @unique @map("coupon_unit_id") @db.Uuid
-  userId                  String      @map("user_id") @db.Uuid
-  uniqueCustomerCouponCode String     @unique @map("unique_customer_coupon_code")
-  qrToken                 String      @unique @map("qr_token")
-  claimedAt               DateTime    @default(now()) @map("claimed_at")
-  expiresAt               DateTime    @map("expires_at")
+  id                      String      @id @default(uuid()) @map("_id")
+  couponId                String     
+  couponUnitId            String?
+  userId                  String     
+  uniqueCustomerCouponCode String     @unique
+  qrToken                 String      @unique
+  claimedAt               DateTime    @default(now())
+  expiresAt               DateTime   
   status                  ClaimStatus @default(ACTIVE)
 
   coupon      Coupon       @relation(fields: [couponId], references: [id])
@@ -521,8 +520,7 @@ model CouponClaim {
 
   @@index([userId])
   @@index([couponId])
-  @@index([uniqueCustomerCouponCode])
-  @@index([qrToken])
+  @@index([couponUnitId])
   @@index([status])
   @@index([couponId, userId])
   @@index([userId, status])
@@ -530,17 +528,17 @@ model CouponClaim {
 }
 
 model Redemption {
-  id            String           @id @default(uuid()) @db.Uuid
-  couponClaimId String           @map("coupon_claim_id") @db.Uuid
-  couponId      String           @map("coupon_id") @db.Uuid
-  userId        String           @map("user_id") @db.Uuid
-  outletId      String           @map("outlet_id") @db.Uuid
-  outletAdminId String?          @map("outlet_admin_id") @db.Uuid
-  discountValue Decimal?         @map("discount_value") @db.Decimal(12, 2)
-  redeemedAt    DateTime         @default(now()) @map("redeemed_at")
+  id            String           @id @default(uuid()) @map("_id")
+  couponClaimId String          
+  couponId      String          
+  userId        String          
+  outletId      String          
+  outletAdminId String?         
+  discountValue Float?        
+  redeemedAt    DateTime         @default(now())
   status        RedemptionStatus @default(SUCCESSFUL)
-  deviceInfo    Json?            @map("device_info")
-  createdAt     DateTime         @default(now()) @map("created_at")
+  deviceInfo    Json?           
+  createdAt     DateTime         @default(now())
 
   couponClaim CouponClaim @relation(fields: [couponClaimId], references: [id])
   coupon      Coupon      @relation(fields: [couponId], references: [id])
@@ -558,10 +556,10 @@ model Redemption {
 }
 
 model FavoriteCoupon {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  couponId  String   @map("coupon_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at")
+  id        String   @id @default(uuid()) @map("_id")
+  userId    String  
+  couponId  String  
+  createdAt DateTime @default(now())
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
@@ -571,10 +569,10 @@ model FavoriteCoupon {
 }
 
 model FavoriteOutlet {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  outletId  String   @map("outlet_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at")
+  id        String   @id @default(uuid()) @map("_id")
+  userId    String  
+  outletId  String  
+  createdAt DateTime @default(now())
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
@@ -588,20 +586,20 @@ model FavoriteOutlet {
 // ─────────────────────────────────────────────
 
 model MembershipPlan {
-  id                    String       @id @default(uuid()) @db.Uuid
+  id                    String       @id @default(uuid()) @map("_id")
   name                  String
   slug                  String       @unique
   description           String?
-  price                 Decimal      @db.Decimal(12, 2)
+  price                 Float     
   currency              String       @default("INR")
-  durationValue         Int          @map("duration_value")
-  durationUnit          DurationUnit @map("duration_unit")
+  durationValue         Int         
+  durationUnit          DurationUnit
   benefits              Json?
-  discountPercentage    Decimal?     @map("discount_percentage") @db.Decimal(5, 2)
-  exclusiveCouponAccess Boolean      @default(false) @map("exclusive_coupon_access")
+  discountPercentage    Float?    
+  exclusiveCouponAccess Boolean      @default(false)
   status                PlanStatus   @default(DRAFT)
-  createdAt             DateTime     @default(now()) @map("created_at")
-  updatedAt             DateTime     @updatedAt @map("updated_at")
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
 
   memberships     UserMembership[]
   benefitItems    MembershipBenefit[]
@@ -611,10 +609,10 @@ model MembershipPlan {
 }
 
 model MembershipPlanOutlet {
-  id        String   @id @default(uuid()) @db.Uuid
-  planId    String   @map("plan_id") @db.Uuid
-  outletId  String   @map("outlet_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at")
+  id        String   @id @default(uuid()) @map("_id")
+  planId    String  
+  outletId  String  
+  createdAt DateTime @default(now())
 
   plan   MembershipPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
   outlet Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
@@ -626,11 +624,11 @@ model MembershipPlanOutlet {
 }
 
 model MembershipBenefit {
-  id          String        @id @default(uuid()) @db.Uuid
-  planId      String        @map("plan_id") @db.Uuid
+  id          String        @id @default(uuid()) @map("_id")
+  planId      String       
   title       String
   description String?
-  benefitType BenefitType   @map("benefit_type")
+  benefitType BenefitType  
   value       String?
   status      BenefitStatus @default(ACTIVE)
 
@@ -641,16 +639,16 @@ model MembershipBenefit {
 }
 
 model UserMembership {
-  id         String           @id @default(uuid()) @db.Uuid
-  userId     String           @map("user_id") @db.Uuid
-  planId     String           @map("plan_id") @db.Uuid
-  startDate  DateTime?        @map("start_date")
-  expiryDate DateTime?        @map("expiry_date")
+  id         String           @id @default(uuid()) @map("_id")
+  userId     String          
+  planId     String          
+  startDate  DateTime?       
+  expiryDate DateTime?       
   status     MembershipStatus @default(PENDING)
-  autoRenew  Boolean          @default(false) @map("auto_renew")
-  paymentId  String?          @unique @map("payment_id") @db.Uuid
-  createdAt  DateTime         @default(now()) @map("created_at")
-  updatedAt  DateTime         @updatedAt @map("updated_at")
+  autoRenew  Boolean          @default(false)
+  paymentId  String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
 
   user    User           @relation(fields: [userId], references: [id])
   plan    MembershipPlan @relation(fields: [planId], references: [id])
@@ -658,6 +656,7 @@ model UserMembership {
 
   @@index([userId])
   @@index([planId])
+  @@index([paymentId])
   @@index([status])
   @@index([expiryDate])
   @@index([userId, status])
@@ -665,21 +664,21 @@ model UserMembership {
 }
 
 model Payment {
-  id                 String         @id @default(uuid()) @db.Uuid
-  userId             String         @map("user_id") @db.Uuid
-  membershipId       String?        @map("membership_id") @db.Uuid
-  amount             Decimal        @db.Decimal(12, 2)
+  id                 String         @id @default(uuid()) @map("_id")
+  userId             String        
+  membershipId       String?       
+  amount             Float       
   currency           String         @default("INR")
   gateway            PaymentGateway @default(RAZORPAY)
-  razorpayOrderId    String?        @unique @map("razorpay_order_id")
-  razorpayPaymentId  String?        @unique @map("razorpay_payment_id")
-  razorpaySignature  String?        @map("razorpay_signature")
+  razorpayOrderId    String?
+  razorpayPaymentId  String?
+  razorpaySignature  String?       
   status             PaymentStatus  @default(CREATED)
-  paymentMethod      String?        @map("payment_method")
-  paidAt             DateTime?      @map("paid_at")
+  paymentMethod      String?       
+  paidAt             DateTime?     
   metadata           Json?
-  createdAt          DateTime       @default(now()) @map("created_at")
-  updatedAt          DateTime       @updatedAt @map("updated_at")
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   user        User             @relation(fields: [userId], references: [id])
   memberships UserMembership[]
@@ -687,6 +686,7 @@ model Payment {
   @@index([userId])
   @@index([status])
   @@index([razorpayOrderId])
+  @@index([razorpayPaymentId])
   @@map("payments")
 }
 
@@ -695,16 +695,16 @@ model Payment {
 // ─────────────────────────────────────────────
 
 model Notification {
-  id        String              @id @default(uuid()) @db.Uuid
-  userId    String              @map("user_id") @db.Uuid
+  id        String              @id @default(uuid()) @map("_id")
+  userId    String             
   type      NotificationType
   channel   NotificationChannel @default(IN_APP)
   title     String
   body      String
   data      Json?
   status    NotificationStatus  @default(UNREAD)
-  readAt    DateTime?           @map("read_at")
-  createdAt DateTime            @default(now()) @map("created_at")
+  readAt    DateTime?          
+  createdAt DateTime            @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -715,15 +715,15 @@ model Notification {
 }
 
 model WhatsAppTemplate {
-  id           String               @id @default(uuid()) @db.Uuid
+  id           String               @id @default(uuid()) @map("_id")
   name         String               @unique
-  templateName String               @map("template_name")
-  templateType WhatsAppTemplateType @map("template_type")
+  templateName String              
+  templateType WhatsAppTemplateType
   language     String               @default("en")
   provider     String               @default("AISENSY")
   status       ProviderStatus       @default(ACTIVE)
-  createdAt    DateTime             @default(now()) @map("created_at")
-  updatedAt    DateTime             @updatedAt @map("updated_at")
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
 
   messages WhatsAppMessage[]
 
@@ -731,20 +731,20 @@ model WhatsAppTemplate {
 }
 
 model WhatsAppMessage {
-  id                String                @id @default(uuid()) @db.Uuid
-  userId            String?               @map("user_id") @db.Uuid
+  id                String                @id @default(uuid()) @map("_id")
+  userId            String?              
   mobile            String
-  templateId        String?               @map("template_id") @db.Uuid
-  messageType       WhatsAppTemplateType  @map("message_type")
-  providerMessageId String?               @map("provider_message_id")
+  templateId        String?              
+  messageType       WhatsAppTemplateType 
+  providerMessageId String?              
   payload           Json?
   status            WhatsAppMessageStatus @default(QUEUED)
-  sentAt            DateTime?             @map("sent_at")
-  deliveredAt       DateTime?             @map("delivered_at")
-  failedAt          DateTime?             @map("failed_at")
-  errorMessage      String?               @map("error_message")
-  retryCount        Int                   @default(0) @map("retry_count")
-  createdAt         DateTime              @default(now()) @map("created_at")
+  sentAt            DateTime?            
+  deliveredAt       DateTime?            
+  failedAt          DateTime?            
+  errorMessage      String?              
+  retryCount        Int                   @default(0)
+  createdAt         DateTime              @default(now())
 
   user     User?             @relation(fields: [userId], references: [id])
   template WhatsAppTemplate? @relation(fields: [templateId], references: [id])
@@ -761,17 +761,17 @@ model WhatsAppMessage {
 // ─────────────────────────────────────────────
 
 model Campaign {
-  id          String             @id @default(uuid()) @db.Uuid
+  id          String             @id @default(uuid()) @map("_id")
   name        String
   description String?
-  couponId    String?            @map("coupon_id") @db.Uuid
-  targetType  CampaignTargetType @map("target_type")
-  startDate   DateTime           @map("start_date")
-  endDate     DateTime           @map("end_date")
+  couponId    String?           
+  targetType  CampaignTargetType
+  startDate   DateTime          
+  endDate     DateTime          
   status      CampaignStatus     @default(DRAFT)
-  createdById String?            @map("created_by") @db.Uuid
-  createdAt   DateTime           @default(now()) @map("created_at")
-  updatedAt   DateTime           @updatedAt @map("updated_at")
+  createdById String?           
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 
   coupon    Coupon?          @relation(fields: [couponId], references: [id])
   createdBy User?            @relation("CampaignCreatedBy", fields: [createdById], references: [id])
@@ -784,11 +784,11 @@ model Campaign {
 }
 
 model CampaignTarget {
-  id         String   @id @default(uuid()) @db.Uuid
-  campaignId String   @map("campaign_id") @db.Uuid
-  targetRef  String?  @map("target_ref")
+  id         String   @id @default(uuid()) @map("_id")
+  campaignId String  
+  targetRef  String? 
   metadata   Json?
-  createdAt  DateTime @default(now()) @map("created_at")
+  createdAt  DateTime @default(now())
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
@@ -797,12 +797,12 @@ model CampaignTarget {
 }
 
 model CampaignEvent {
-  id         String            @id @default(uuid()) @db.Uuid
-  campaignId String            @map("campaign_id") @db.Uuid
-  userId     String?           @map("user_id") @db.Uuid
-  eventType  CampaignEventType @map("event_type")
+  id         String            @id @default(uuid()) @map("_id")
+  campaignId String           
+  userId     String?          
+  eventType  CampaignEventType
   metadata   Json?
-  createdAt  DateTime          @default(now()) @map("created_at")
+  createdAt  DateTime          @default(now())
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
@@ -816,27 +816,27 @@ model CampaignEvent {
 // ─────────────────────────────────────────────
 
 model SystemSetting {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(uuid()) @map("_id")
   key       String   @unique
   value     Json
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("system_settings")
 }
 
 model AuditLog {
-  id         String   @id @default(uuid()) @db.Uuid
-  adminId    String?  @map("admin_id") @db.Uuid
+  id         String   @id @default(uuid()) @map("_id")
+  adminId    String? 
   action     String
   module     String
-  entityType String?  @map("entity_type")
-  entityId   String?  @map("entity_id")
+  entityType String? 
+  entityId   String? 
   description String?
-  ipAddress  String?  @map("ip_address")
-  userAgent  String?  @map("user_agent")
+  ipAddress  String? 
+  userAgent  String? 
   metadata   Json?
-  createdAt  DateTime @default(now()) @map("created_at")
+  createdAt  DateTime @default(now())
 
   admin User? @relation(fields: [adminId], references: [id])
 
@@ -847,14 +847,14 @@ model AuditLog {
 }
 
 model WebhookEvent {
-  id          String          @id @default(uuid()) @db.Uuid
+  id          String          @id @default(uuid()) @map("_id")
   provider    WebhookProvider
-  eventId     String          @map("event_id")
-  eventType   String          @map("event_type")
+  eventId     String         
+  eventType   String         
   payload     Json
   processed   Boolean         @default(false)
-  processedAt DateTime?       @map("processed_at")
-  createdAt   DateTime        @default(now()) @map("created_at")
+  processedAt DateTime?      
+  createdAt   DateTime        @default(now())
 
   @@unique([provider, eventId])
   @@index([processed])

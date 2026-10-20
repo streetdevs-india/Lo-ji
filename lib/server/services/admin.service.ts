@@ -879,6 +879,7 @@ export async function updateSettings(
     'RAZORPAY_WEBHOOK_SECRET',
     'JWT_SECRET',
     'DATABASE_URL',
+    'MONGODB_URI',
   ];
 
   for (const key of Object.keys(updates)) {

@@ -878,7 +878,6 @@ export async function updateSettings(
     'RAZORPAY_KEY_SECRET',
     'RAZORPAY_WEBHOOK_SECRET',
     'JWT_SECRET',
-    'DATABASE_URL',
     'MONGODB_URI',
   ];
 

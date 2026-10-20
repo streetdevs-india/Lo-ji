@@ -12,7 +12,7 @@ services:
         value: https://lo-ji.onrender.com
       - key: COOKIE_DOMAIN
         value: ""
-      - key: DATABASE_URL
+      - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
         sync: false

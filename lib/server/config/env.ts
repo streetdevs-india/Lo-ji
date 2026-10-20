@@ -57,8 +57,7 @@ export const env = {
   isProd: optional('NODE_ENV', 'development') === 'production',
   /** Lazy — avoid crashing module import during Next build collect */
   get databaseUrl() {
-    // MongoDB Atlas (Prisma). Falls back to legacy Neon DATABASE_URL only if set.
-    return required('MONGODB_URI', process.env.DATABASE_URL)
+    return required('MONGODB_URI')
   },
   jwtSecret: (() => {
     const value = process.env.JWT_SECRET;

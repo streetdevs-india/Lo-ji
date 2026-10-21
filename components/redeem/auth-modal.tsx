@@ -219,14 +219,23 @@ export function AuthModal({
   }
 
   function msg91Err(e: unknown, fallback: string) {
-    if (e instanceof Error && e.message) return e.message
-    if (typeof e === 'string' && e) return e
-    if (e && typeof e === 'object') {
-      const o = e as { message?: unknown; msg?: unknown }
-      if (typeof o.message === 'string' && o.message) return o.message
-      if (typeof o.msg === 'string' && o.msg) return o.msg
+    const raw =
+      e instanceof Error && e.message
+        ? e.message
+        : typeof e === 'string' && e
+          ? e
+          : e && typeof e === 'object'
+            ? (() => {
+                const o = e as { message?: unknown; msg?: unknown }
+                if (typeof o.message === 'string' && o.message) return o.message
+                if (typeof o.msg === 'string' && o.msg) return o.msg
+                return ''
+              })()
+            : ''
+    if (/already verified/i.test(raw)) {
+      return 'This OTP was already used. Tap Resend OTP for a new code.'
     }
-    return fallback
+    return raw || fallback
   }
 
   async function requestOtp() {
@@ -310,12 +319,14 @@ export function AuthModal({
     try {
       const digits = mobile.replace(/\D/g, '').slice(-10)
       const purpose = authMode === 'signup' ? 'SIGNUP' : 'LOGIN'
-      const emailTrim = email.trim()
-      const profile: { fullName?: string; email?: string } = {
-        fullName: name.trim() || undefined,
+      // Login: mobile OTP only — do not send email (avoids 409 if form has another account's email)
+      const profile: { fullName?: string; email?: string } = {}
+      if (authMode === 'signup') {
+        const emailTrim = email.trim()
+        profile.fullName = name.trim() || undefined
+        // Never send empty string — Zod email() rejects ""
+        if (emailTrim) profile.email = emailTrim.toLowerCase()
       }
-      // Never send empty string — Zod email() rejects ""
-      if (emailTrim) profile.email = emailTrim.toLowerCase()
 
       let res: Awaited<
         ReturnType<

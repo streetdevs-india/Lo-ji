@@ -55,7 +55,9 @@ async function completeCustomerMobileAuth(input: {
 }) {
   const mobile = normalizeMobile(input.mobile);
   const email = input.email?.trim().toLowerCase() || null;
-  if (email) {
+
+  async function assertEmailAvailable() {
+    if (!email) return;
     const taken = await prisma.user.findFirst({
       where: { email, NOT: { mobile } },
       select: { id: true },
@@ -74,6 +76,7 @@ async function completeCustomerMobileAuth(input: {
 
   if (!user) {
     isNewUser = true;
+    await assertEmailAvailable();
     user = await prisma.user.create({
       data: {
         mobile,
@@ -90,14 +93,23 @@ async function completeCustomerMobileAuth(input: {
     if (user.status === 'BLOCKED' || user.status === 'DISABLED') {
       throw new AppError('Account is not active', 403, ErrorCodes.FORBIDDEN);
     }
+    // Returning user: never fail OTP login on email conflict — attach only if free + empty
+    let emailToAttach: string | null = null;
+    if (email && !user.email) {
+      const taken = await prisma.user.findFirst({
+        where: { email, NOT: { mobile } },
+        select: { id: true },
+      });
+      if (!taken) emailToAttach = email;
+    }
     user = await prisma.user.update({
       where: { id: user.id },
       data: {
         isMobileVerified: true,
         lastLoginAt: new Date(),
         ...(input.fullName && !user.fullName ? { fullName: input.fullName } : {}),
-        ...(email && !user.email
-          ? { email, isEmailVerified: true }
+        ...(emailToAttach
+          ? { email: emailToAttach, isEmailVerified: true }
           : {}),
       },
     });
@@ -389,7 +401,7 @@ export async function customerLoginWithEmail(input: {
   clearLoginFailures('customer-email', email);
 
   const user = await prisma.user.update({
-    where: { id: user.id },
+    where: { id: found.id },
     data: { lastLoginAt: new Date(), isEmailVerified: true },
   });
 

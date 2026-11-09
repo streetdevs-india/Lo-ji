@@ -28,6 +28,7 @@ type CardPlan = {
   id: string
   name: string
   priceLabel: string
+  taxLabel?: string
   period: string
   tag: string
   validity: string
@@ -66,7 +67,8 @@ function dbToCard(p: DbPlan): CardPlan {
   return {
     id: p.id,
     name: p.name,
-    priceLabel: `₹${priceNum.toLocaleString('en-IN')}`,
+    priceLabel: meta?.price ?? `₹${priceNum.toLocaleString('en-IN')}`,
+    taxLabel: meta?.discount,
     period: periodFromDb(p),
     tag:
       meta?.tag ??
@@ -98,6 +100,7 @@ const FALLBACK_CARD: CardPlan = (() => {
     id: yearly.slug,
     name: yearly.name,
     priceLabel: yearly.price,
+    taxLabel: yearly.discount,
     period: yearly.period,
     tag: yearly.tag,
     validity: yearly.key === 'yearly' ? '1 Year Validity' : '1 Month Validity',
@@ -218,6 +221,11 @@ export function MembershipSection() {
 
               <p className="mt-3 font-display text-[2rem] font-black leading-none tracking-tight text-[#ffd54a] drop-shadow-[0_0_20px_rgba(255,213,74,.4)] sm:mt-3.5 sm:text-[2.4rem]">
                 {plan.priceLabel}
+                {plan.taxLabel && (
+                  <span className="ml-1.5 text-xs font-semibold sm:text-sm">
+                    {plan.taxLabel}
+                  </span>
+                )}
               </p>
 
               <ul className="mt-3 space-y-1.5 sm:mt-3.5 sm:space-y-2">

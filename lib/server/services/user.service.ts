@@ -98,6 +98,9 @@ export async function getActivity(userId: string) {
           OR: [{ expiryDate: null }, { expiryDate: { gt: now } }],
         },
         include: {
+          payment: {
+            select: { amount: true, metadata: true, status: true },
+          },
           plan: {
             select: {
               id: true,
@@ -233,8 +236,11 @@ export async function getActivity(userId: string) {
         }),
       })) ?? [];
 
-  const { parsePlanGst } = await import('@/lib/membership-pricing');
-  const gst = membership ? parsePlanGst(membership.plan.benefits) : null;
+  const { computeMembershipGst, parsePlanGst } = await import('@/lib/membership-pricing');
+  const payment = membership?.payment;
+  const gst = payment?.status === 'SUCCESS'
+    ? parsePlanGst(payment.metadata) ?? computeMembershipGst(payment.amount, undefined, 'inclusive')
+    : null;
 
   return {
     totalClaims: claims,

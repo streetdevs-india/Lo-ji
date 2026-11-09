@@ -2,21 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, Check, Loader2, X } from 'lucide-react'
-import { api } from '@/lib/redeem'
-import { formatInr } from '@/lib/membership-pricing'
-
-type Pricing = {
-  tier?: 'intro' | 'regular'
-  basePrice?: number
-  totalPayable?: number
-  displayPrice?: number
-  gstInclusive?: boolean
-  gstPercent?: number
-  regularBase?: number
-  introBase?: number
-  hoursRemaining?: number | null
-}
+import { ArrowRight, Check, X } from 'lucide-react'
+import { MEMBERSHIP_PLANS } from '@/lib/redeem'
 
 export function AlreadyClaimedModal({
   open,
@@ -26,8 +13,6 @@ export function AlreadyClaimedModal({
   onClose: () => void
 }) {
   const [mounted, setMounted] = useState(false)
-  const [pricing, setPricing] = useState<Pricing | null>(null)
-  const [loadingPrice, setLoadingPrice] = useState(false)
 
   useEffect(() => setMounted(true), [])
 
@@ -39,59 +24,9 @@ export function AlreadyClaimedModal({
     }
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    setLoadingPrice(true)
-    void api<
-      Array<{
-        pricing?: Pricing
-        basePrice?: number
-        totalPayable?: number
-        gstPercent?: number
-      }>
-    >('/membership-plans')
-      .then((res) => {
-        if (cancelled) return
-        const plan = Array.isArray(res.data) ? res.data[0] : null
-        setPricing(
-          plan?.pricing ??
-            (plan
-              ? {
-                  basePrice: plan.basePrice,
-                  totalPayable: plan.totalPayable,
-                  displayPrice: plan.displayPrice,
-                  gstInclusive: plan.gstInclusive,
-                  gstPercent: plan.gstPercent,
-                  tier: plan.pricing?.tier,
-                }
-              : null),
-        )
-      })
-      .catch(() => {
-        if (!cancelled) setPricing(null)
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingPrice(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [open])
-
   if (!mounted || !open) return null
 
-  const isIntro = pricing?.tier === 'intro'
-  const display =
-    pricing?.displayPrice ??
-    (isIntro
-      ? (pricing?.introBase ?? pricing?.basePrice ?? 999)
-      : (pricing?.totalPayable ?? pricing?.regularBase ?? 1500))
-  const base = display
-  const hoursLeft =
-    pricing?.hoursRemaining != null
-      ? Math.max(1, Math.ceil(pricing.hoursRemaining))
-      : null
+  const [plan] = MEMBERSHIP_PLANS
 
   return createPortal(
     <div
@@ -128,50 +63,15 @@ export function AlreadyClaimedModal({
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/45">
             Membership poster
           </p>
-          {loadingPrice ? (
-            <div className="mt-4 flex items-center gap-2 text-sm text-white/60">
-              <Loader2 className="size-4 animate-spin" />
-              Loading price…
-            </div>
-          ) : (
-            <>
-              <p className="mt-2 font-display text-4xl font-extrabold tracking-tight">
-                {formatInr(base)}
-                <span className="ml-2 text-base font-semibold text-white/50">
-                  / year
-                </span>
-                {isIntro ? (
-                  <span className="ml-2 text-sm font-semibold text-white/40">
-                    + GST
-                  </span>
-                ) : (
-                  <span className="ml-2 text-sm font-semibold text-white/40">
-                    incl. GST
-                  </span>
-                )}
-              </p>
-              {isIntro ? (
-                <p className="mt-1 text-[11px] text-white/45">
-                  +{pricing?.gstPercent ?? 18}% GST at checkout
-                </p>
-              ) : null}
-              {isIntro ? (
-                <p className="mt-3 rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/25">
-                  Intro price ·{' '}
-                  {hoursLeft != null ? `${hoursLeft}h left` : '48h window'} after
-                  free claim · then {formatInr(pricing?.regularBase ?? 1500)}{' '}
-                  incl. GST
-                </p>
-              ) : (
-                <p className="mt-3 text-xs text-white/45">
-                  Regular price ₹1500 incl. GST
-                  {pricing?.introBase != null
-                    ? ` · intro was ${formatInr(pricing.introBase)} for 48h`
-                    : ''}
-                </p>
-              )}
-            </>
-          )}
+          <p className="mt-2 font-display text-4xl font-extrabold tracking-tight">
+            {plan.price}
+            <span className="ml-2 text-base font-semibold text-white/50">
+              {plan.period}
+            </span>
+            <span className="ml-2 text-sm font-semibold text-white/40">
+              {plan.discount}
+            </span>
+          </p>
         </div>
 
         <div className="mt-7 flex flex-col gap-3">
@@ -179,7 +79,7 @@ export function AlreadyClaimedModal({
             href="/membership"
             className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[var(--redeem-red)] text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,48,56,.28)] transition hover:bg-[#e3212a]"
           >
-            Get membership · {formatInr(base)}
+            Get membership · {plan.price} {plan.discount}
             <ArrowRight className="size-4" />
           </a>
           <button

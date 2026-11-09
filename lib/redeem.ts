@@ -1,3 +1,5 @@
+import { LOJI_MEMBERSHIP_BASE, LOJI_MEMBERSHIP_SLUG } from './membership-pricing'
+
 function whatsappDigits() {
   const raw =
     process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER?.trim() || '917082171035'
@@ -91,14 +93,13 @@ export type MembershipPlanKey = 'yearly'
 export const MEMBERSHIP_PLANS = [
   {
     key: 'yearly' as const,
-    slug: 'lo-ji-yearly',
+    slug: LOJI_MEMBERSHIP_SLUG,
     name: 'Lo-ji Membership',
-    price: '₹1500',
+    price: `₹${LOJI_MEMBERSHIP_BASE.toLocaleString('en-IN')}`,
     period: '/ year',
     tag: '1 year access',
-    discount: 'incl. GST',
+    discount: '+ GST',
     points: [
-      '₹999 + GST intro within 48h of free claim · then ₹1500 incl. GST',
       'Access all linked partner outlets',
       'Outlet-wise coupons & vouchers included',
       'OTP + QR redemption at partner counters',

@@ -43,21 +43,6 @@ const MEMBER_CARD_BENEFITS = [
   'Food, Fun, Lifestyle & more',
 ] as const
 
-type PlanPricing = {
-  tier?: 'intro' | 'regular'
-  introBase?: number
-  regularBase?: number
-  introExpiresAt?: string | null
-  hoursRemaining?: number | null
-  welcomeClaimedAt?: string | null
-  basePrice?: number
-  gstPercent?: number
-  gstAmount?: number
-  totalPayable?: number
-  displayPrice?: number
-  gstInclusive?: boolean
-}
-
 type Plan = {
   id: string
   name: string
@@ -75,13 +60,6 @@ type Plan = {
   planKey?: MembershipPlanKey
   outlets?: PartnerOutlet[]
   benefits?: unknown
-  pricing?: PlanPricing | null
-  basePrice?: number | null
-  gstPercent?: number | null
-  gstAmount?: number | null
-  totalPayable?: number | null
-  displayPrice?: number | null
-  gstInclusive?: boolean | null
 }
 
 type OpeningInfo = {
@@ -209,13 +187,6 @@ function loadRazorpay(): Promise<boolean> {
   })
 }
 
-function formatPrice(price: string | number) {
-  if (typeof price === 'string' && price.includes('₹')) return price
-  const n = Number(price)
-  if (!Number.isFinite(n)) return String(price)
-  return `₹${n % 1 === 0 ? n.toFixed(0) : n.toFixed(2)}`
-}
-
 function formatMemDate(iso?: string | null) {
   if (!iso) return '—'
   return new Date(iso).toLocaleDateString('en-IN', {
@@ -245,84 +216,18 @@ function enrichPlan(p: Plan): Plan {
   const planKey = detectPlanKey(p)
   const meta = MEMBERSHIP_PLANS.find((m) => m.key === planKey)
   const fromBenefits = p.benefitItems?.map((b) => b.title).filter(Boolean)
-  const benefits =
-    p.benefits && typeof p.benefits === 'object'
-      ? (p.benefits as Record<string, unknown>)
-      : null
-  const num = (v: unknown) => {
-    const n = Number(v)
-    return Number.isFinite(n) ? n : null
-  }
-  const display =
-    (p as Plan).displayPrice ??
-    num(p.pricing?.displayPrice) ??
-    num(benefits?.displayPrice)
-  const base =
-    (p as Plan).basePrice ??
-    num(p.pricing?.basePrice) ??
-    num(benefits?.basePrice)
-  const total =
-    (p as Plan).totalPayable ??
-    num(p.pricing?.totalPayable) ??
-    num(benefits?.totalPayable) ??
-    Number(p.price)
-  const gstPct =
-    (p as Plan).gstPercent ??
-    num(p.pricing?.gstPercent) ??
-    num(benefits?.gstPercent) ??
-    18
-  const tier = p.pricing?.tier
-  const gstInclusive = Boolean(
-    (p as Plan).gstInclusive ??
-      p.pricing?.gstInclusive ??
-      benefits?.gstInclusive ??
-      tier === 'regular',
-  )
-  const showPrice =
-    display ??
-    (tier === 'intro' ? base : total) ??
-    base ??
-    total
-  const gstPoints =
-    showPrice != null
-      ? tier === 'intro'
-        ? [
-            `Intro ₹${showPrice} + GST — 48h after free claim`,
-            `GST added at payment`,
-            'Valid for 1 full year from activation',
-            'Partner outlets + outlet-wise coupons included',
-          ]
-        : [
-            `₹${showPrice} incl. GST`,
-            'Valid for 1 full year from activation',
-            'Partner outlets + outlet-wise coupons included',
-          ]
-      : null
   return {
     ...p,
     planKey,
     name: p.name.replace(/REDEEM/gi, 'Lo-ji'),
-    tag:
-      tier === 'intro'
-        ? '48h intro price'
-        : (meta?.tag ?? '1 year access'),
+    tag: meta?.tag ?? '1 year access',
     period: periodLabel(p),
     points:
       fromBenefits && fromBenefits.length > 0
         ? fromBenefits
-        : gstPoints ?? (meta ? [...meta.points] : ['Member benefits at partner outlets']),
+        : (meta ? [...meta.points] : ['Member benefits at partner outlets']),
     outlets: p.outlets,
     benefits: p.benefits,
-    pricing: p.pricing ?? null,
-    basePrice: base,
-    displayPrice: showPrice,
-    gstInclusive,
-    gstPercent: gstPct,
-    gstAmount:
-      (p as Plan).gstAmount ??
-      num(p.pricing?.gstAmount) ??
-      num(benefits?.gstAmount),
-    totalPayable: total,
   }
 }
 
@@ -1119,55 +1024,15 @@ export function MembershipPage() {
 
                   <div className="relative mt-4 flex flex-wrap items-end gap-x-2 gap-y-0.5 sm:mt-5">
                     <p className="font-display text-[1.75rem] font-extrabold leading-none tracking-tight sm:text-5xl">
-                      {formatPrice(
-                        activePlan.displayPrice ??
-                          (activePlan.pricing?.tier === 'intro'
-                            ? activePlan.basePrice
-                            : activePlan.totalPayable) ??
-                          activeMeta.price ??
-                          activePlan.price,
-                      )}
+                      {activeMeta.price}
                     </p>
                     <span className="pb-0.5 text-[13px] text-white/50 sm:pb-1.5 sm:text-sm">
                       {activeMeta.period}
                     </span>
-                    {activePlan.pricing?.tier === 'intro' ||
-                    activePlan.gstInclusive === false ? (
-                      <span className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-white/40 sm:pb-2 sm:text-[11px]">
-                        + GST
-                      </span>
-                    ) : (
-                      <span className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-white/40 sm:pb-2 sm:text-[11px]">
-                        incl. GST
-                      </span>
-                    )}
+                    <span className="pb-1 text-[10px] font-semibold uppercase tracking-wide text-white/40 sm:pb-2 sm:text-[11px]">
+                      {activeMeta.discount}
+                    </span>
                   </div>
-
-                  {activePlan.pricing?.tier === 'intro' ? (
-                    <p className="relative mt-2 rounded-lg bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-emerald-200 ring-1 ring-emerald-400/25 sm:px-3 sm:py-2 sm:text-xs">
-                      Intro price for{' '}
-                      {activePlan.pricing.hoursRemaining != null
-                        ? `${Math.max(1, Math.ceil(activePlan.pricing.hoursRemaining))}h`
-                        : '48h'}{' '}
-                      after free claim · then{' '}
-                      {formatPrice(activePlan.pricing.regularBase ?? 1500)}{' '}
-                      incl. GST
-                    </p>
-                  ) : activePlan.pricing?.welcomeClaimedAt ? (
-                    <p className="relative mt-2 text-[11px] leading-snug text-white/45 sm:text-xs">
-                      Intro window ended · ₹1500 incl. GST
-                    </p>
-                  ) : (
-                    <p className="relative mt-2 text-[11px] leading-snug text-white/45 sm:text-xs">
-                      Claim free welcome first to unlock ₹999 intro (48h)
-                    </p>
-                  )}
-
-                  {activePlan.pricing?.tier === 'intro' ? (
-                    <p className="relative mt-1.5 text-[10px] text-white/40 sm:text-[11px]">
-                      +{activePlan.gstPercent ?? 18}% GST at checkout
-                    </p>
-                  ) : null}
 
                   <ul className="relative mt-4 space-y-2 border-t border-white/10 pt-3.5 sm:mt-5 sm:space-y-2.5 sm:pt-4">
                     {(activeMeta.points?.length
@@ -1203,13 +1068,7 @@ export function MembershipPage() {
                         <>
                           <span className="truncate">
                             Get membership ·{' '}
-                            {formatPrice(
-                              activePlan.displayPrice ??
-                                (activePlan.pricing?.tier === 'intro'
-                                  ? activePlan.basePrice
-                                  : activePlan.totalPayable) ??
-                                activePlan.price,
-                            )}
+                            {activeMeta.price} {activeMeta.discount}
                           </span>
                           <ArrowRight className="size-3.5 shrink-0 sm:size-4" />
                         </>
@@ -1502,13 +1361,7 @@ export function MembershipPage() {
                   <>
                     <span className="truncate">
                       Get membership ·{' '}
-                      {formatPrice(
-                        activePlan.displayPrice ??
-                          (activePlan.pricing?.tier === 'intro'
-                            ? activePlan.basePrice
-                            : activePlan.totalPayable) ??
-                          activePlan.price,
-                      )}
+                      {activeMeta.price} {activeMeta.discount}
                     </span>
                     <ArrowRight className="size-3.5 shrink-0 sm:size-4" />
                   </>

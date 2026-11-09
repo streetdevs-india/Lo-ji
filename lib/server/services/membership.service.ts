@@ -15,81 +15,51 @@ export async function ensureLojiYearlyLinksAllActiveOutlets() {
   const { LOJI_MEMBERSHIP_SLUG } = await import('@/lib/membership-pricing');
   const yearly = await prisma.membershipPlan.findUnique({
     where: { slug: LOJI_MEMBERSHIP_SLUG },
-    select: { id: true },
+    select: { id: true, planOutlets: { select: { outletId: true } } },
   });
   if (!yearly) return;
   const activeOutlets = await prisma.outlet.findMany({
     where: { status: 'ACTIVE' },
     select: { id: true },
   });
-  if (activeOutlets.length === 0) return;
-  await prisma.membershipPlanOutlet.createMany({
-    data: activeOutlets.map((o) => ({
-      planId: yearly.id,
-      outletId: o.id,
-    })),
-    skipDuplicates: true,
-  });
+  const linkedOutletIds = new Set(yearly.planOutlets.map(({ outletId }) => outletId));
+  await Promise.all(
+    activeOutlets.filter(({ id }) => !linkedOutletIds.has(id)).map(async ({ id }) => {
+      const link = { planId: yearly.id, outletId: id };
+      try {
+        await prisma.membershipPlanOutlet.upsert({
+          where: { planId_outletId: link },
+          create: link,
+          update: {},
+        });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) {
+          throw error;
+        }
+      }
+    }),
+  );
 }
 
-/** First free-welcome claim time for this user (starts the 48h intro window). */
-export async function getWelcomeClaimedAt(
-  userId: string,
-): Promise<Date | null> {
-  const claim = await prisma.couponClaim.findFirst({
-    where: {
-      userId,
-      coupon: { isWelcomeCoupon: true },
-    },
-    select: { claimedAt: true },
-    orderBy: { claimedAt: 'asc' },
-  });
-  return claim?.claimedAt ?? null;
-}
-
-export async function resolveUserMembershipOffer(userId?: string | null) {
-  const { buildMembershipPriceOffer } = await import('@/lib/membership-pricing');
-  const welcomeClaimedAt = userId ? await getWelcomeClaimedAt(userId) : null;
-  return buildMembershipPriceOffer({ welcomeClaimedAt });
-}
-
-export async function listMembershipPlans(userId?: string | null) {
+export async function listMembershipPlans() {
   const now = new Date();
   await ensureLojiYearlyLinksAllActiveOutlets();
 
   const {
     LOJI_MEMBERSHIP_SLUG,
-    LOJI_MEMBERSHIP_INTRO_BASE,
-    LOJI_MEMBERSHIP_REGULAR_BASE,
-    LOJI_MEMBERSHIP_GST_PERCENT,
     computeMembershipGst,
   } = await import('@/lib/membership-pricing');
 
-  // Catalogue: store regular ₹1500 incl. GST; personalize per-user (intro ₹999+GST / 48h).
-  const regularGst = computeMembershipGst(
-    LOJI_MEMBERSHIP_REGULAR_BASE,
-    LOJI_MEMBERSHIP_GST_PERCENT,
-    'inclusive',
-  );
-  const introGst = computeMembershipGst(
-    LOJI_MEMBERSHIP_INTRO_BASE,
-    LOJI_MEMBERSHIP_GST_PERCENT,
-    'exclusive',
-  );
+  const pricing = computeMembershipGst();
   await prisma.membershipPlan.updateMany({
     where: { slug: LOJI_MEMBERSHIP_SLUG },
     data: {
       name: 'Lo-ji Membership',
-      price: regularGst.totalPayable,
+      price: pricing.totalPayable,
       status: 'ACTIVE',
       benefits: {
-        ...regularGst,
-        introBase: LOJI_MEMBERSHIP_INTRO_BASE,
-        regularBase: LOJI_MEMBERSHIP_REGULAR_BASE,
-        introTotalPayable: introGst.totalPayable,
+        ...pricing,
         highlights: [
-          `Intro ₹${LOJI_MEMBERSHIP_INTRO_BASE} + GST (48h after free claim)`,
-          `Regular ₹${LOJI_MEMBERSHIP_REGULAR_BASE} incl. GST`,
           '1 year partner outlet access',
           'Outlet-wise coupons & vouchers',
         ],
@@ -151,18 +121,17 @@ export async function listMembershipPlans(userId?: string | null) {
     orderBy: { price: 'asc' },
   });
 
-  const offer = await resolveUserMembershipOffer(userId);
   const { parseOfferRules, summarizeOfferRules } = await import(
     '@/lib/offer-rules'
   );
   return plans.map((plan) => {
     const gst = {
-      basePrice: offer.basePrice,
-      gstPercent: offer.gstPercent,
-      gstAmount: offer.gstAmount,
-      totalPayable: offer.totalPayable,
-      validityLabel: offer.validityLabel,
-      currency: offer.currency,
+      basePrice: pricing.basePrice,
+      gstPercent: pricing.gstPercent,
+      gstAmount: pricing.gstAmount,
+      totalPayable: pricing.totalPayable,
+      validityLabel: pricing.validityLabel,
+      currency: pricing.currency,
     };
     return {
       ...plan,
@@ -206,13 +175,13 @@ export async function listMembershipPlans(userId?: string | null) {
         }),
       })),
       gst,
-      pricing: offer,
+      pricing,
       basePrice: gst.basePrice,
       gstPercent: gst.gstPercent,
       gstAmount: gst.gstAmount,
       totalPayable: gst.totalPayable,
-      displayPrice: gst.displayPrice,
-      gstInclusive: gst.gstInclusive,
+      displayPrice: pricing.displayPrice,
+      gstInclusive: pricing.gstInclusive,
       price: gst.totalPayable,
     };
   });
@@ -384,8 +353,8 @@ export async function createMembershipOrder(userId: string, planId: string) {
     throw new AppError('You already have an active membership', 409, ErrorCodes.CONFLICT);
   }
 
-  // Charge: intro = ₹999+GST; regular = ₹1500 incl. GST
-  const offer = await resolveUserMembershipOffer(userId);
+  const { computeMembershipGst } = await import('@/lib/membership-pricing');
+  const offer = computeMembershipGst();
   const chargeAmount = offer.totalPayable;
   const amountPaise = Math.round(chargeAmount * 100);
 
@@ -404,9 +373,6 @@ export async function createMembershipOrder(userId: string, planId: string) {
           totalPayable: chargeAmount,
           displayPrice: offer.displayPrice,
           gstInclusive: offer.gstInclusive,
-          pricingTier: offer.tier,
-          introExpiresAt: offer.introExpiresAt,
-          welcomeClaimedAt: offer.welcomeClaimedAt,
           planId: plan.id,
           planSlug: plan.slug,
         },
@@ -438,7 +404,6 @@ export async function createMembershipOrder(userId: string, planId: string) {
           planId: plan.id,
           paymentId: payment.id,
           membershipId: membership.id,
-          pricingTier: offer.tier,
           basePrice: String(offer.basePrice),
         },
       });
@@ -467,7 +432,6 @@ export async function createMembershipOrder(userId: string, planId: string) {
         name: plan.name,
         price: chargeAmount,
         basePrice: offer.basePrice,
-        pricingTier: offer.tier,
       },
     };
   });

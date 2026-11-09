@@ -368,8 +368,7 @@ export async function dispatchApi(req: NextRequest, ctx: Ctx) {
     }
 
     if (method === 'GET' && match(parts, 'membership-plans')) {
-      const user = await optionalCustomer(req);
-      return jsonOk(await membershipService.listMembershipPlans(user?.id ?? null));
+      return jsonOk(await membershipService.listMembershipPlans());
     }
 
     if (method === 'GET' && match(parts, 'users/me/membership')) {
